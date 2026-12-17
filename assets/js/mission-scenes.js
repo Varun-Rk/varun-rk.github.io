@@ -1,0 +1,2281 @@
+'use strict';
+// Each scene is a function of the current step (including its fraction), so jumping
+// straight to a step, replaying and pausing all produce the same pose.
+window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, steel, ivory, gold}, label) => {
+  const root = new T.Group();
+  const tau = Math.PI * 2;
+  const ice = 0x64efff, mint = 0x6dffbf, red = 0xff4b3e, yellow = 0xffdb43, glass = 0x102444;
+  const mix = (a,b,t) => a+(b-a)*t;
+  const smooth = (a,b,t) => {
+    const k = Math.max(0,Math.min(1,(t-a)/(b-a)));
+    return k*k*(3-2*k);
+  };
+  const during = (t,a,b,d,e) => smooth(a,b,t)*(1-smooth(d,e,t));
+  const list = (n,make) => Array.from({length:n},(_,i)=>make(i));
+  const wave = (t,n=1) => .5-.5*Math.cos(t*n*tau);
+  function size(part,k) {
+    part.visible=k>.002;
+    part.scale.setScalar(Math.max(.001,k));
+  }
+  function stroke(g,color,x,y,u,v,z,r=.09) {
+    const line=box(g,color,(x+u)/2,(y+v)/2,z,Math.hypot(u-x,v-y),r,r,true);
+    line.rotation.z=Math.atan2(v-y,u-x);
+    return line;
+  }
+  function badge(g,yes) {
+    const mark=group(g);
+    const plate=tube(mark,ink,0,0,0,.54,.12,.54,true);
+    plate.rotation.x=Math.PI/2;
+    if(yes) {
+      stroke(mark,mint,-.32,0,-.09,-.22,.08,.14);
+      stroke(mark,mint,-.15,-.24,.31,.23,.08,.14);
+    } else {
+      for(const s of [-1,1]) stroke(mark,red,-.24,s*.24,.24,-s*.24,.08,.13);
+    }
+    return mark;
+  }
+  function memo(g,color) {
+    const paper=group(g);
+    box(paper,ivory,0,0,0,1.74,2.18,.13);
+    box(paper,color,-.21,.69,.08,.86,.23,.05,true);
+    for(let i=0;i<3;i++) box(paper,steel,0,.24-i*.31,.08,1.32,.105,.05,true);
+    box(paper,steel,-.29,-.69,.08,.74,.1,.05,true);
+    return paper;
+  }
+  function inbox(g) {
+    const tray=group(g);
+    box(tray,steel,0,.14,-.65,3.26,1.41,.22);
+    box(tray,ink,0,-.35,0,3.26,.19,1.72);
+    for(const x of [-1.53,1.53]) box(tray,gold,x,0,0,.21,1.04,1.73);
+    box(tray,ivory,0,0,.79,3.3,1.15,.24);
+    box(tray,ink,0,.28,.92,1.39,.22,.08,true);
+    box(tray,mint,1.26,-.15,.94,.3,.11,.05,true);
+    tray.rotation.set(.23,-.17,.035);
+    return tray;
+  }
+  function lens(g) {
+    const part=group(g);
+    const rim=hoop(part,gold,.72,0,.105);
+    rim.rotation.x=0;
+    const edge=hoop(part,ink,.72,0,.15);
+    edge.rotation.x=0;
+    edge.position.z=-.1;
+    stroke(part,ivory,-.49,.08,-.29,.4,.02,.085);
+    stroke(part,ink,.49,-.49,1.31,-1.31,0,.32);
+    stroke(part,gold,.64,-.64,1.22,-1.22,.18,.15);
+    return part;
+  }
+
+  // The chat report streams in from the baseline.
+  function report(g,values,color) {
+    const screen=group(g);
+    box(screen,ivory,0,0,0,3.86,2.88,.32);
+    box(screen,glass,0,0,.18,3.54,2.56,.1,true);
+    for(let i=0;i<4;i++) box(screen,steel,0,-.98+i*.6,.25,3.1,.04,.02,true);
+    const bars=values.map((h,i)=>{
+      const bar=group(screen,3*(i+.5)/values.length-1.5,-.95,.3);
+      box(bar,i===values.length-1?yellow:color,0,h/2,0,2.05/values.length,h,.08,true);
+      return bar;
+    });
+    return {screen,fill(t) {
+      bars.forEach((b,i)=>b.scale.y=.01+.99*smooth(i*.09,.42+i*.09,t));
+    }};
+  }
+
+  // Follow the same red scout from the ad account into the AI Inbox.
+  function scout(color,lead) {
+    const pod=group(root);
+    box(pod,ivory,0,0,0,1.08,.79,1.05);
+    box(pod,ink,0,.03,.5,.92,.52,.26);
+    const visor=box(pod,color,0,.02,.65,.62,.15,.11,true);
+    const glint=box(pod,ivory,0,.02,.72,.08,.14,.03,true);
+    const jets=[-1,1].map(s=>{
+      box(pod,color,s*.68,0,0,.34,.49,.8);
+      return tube(pod,gold,s*.68,-.33,0,.09,.3,.16,true);
+    });
+    if(lead) visor.material=visor.material.clone();
+    return {pod,visor,glint,jets};
+  }
+
+  function scouts() {
+    const formation=group(root);
+    const drones=list(9,i=>scout(c,i===7));
+    const alert=group(root);
+    for(let i=-1;i<=1;i++) {
+      const ray=box(alert,yellow,i*.52,0,0,.16,.59-.12*Math.abs(i),.14,true);
+      ray.rotation.z=-i*.42;
+      ray.position.y=-.17*Math.abs(i);
+    }
+    const chart=group(root);
+    box(chart,ivory,0,0,0,4.27,3.1,.26);
+    box(chart,glass,0,0,.15,4,2.86,.1,true);
+    box(chart,0x19515d,0,-.45,.23,3.75,.82,.035,true);
+    for(const y of [-.86,-.04]) box(chart,mint,0,y,.26,3.75,.044,.035,true);
+    const points=[[-1.78,-.67],[-1.14,-.31],[-.62,-.52],[-.04,-.23],[.53,-.5],[1.14,.93],[1.77,.51]];
+    const line=points.slice(1).map(([x,y],i)=>{
+      const [u,v]=points[i], dx=x-u, dy=y-v;
+      const segment=group(chart,u,v,.32);
+      segment.rotation.z=Math.atan2(dy,dx);
+      const len=Math.hypot(dx,dy);
+      box(segment,i<4?ice:red,len/2,0,0,len+.04,.115,.07,true);
+      return segment;
+    });
+    const peak=tube(chart,yellow,1.14,.93,.41,.17,.12,.17,true);
+    peak.rotation.x=Math.PI/2;
+    const glassLens=lens(chart);
+    const tray=inbox(root), paper=memo(root,red);
+    const check=badge(paper,true);
+    check.position.set(.67,-.58,.22);
+    const target=root.position.clone();
+    // Peel each column into its own part of the row above the chart. The
+    // front scout gets the signal before it breaks away from the formation.
+    const slots=[2,4,7,1,3,6,0,-1,5];
+    return (t,turn,w)=>{
+      const u=t*tau/4;
+      const fly=during(t,1,1.47,3.74,4);
+      const patrol=during(t,.98,1.34,3.82,4);
+      const signal=during(t,.92,1.04,3.64,3.94);
+      const spike=during(t,1.51,1.565,3.62,3.93);
+      const search=during(t,1.94,2.18,2.86,3.04);
+      const send=during(t,2.94,3.21,3.75,3.98);
+      formation.rotation.set(.31+.04*Math.sin(2*u),turn-.45+.22*Math.sin(u),-.06);
+      drones.forEach(({pod,visor,glint,jets},i)=>{
+        const captain=i===7, row=Math.floor(i/3), slot=slots[i];
+        const motion=captain ? fly : patrol;
+        const hover=Math.sin(u*4+i);
+        const col=i%3-1;
+        pod.position.set(col*2.15,(1-row)*1.55+.18*hover,(row-1)*1.55)
+          .applyEuler(formation.rotation);
+        pod.position.x+=col*5.5*(w-1)*Math.cos(formation.rotation.y);
+        if(captain) target.set(-2.4*w,-.57+.14*hover,2.4);
+        else target.set((slot-3.5)*1.18*w,2.73+.15*hover,-1.4);
+        pod.position.lerp(target,motion);
+        pod.rotation.set(mix(formation.rotation.x,.24,motion),
+          mix(formation.rotation.y+.26*Math.sin(u*2+i),turn+(captain ? .29 : .12)+.24*search,motion),
+          mix(-.06,captain ? -.08-.13*search : .04,motion));
+        pod.scale.setScalar(mix(1+.45*(w-1),captain ? 2.45 : .47,motion));
+        glint.position.x=.28*Math.sin(5*u+i);
+        glint.visible=t>.13 && t<.92;
+        jets.forEach(j=>j.scale.y=1+.27*Math.cos(14*u+i)+.9*Math.sin(motion*Math.PI));
+        if(captain) {
+          visor.material.color.set(c).lerp(peak.material.color,signal);
+          visor.scale.y=1+signal*(.55+.25*Math.sin(8*u));
+          visor.rotation.z=-.14*search;
+        }
+      });
+      alert.position.set(-2.57*w,1.58,2.2);
+      size(alert,during(t,1.36,1.48,1.87,2.01));
+      size(chart,during(t,1.17,1.42,2.86,3.1));
+      chart.position.set(2.24*w,-.27,0);
+      chart.rotation.set(.08,-.19,.046);
+      line.forEach((s,i)=>{
+        s.scale.x=smooth(1.25+i*.053,1.32+i*.053,t);
+        s.visible=s.scale.x>0;
+      });
+      size(peak,spike*(1+.28*wave(t,3)));
+      size(glassLens,search);
+      const trace=smooth(2.07,2.59,t);
+      glassLens.position.set(-1+2.14*trace,-.41+1.34*trace,.88);
+      glassLens.rotation.z=-.28*trace;
+      size(tray,send*1.24);
+      tray.position.set(2.13*w,-1.48,0);
+      const delivery=smooth(3.09,3.73,t);
+      paper.position.set(mix(-1.24,2.13,delivery)*w,
+        mix(-.32,-1.16,delivery)+1.76*Math.sin(Math.PI*delivery),mix(3.5,0,delivery));
+      paper.rotation.set(.16,-.32+.18*delivery,-.45+delivery*.55);
+      size(paper,1.04*during(t,3.06,3.28,3.72,3.85));
+      if(t<2) label('Ad spend',2.18*w,1.65,during(t,1.22,1.42,1.86,2));
+      else if(t<3) label('Why the spike?',-2.45*w,1.54,search,'speech');
+      else label('AI Inbox',2.13*w,-2.76,send);
+    };
+  }
+
+  function terminal() {
+    const actor=group(root);
+    // A floating terminal with a blinking face and a mechanical keyboard.
+    box(actor,ivory,0,.45,0,4.5,3.3,2.3);
+    box(actor,steel,0,.45,-1.3,4,2.8,.45);
+    box(actor,ink,0,.6,1.17,4.12,2.45,.22);
+    box(actor,0x103855,0,.6,1.31,3.78,2.12,.12);
+    const face=group(actor);
+    const eyes = [-1,1].map(s=>box(face,c,s*.66,.85,1.4,.28,.67,.12,true));
+    for(let k=-2;k<=2;k++) box(face,c,k*.18,.06+k*k*.055,1.4,.19,.13,.12,true);
+    for(let k=0;k<5;k++) box(actor,ink,2.26,.7,-.72+k*.32,.04,1.4,.16);
+    box(actor,c,0,-1.38,.32,4.68,.44,3.05);
+    const keys=group(actor,0,-1.44,2.03);
+    keys.rotation.x=.18;
+    box(keys,steel,0,0,0,4.54,.3,1.58);
+    for(let i=0;i<30;i++) box(keys,i===29?gold:ivory,(i%10-4.5)*.415,.2,(Math.floor(i/10)-1)*.43,.35,.17,.34);
+    for(let j=0;j<3;j++) box(actor,j?gold:c,-1.75+j*.32,-.88,1.19,.2,.13,.08,true);
+    const sockets=group(root);
+    const skills=list(13,i=>{
+      const module=group(sockets);
+      const picked=i===6;
+      box(module,picked?gold:ivory,0,0,0,.87,.74,.28);
+      box(module,ink,0,0,.16,.61,.41,.1);
+      box(module,picked?yellow:ice,0,0,.23,.33,.1,.09,true);
+      return module;
+    });
+    const data=group(root);
+    const sources=[ice,yellow].map((color,i)=>{
+      const server=group(data,0,.7-i*1.45);
+      box(server,ivory,0,0,0,3.1,.96,1.8);
+      box(server,ink,0,0,.93,2.89,.7,.09);
+      for(let j=0;j<4;j++) box(server,steel,.32+.27*j,0,1.02,.13,.42,.06,true);
+      box(server,color,-.75,0,1,.85,.22,.06,true);
+      return server;
+    });
+    const packets=list(5,i=>box(root,i%2?yellow:ice,0,0,0,.22,.22,.22,true));
+    const output=report(root,[.75,1.62,1.1,1.87,1.51,2],c);
+    const answer=group(actor,0,.6,1.42);
+    const lines=list(4,i=>{
+      const line=group(answer,-1.52,.62-.4*i);
+      const width=[2.2,3.08,2.45,1.33][i];
+      box(line,i?ice:yellow,width/2,0,0,width,.13,.07,true);
+      return line;
+    });
+    return (t,turn,w)=>{
+      const u=t*tau/4;
+      const split=during(t,.05,.52,3.68,4);
+      const load=during(t,.87,1.23,1.75,2.03);
+      const fetch=during(t,1.8,2.12,2.76,3.07);
+      const stream=during(t,2.9,3.2,3.7,3.98);
+      actor.position.set(-2.19*w*split,.22+.1*Math.sin(u*3),0);
+      actor.scale.setScalar(1.1-.34*split);
+      actor.rotation.set(.28+.04*Math.sin(u*2),turn-.43+.73*split+.1*Math.sin(u),-.06+.11*split);
+      eyes.forEach(e=>e.scale.y=1-.94*Math.pow(Math.max(0,Math.cos(u*4-3)),34));
+      keys.children.forEach((key,i)=>{
+        if(i) key.position.y=.2-.12*wave(t+i*.84,4)**9*(1-smooth(.78,1,t));
+      });
+      face.visible=stream<.3;
+      answer.visible=!face.visible;
+      lines.forEach((line,i)=>line.scale.x=smooth(3+i*.12,3.19+i*.12,t));
+      sockets.position.set(2.34*w,-.18,0);
+      sockets.rotation.set(.14,-.25,-.065);
+      size(sockets,load);
+      skills.forEach((part,i)=>{
+        const r=Math.floor(i/5);
+        const choose=i===6 ? during(t,1.26,1.52,1.77,1.97) : 0;
+        const x=(i%5-(r===2?1:2))*.99;
+        part.position.set(mix(x,-2.21*w,choose),mix(1-r,.4,choose),choose*1.4);
+        part.scale.setScalar(.83+choose*.66);
+        part.rotation.z=.19*choose;
+      });
+      size(data,fetch);
+      data.position.set(2.62*w,-.14,0);
+      data.rotation.set(.37,-.39,-.04);
+      sources.forEach((s,i)=>s.position.z=.38*wave(t+.21*i,2));
+      packets.forEach((part,i)=>{
+        const f=(t*1.45+i*.2)%1;
+        part.position.set(mix(1.78,-.98,f)*w,(i%2?-.58:.54)*(1-f)+.12,1.98);
+        part.rotation.set(u*5,i+u*3,.6);
+        size(part,fetch*Math.sin(Math.PI*f));
+      });
+      size(output.screen,stream*1.06);
+      output.screen.position.set(2.44*w,0,0);
+      output.screen.rotation.set(.13,-.3,.08);
+      output.fill((t-2.96)*1.52);
+      if(t<1) label('How much did we spend on ads last week?',2.43*w,1.22,during(t,.15,.4,.77,1),'speech');
+      else if(t<1.9) label('13 skills',2.3*w,2.12,load);
+      else if(t<3) label('Meta + Google',2.45*w,2.16,fetch);
+      else label('Ad spend',2.41*w,2.1,stream);
+    };
+  }
+
+  function archive() {
+    const {pod,visor,glint,jets}=scout(red,true);
+    box(pod,ink,0,-.32,.54,.76,.098,.09);
+    const warm=new T.Color(yellow), learned=new T.Color(mint);
+
+    // The same red spike identifies this alert on the paper and the daily chart.
+    const spike=[[-2.6,-.45],[-2.06,-.23],[-1.58,-.4],[-1.07,1.12],[-.52,.76],[0,.93]];
+    const result=[[.46,-.32],[.93,-.45],[1.45,-.24],[2.03,-.46],[2.6,-.36]];
+    const alerts=list(3,()=>{
+      const slip=group(root);
+      box(slip,ivory,0,0,0,2.15,2.79,.14);
+      box(slip,red,-.35,1.02,.09,.91,.21,.04,true);
+      box(slip,glass,0,.23,.09,1.78,1.02,.05,true);
+      const plot=group(slip,.77,.12,.16);
+      plot.scale.set(.59,.48,.59);
+      spike.slice(1).forEach(([x,y],i)=>{
+        stroke(plot,i<2?ice:red,...spike[i],x,y,0,.135);
+      });
+      tube(plot,yellow,-1.07,1.12,.06,.16,.08,.16,true).rotation.x=Math.PI/2;
+      for(let j=0;j<3;j++) box(slip,steel,-.26,-.55-.23*j,.1,1.19-j*.16,.095,.05,true);
+      return slip;
+    });
+    const task=alerts[1], tray=inbox(root);
+    const seal=badge(task,true);
+    seal.position.set(.48,-.77,.2);
+
+    // A rubber stamp strikes the task. Its ink stays on the same sheet through
+    // the check and the trip into the memory drive.
+    const stamp=group(root);
+    box(stamp,ink,0,.06,0,1.81,.19,1.23);
+    box(stamp,gold,0,.29,0,1.96,.29,1.33);
+    tube(stamp,steel,0,.57,0,.69,.31,.45);
+    tube(stamp,c,0,1.04,0,.42,.82,.28);
+    tube(stamp,c,0,1.69,0,.33,.53,.82);
+    tube(stamp,ivory,0,2.02,0,.82,.18,.72);
+    const impact=group(root);
+    for(let i=0;i<10;i++){
+      const spoke=group(impact);
+      spoke.rotation.z=i*tau/10;
+      box(spoke,i%2?ivory:yellow,0,1.69,0,.105,i%2 ? .53 : .91,.08,true);
+    }
+    const hit=root.position.clone();
+
+    const chart=group(root);
+    box(chart,ivory,0,0,0,6.14,3.79,.35);
+    box(chart,glass,0,0,.21,5.83,3.45,.12,true);
+    box(chart,0x145357,0,-.49,.29,5.55,.89,.05,true);
+    for(const y of [-.93,-.05]) box(chart,mint,0,y,.34,5.55,.044,.05,true);
+    const points=[...spike,...result];
+    const line=points.slice(1).map(([x,y],i)=>{
+      const [u,v]=points[i];
+      const piece=group(chart,u,v,.43);
+      const len=Math.hypot(x-u,y-v);
+      piece.rotation.z=Math.atan2(y-v,x-u);
+      box(piece,i<2?ice:i<5?red:mint,len/2,0,0,len+.045,.125,.09,true);
+      return piece;
+    });
+    const scan=box(chart,yellow,0,0,.49,.069,2.92,.08,true);
+    const fixed=badge(chart,true);
+    fixed.position.set(1.61,.83,.55);
+    const calendar=group(root);
+    box(calendar,ink,0,0,0,2.15,2.09,.38);
+    box(calendar,ivory,0,0,.2,1.98,1.92,.17);
+    box(calendar,red,0,.65,.33,2.04,.54,.15);
+    for(const x of [-.65,.65]) box(calendar,steel,x,.99,.36,.18,.51,.18);
+    const day=group(calendar,0,-.3,.33);
+    tube(day,gold,0,0,0,.29,.07,.29,true).rotation.x=Math.PI/2;
+    for(let i=0;i<8;i++) {
+      const ray=group(day);
+      ray.rotation.z=i*tau/8;
+      box(ray,red,0,.46,0,.09,.19,.04,true);
+    }
+    const leaf=group(calendar,0,.36,.46);
+    box(leaf,ivory,0,-.67,0,2.04,1.35,.08);
+    for(let j=0;j<9;j++) box(leaf,steel,(j%3-1)*.45,-.23-.41*Math.floor(j/3),.07,.27,.24,.06,true);
+
+    // The memory stack opens like a drive. Its rings light from the write slot
+    // towards the crystal, which sends the saved outcome back to the scout.
+    const drive=group(root);
+    const layers=list(4,j=>{
+      const disk=group(drive);
+      tube(disk,steel,0,0,0,1.9,.46);
+      tube(disk,ivory,0,.24,0,1.93,.13);
+      hoop(disk,c,1.91,-.11);
+      for(let i=0;i<8;i++){
+        const slot=group(disk);
+        slot.rotation.y=i*Math.PI/4;
+        box(slot,ink,0,0,1.9,.74,.48,.1);
+        box(slot,gold,0,0,1.97,.46,.09,.07,true);
+      }
+      return {disk,light:hoop(disk,mint,1.95,-.1,.088)};
+    });
+    const crystal=group(drive);
+    tube(crystal,c,0,.43,0,.84,.86,0);
+    tube(crystal,c,0,-.43,0,0,.86,.84);
+    hoop(crystal,ivory,.86,0,.035);
+    const reply=badge(root,true);
+    const signal=[reply,...list(5,()=>box(root,mint,0,0,0,.21,.21,.21,true))];
+
+    return (t,turn,w)=>{
+      const u=t*tau/5;
+      const leave=during(t,.8,1.14,4.12,4.46);
+      const arrival=1-during(t,0,.21,4.8,5);
+      const send=smooth(4.31,4.69,t);
+      const recall=during(t,4.57,4.68,4.94,5);
+      const print=t<.48 ? Math.sin(Math.PI*t/.16)**2 : 0;
+      const compress=during(t,1.41,1.51,1.53,1.66);
+      const review=smooth(1.72,2.13,t);
+      const press=during(t,2.22,2.37,2.4,2.59);
+      const check=smooth(2.77,3.18,t);
+      const flatten=smooth(3.85,4.11,t);
+      const write=smooth(3.91,4.31,t);
+      const open=during(t,3.92,4.1,4.27,4.41);
+
+      // The printer kicks back on each run. The scout leaves the inbox to the
+      // team, then flies back to read the result at the end of the loop.
+      size(pod,(2.49+.56*arrival)*(1-leave));
+      pod.position.set((-2.48-1.12*leave-.16*print+1.91*arrival)*w,.19*Math.sin(4*u)+1.93*leave,0);
+      pod.rotation.set(.19+.055*Math.sin(4*u),turn+.31+.8*leave-.32*arrival,.05-.09*print-.3*leave);
+      visor.material.color.set(red).lerp(warm,during(t,.04,.16,.77,.99)).lerp(learned,recall);
+      visor.scale.y=1+.63*print+.5*recall;
+      glint.visible=t>.06 && t<.78;
+      glint.position.x=.27*Math.cos(15*u);
+      jets.forEach(j=>j.scale.y=1+.21*Math.sin(17*u)+1.58*leave);
+
+      // Fan out three copies, snap them together and pull one task from the tray.
+      const fan=smooth(.79,1.19,t);
+      const merge=smooth(1.18,1.52,t);
+      const drop=during(t,1.48,1.76,1.79,2.12);
+      const entry=during(t,.82,1.23,1.89,2.18);
+      size(tray,1.47*entry);
+      tray.position.set(0,-2.43+.63*entry-.19*compress,-.08);
+      tray.rotation.set(.24,turn-.16+.13*merge,.025);
+      alerts.forEach((paper,i)=>{
+        const side=i-1;
+        const fly=smooth(.01+i*.16,.26+i*.16,t);
+        const rise=Math.sin(Math.PI*fly);
+        let x=mix(-2.15,mix(1.85+side*1.49,side*2.66,fan),fly)*(1-merge);
+        let y=mix(-.73,.28-.34*Math.abs(side)+fan*.54,fly)+1.27*rise;
+        // Keep the middle copy in front until the other two tuck behind it.
+        let z=2.72+.18*side-.62*Math.abs(side)-2.5*fan;
+        let k=fly*(.94+.22*fan-.09*compress);
+        let pitch=.12, yaw=.18*Math.sin(turn)+.13*side*(1-merge), roll=-.21*side*(1-merge)-.36*rise;
+        if(paper===task) {
+          x=mix(x,mix(-1.02-2.11*check,2.28,write),review);
+          y=mix(y-1.65*drop-.92*review-.56*check,-.69,write)-.14*press;
+          z=mix(mix(z,1.51,review),-.14,write);
+          k*=(1+.34*review-.52*check-.18*write)*(1-smooth(4.25,4.33,t));
+          pitch=-.09-.47*press+.25*check-1.48*flatten;
+          roll=.09*review-.16*check-.03*press+.045*write;
+        } else k*=1-smooth(1.44,1.56,t);
+        paper.position.set(x*w,y,z);
+        paper.rotation.set(pitch,yaw,roll);
+        size(paper,k);
+      });
+
+      const stamped=smooth(2.36,2.42,t);
+      size(seal,stamped*(1.05+.25*during(t,2.36,2.43,2.44,2.54)));
+      const strike=during(t,2.13,2.365,2.42,2.7);
+      task.localToWorld(hit.set(.48,-.77,.32));
+      size(stamp,1.26*during(t,1.98,2.19,2.69,2.97));
+      stamp.position.set(2.34*w,-.07+.23*Math.sin(6*u),1.74).lerp(hit,strike);
+      stamp.rotation.set(.23+.71*strike,turn+.18*(1-strike),-.36+.22*strike);
+      size(impact,compress+1.27*during(t,2.355,2.426,2.47,2.62));
+      if(t<2) impact.position.set(0,.56,1.1);
+      else impact.position.set(hit.x,hit.y,hit.z+.53);
+
+      // Flip the calendar and draw the observed spend back into the target band.
+      const plot=during(t,2.83,3.21,3.8,3.99);
+      size(chart,plot);
+      chart.position.set(1.61*w,-.29-1.9*smooth(3.8,3.99,t),0);
+      chart.rotation.set(.09,-.12+.26*Math.sin(turn),.035);
+      const sample=smooth(3.07,3.63,t)*(line.length-.02);
+      line.forEach((piece,i)=>{
+        piece.visible=i<sample;
+        piece.scale.x=Math.min(1,Math.max(.001,sample-i));
+      });
+      const k=Math.floor(sample);
+      scan.position.x=mix(points[k][0],points[k+1][0],sample-k);
+      scan.visible=t<3.66;
+      size(fixed,during(t,3.47,3.58,3.82,4.01));
+      size(calendar,plot*.83);
+      calendar.position.set(-3.09*w,1.87,0);
+      calendar.rotation.set(.17,.24,-.13);
+      leaf.rotation.x=-Math.PI*smooth(3.06,3.31,t);
+      size(leaf,1-smooth(3.22,3.31,t));
+
+      const save=during(t,3.9,4.1,4.8,5);
+      size(drive,.91*save);
+      drive.position.set(2.28*w,-.16+1.6*(1-save),0);
+      drive.rotation.set(.25,turn-.1,-.025);
+      layers.forEach(({disk,light},i)=>{
+        disk.position.y=i*.8-1.84+(i>1 ? .4 : -.4)*open;
+        disk.rotation.y=(i%2?1:-1)*.38*open;
+        light.visible=t>4.22+i*.05;
+      });
+      crystal.position.y=1.84+.3*Math.sin(Math.PI*send);
+      crystal.rotation.y=send*tau;
+      size(crystal,1+.22*wave(send));
+      signal.forEach((p,i)=>{
+        const f=smooth(4.31+i*.021,4.69+i*.021,t);
+        p.position.set(mix(2.14,-2.12,f)*w,1.58*(1-f)+1.12*Math.sin(Math.PI*f),2.51);
+        p.rotation.z=i ? u*3+i : -.18*Math.sin(f*Math.PI);
+        size(p,Math.sin(f*Math.PI)**.55*(i?1:1.48));
+      });
+
+      if(t<1) label('Set a daily cap?',pod.position.x,2.44,during(t,0,.12,.77,.95),'speech');
+      else if(t<2) label('3 alerts, 1 task!',0,2.95,during(t,1,1.12,1.82,2));
+      else if(t<3) label('Approved!',-1.02*w,2.88,during(t,2.37,2.49,2.77,2.97));
+      else if(t<4) label('Back in range!',1.61*w,2.32,during(t,3.39,3.5,3.82,3.97));
+      else if(t<4.62) label('Saved!',2.28*w,-3.04,during(t,4.18,4.26,4.56,4.62));
+      else label('I remember!',pod.position.x,2.36,during(t,4.62,4.71,4.91,5),'speech');
+    };
+  }
+
+  function channels() {
+    // One token moves from video to search. The three lights on each cabinet
+    // show the allocation, so the viewer can keep track of the same budget.
+    const cyan=0x24ceff, coral=0xff5144;
+    function face(g,color,x,y,z,r,h,lit=false) {
+      const disc=tube(g,color,x,y,z,r,h,r,lit);
+      disc.rotation.x=Math.PI/2;
+      return disc;
+    }
+    function token() {
+      const coin=group(root);
+      face(coin,ink,0,0,-.025,.654,.21,true);
+      face(coin,gold,0,0,.051,.6,.145);
+      face(coin,c,0,0,.12,.54,.06,true);
+      const rim=hoop(coin,ivory,.51,0,.033);
+      rim.rotation.x=0;
+      rim.position.z=.16;
+      // Embossed dollar sign, legible even at phone size.
+      const dollar=[[.21,.24],[-.14,.24],[-.21,.15],[-.18,.06],[.18,-.06],[.21,-.15],[.14,-.24],[-.21,-.24]];
+      dollar.slice(1).forEach(([x,y],i)=>stroke(coin,ink,...dollar[i],x,y,.18,.096));
+      box(coin,ink,0,0,.18,.085,.76,.075,true);
+      return coin;
+    }
+    function gauge(color) {
+      const clock=group(root);
+      box(clock,steel,0,-1.11,-.44,.69,1.16,.57);
+      face(clock,ink,0,0,0,1.55,.49);
+      face(clock,ivory,0,0,.27,1.46,.17);
+      face(clock,glass,0,0,.36,1.29,.12,true);
+      for(let i=-4;i<=4;i++){
+        const tick=group(clock,0,0,.45);
+        tick.rotation.z=i*.36;
+        box(tick,ivory,0,1.11,0,.06,i%2 ? .14 : .24,.06,true);
+      }
+      const arc=mesh(clock,new T.TorusGeometry(.91,.11,6,24,1.35),color,0,0,.49,true);
+      const hand=group(clock,0,0,.61);
+      box(hand,yellow,0,.47,0,.12,1.21,.09,true);
+      face(clock,ink,0,0,.66,.28,.15,true);
+      face(clock,ivory,0,0,.75,.16,.08,true);
+      box(clock,color,0,-.72,.48,.89,.15,.07,true);
+      return {clock,arc,hand};
+    }
+    const machines=[cyan,coral].map((color,i)=>{
+      const body=group(root);
+      box(body,color,0,-.06,0,2.57,2.22,1.65);
+      box(body,ivory,0,.06,.82,2.36,1.9,.28);
+      box(body,ink,0,.21,.98,2.03,1.34,.13);
+      box(body,steel,0,-1.21,0,2.84,.24,1.81);
+      for(const side of [-1,1]) {
+        box(body,ink,side*.87,-1.38,0,.51,.16,1.39);
+        for(let j=0;j<3;j++) box(body,ink,side*1.294,.44-j*.24,-.15,.03,.09,.84,true);
+      }
+      box(body,ink,0,1.09,0,2.03,.16,.75);
+      box(body,gold,0,1.17,0,1.77,.09,.52);
+      box(body,ink,0,1.23,0,1.47,.055,.27,true);
+      if(i===0) {
+        const lens=hoop(body,color,.37,0,.093);
+        lens.position.set(-.12,.34,1.12);
+        lens.rotation.x=0;
+        stroke(body,color,.13,.08,.56,-.32,1.12,.19);
+        stroke(body,ivory,-.32,.42,-.21,.56,1.21,.076);
+      } else {
+        box(body,color,0,.22,1.08,1.49,.96,.08,true);
+        const play=mesh(body,new T.CylinderGeometry(.47,.47,.08,3),ivory,0,.22,1.17,true);
+        play.rotation.set(Math.PI/2,Math.PI/2,0);
+      }
+      box(body,glass,0,-.68,.98,1.9,.26,.07,true);
+      const lights=list(3,j=>box(body,yellow,(j-1)*.59,-.68,1.04,.47,.145,.064,true));
+      const burst=group(root);
+      for(let j=-2;j<=2;j++){
+        const ray=group(burst);
+        ray.rotation.z=j*.65;
+        box(ray,j%2?ivory:yellow,0,1,0,.105,.59,.1,true);
+      }
+      return {body,lights,burst,coin:token(),...gauge(color)};
+    });
+
+    // Each weekly sheet passes through the rollers. The two colored profiles
+    // are illustrative distributions for the same channels as the dials.
+    const press=group(root);
+    box(press,steel,0,0,0,2.66,2.68,1.45);
+    box(press,c,0,0,.7,2.48,2.46,.25);
+    box(press,ink,0,1.37,0,2.33,.17,.76);
+    for(const x of [-.37,.37]) {
+      const roller=tube(press,ivory,0,1.45,x,.17,2.43);
+      roller.rotation.z=Math.PI/2;
+    }
+    const wheel=group(press,0,0,.97);
+    face(wheel,ink,0,0,0,.87,.21);
+    for(let i=0;i<10;i++){
+      const spoke=group(wheel);
+      spoke.rotation.z=i*tau/10;
+      box(spoke,ink,0,.93,0,.32,.32,.2,true);
+    }
+    face(wheel,steel,0,0,.12,.72,.12);
+    face(wheel,ivory,0,0,.21,.29,.09,true);
+    face(wheel,c,0,.51,.23,.105,.08,true);
+    const paper=group(press);
+    box(paper,ivory,0,0,0,2,2.15,.08);
+    box(paper,coral,0,.82,.07,1.97,.34,.05,true);
+    for(let i=0;i<7;i++){
+      const h=.34+.18*((i*3)%7);
+      box(paper,i%2?coral:cyan,(i-3)*.24,-.88+h/2,.07,.16,h,.04,true);
+    }
+
+    const display=group(root);
+    box(display,ivory,0,0,0,6.13,3.95,.69);
+    box(display,ink,0,0,.36,5.86,3.69,.14);
+    box(display,glass,0,0,.46,5.54,3.36,.09,true);
+    for(const y of [-1.19,-.42,.35,1.12]) box(display,steel,0,y,.55,5.22,.041,.05,true);
+    const profiles=[cyan,coral].map(color=>{
+      const plot=group(display,0,-1.14,.64);
+      const density=x=>2.38*Math.exp(-x*x*1.91);
+      for(let i=0;i<15;i++){
+        const x=(i-7)*.21, h=density(x);
+        box(plot,color,x,h/2,0,.147,h,.072,true);
+      }
+      for(let i=-8;i<8;i++){
+        const x=i*.21;
+        stroke(plot,ivory,x,density(x)+.03,x+.21,density(x+.21)+.03,.1,.066);
+      }
+      return plot;
+    });
+    const sweeper=box(display,yellow,0,0,.89,.073,3.06,.08,true);
+    const cable=group(root);
+    box(cable,ink,0,0,0,1,.5,.37,true);
+    const packets=list(4,i=>box(cable,i%2 ? coral : cyan,0,0,.22,.14,.16,.07,true));
+
+    // Show two scenarios on one scale. A dotted path keeps the original
+    // forecast visible as the new one and its range branch away from it.
+    const forecast=group(display,0,0,-.36);
+    forecast.rotation.x=Math.PI;
+    forecast.scale.set(.778,1.5,1);
+    box(forecast,ink,0,0,0,7.48,2.46,.13);
+    box(forecast,glass,0,0,.11,7.16,2.24,.08,true);
+    const tail=list(3,i=>box(root,i===1?ivory:yellow,0,0,0,.62-.077*i,.075,.075,true));
+    const history=[[-3.27,-.69],[-2.73,-.32],[-2.14,-.55],[-1.59,-.13],[-1.05,-.27]];
+    history.slice(1).forEach(([x,y],i)=>stroke(forecast,ivory,...history[i],x,y,.26,.12));
+    for(let j=0;j<10;j++) box(forecast,ivory,-.82+j*.43,-.27,.38,.24,.063,.05,true);
+    const prediction=group(forecast,-1.05,-.27,0);
+    const band=new T.BufferGeometry();
+    band.setAttribute('position',new T.Float32BufferAttribute([
+      0,-.04,0, 4.32,-.44,0, 4.32,.44,0, 0,.04,0
+    ],3));
+    band.setIndex([0,1,2,0,2,3]);
+    mesh(prediction,band,0x146562,0,0,.23,true);
+    box(prediction,mint,2.16,0,.33,4.32,.107,.06,true);
+    const tip=group(forecast,3.27,0,.42);
+    face(tip,ink,0,0,0,.22,.1,true);
+    face(tip,mint,0,0,.07,.143,.08,true);
+    face(forecast,yellow,-1.05,-.27,.42,.157,.08,true);
+
+    return (t,turn,w)=>{
+      const u=t*tau/4;
+      const prior=during(t,.83,1.2,1.78,1.96);
+      const fit=during(t,1.91,2.16,2.81,3.06);
+      const flip=smooth(2.79,3.14,t);
+      const reset=smooth(3.83,4,t);
+      const dock=during(t,.8,1.22,3.83,4);
+      const shift=smooth(3.16,3.72,t);
+      const change=smooth(3.26,3.62,t);
+      const tilt=Math.sin(turn);
+      const gap=(2.29+.36*flip*(1-reset))*w;
+
+      machines.forEach(({body,lights,burst,coin,clock,arc,hand},i)=>{
+        const side=i*2-1;
+        const run=t-.035*i;
+        const load=during(run,.29,.35,.36,.47)+during(run,.78,.84,.85,.98);
+        const landed=i===0 ? during(t,3.65,3.71,3.73,3.86) : 0;
+        const kick=load+landed;
+        size(body,(1.15-.32*dock)*(1-fit));
+        body.position.set(side*gap,-.99-.89*dock-.15*kick+.085*Math.sin(4*u+i)-.44*fit,0);
+        body.rotation.set(.23-.1*dock+.075*kick,turn-side*(.33-.17*dock),side*(.039+.062*kick));
+        const spent=Number(run>.31)+Number(run>.8);
+        const count=i===0 ? spent+Number(t>3.67) : spent-Number(t>3.22);
+        lights.forEach((light,j)=>size(light,j<count ? 1-reset : 0));
+        const slotY=body.position.y+1.26*body.scale.y;
+        size(burst,kick);
+        burst.position.set(body.position.x,slotY,1.62);
+
+        if(t<2 || t>=3.86) {
+          const drop=(run<.43 ? smooth(.04,.34,run) : smooth(.53,.83,run))*(1-reset);
+          const appear=run<.43 ? 1 : smooth(.43,.52,run);
+          size(coin,t<2 ? appear*(1-smooth(.79,1,drop)) : smooth(3.86,4,t));
+          coin.position.set(body.position.x,mix(2.01,slotY,drop*drop),0);
+          coin.rotation.set(.06,turn+.47*Math.sin(drop*Math.PI),side*(.19-.54*drop));
+        } else {
+          // Lift a single dollar out of video and carry it over to search.
+          size(coin,i===1 ? .87*during(t,3.16,3.29,3.63,3.72) : 0);
+          coin.position.set(gap*(1-2*shift),-.91+.53*Math.sin(Math.PI*shift),1.86);
+          coin.rotation.set(.03,turn+.33*Math.sin(shift*tau),.32-.64*shift);
+        }
+
+        size(clock,1.06*prior);
+        clock.position.set(side*2.3*w,-.68+1.52*prior,-.33);
+        clock.rotation.set(.08,-side*.14+.36*tilt,side*.038);
+        const tune=smooth(1.08+i*.09,1.53+i*.09,t);
+        const angle=mix(1.55,side*.53,tune);
+        arc.rotation.z=Math.PI/2-.675+angle;
+        hand.rotation.z=angle+.19*Math.sin(3*Math.PI*tune);
+      });
+
+      size(press,fit);
+      press.position.set(-3.16*w,-.55+1.59*(1-fit),0);
+      press.rotation.set(.22,turn+.29,-.055);
+      const feed=smooth(2.26,2.79,t);
+      paper.position.y=2.43-1.99*feed*feed;
+      wheel.rotation.z=-tau*feed;
+      size(cable,during(t,2.11,2.23,2.74,2.83));
+      cable.position.set(-1.65*w,-.31,-1.33);
+      cable.scale.x*=4.73*w-3.5;
+      packets.forEach((p,i)=>p.position.x=(t*1.84+i/4)%1-.5);
+
+      // Flip the display over to reveal a what-if scenario on the back.
+      const screen=during(t,1.91,2.16,3.83,4);
+      size(display,screen);
+      display.scale.x*=1+.31*flip;
+      display.scale.y*=1-.37*flip;
+      display.position.set(1.57*w*(1-flip),mix(-.03,1.42,flip)+.8*(1-screen),-.68);
+      display.rotation.set(.08+Math.PI*flip,-.14*(1-flip)+.32*tilt,.04-.01*flip);
+      const sweep=smooth(2.13,2.73,t);
+      sweeper.position.x=mix(-2.61,2.61,sweep);
+      sweeper.visible=t<2.78;
+      profiles.forEach((plot,i)=>{
+        const side=1-2*i;
+        const learn=smooth(2.22-i*.11,2.71-i*.09,t);
+        plot.visible=flip<.65;
+        plot.position.x=side*(1.05+.32*learn);
+        plot.scale.set(.86-(i ? .24 : .33)*learn,.55+(i ? .27 : .42)*learn,1);
+      });
+
+      forecast.visible=flip>.35;
+      const lift=.86*change;
+      prediction.rotation.z=Math.atan2(lift,4.32);
+      prediction.scale.x=Math.hypot(4.32,lift)/4.32;
+      tip.position.y=-.27+lift;
+      tail.forEach((dash,i)=>{
+        dash.position.copy(machines[1].coin.position);
+        dash.position.x+=.91+.21*(i%2);
+        dash.position.y+=(1-i)*.21;
+        size(dash,during(t,3.25,3.4,3.57,3.68));
+      });
+
+      if(t<1) label('Search + video',0,3.07,during(t,0,.12,.8,.98));
+      else if(t<2) label('Starting ranges',0,3.07,during(t,1,1.18,1.8,2));
+      else if(t<3) label('New week, new data!',1.46*w,2.79,during(t,2,2.16,2.79,3));
+      else label('Same budget!',0,3.18,during(t,3,3.15,3.82,4));
+    };
+  }
+
+  // Shared 5×7 type on newsprint, tickets and instruments. Each word is one mesh.
+  const alphabet={
+    '¡':[4,0,4,4,4,14,14], '!':[14,14,4,4,4,0,4], '+':[0,4,4,31,4,4,0],
+    '0':[14,17,17,17,17,17,14], '1':[4,12,4,4,4,4,14], '2':[14,17,1,2,4,8,31],
+    '3':[30,1,1,14,1,1,30], '5':[31,16,16,30,1,1,30], '%':[25,26,2,4,8,11,19],
+    '-':[0,0,0,31,0,0,0], ' ':[0,0,0,0,0,0,0],
+    A:[14,17,17,31,17,17,17], B:[30,17,17,30,17,17,30],
+    C:[15,16,16,16,16,16,15], D:[30,17,17,17,17,17,30],
+    E:[31,16,16,30,16,16,31], F:[31,16,16,30,16,16,16],
+    G:[15,16,16,23,17,17,15], H:[17,17,17,31,17,17,17],
+    I:[31,4,4,4,4,4,31], J:[7,2,2,2,2,18,12], K:[17,18,20,24,20,18,17],
+    L:[16,16,16,16,16,16,31], M:[17,27,21,21,17,17,17],
+    N:[17,25,25,21,19,19,17], O:[14,17,17,17,17,17,14],
+    P:[30,17,17,30,16,16,16], Q:[14,17,17,17,21,18,13], R:[30,17,17,30,20,18,17],
+    S:[15,16,16,14,1,1,30], T:[31,4,4,4,4,4,4],
+    U:[17,17,17,17,17,17,14], W:[17,17,17,21,21,21,10], Y:[17,17,10,4,4,4,4]
+  };
+  function letters(g,text,color,x,y,z,width,height) {
+    const vertices=[];
+    for(let i=0;i<text.length;i++) {
+      alphabet[text[i]].forEach((row,j)=>{
+        for(let k=0;k<5;k++){
+          if(!(row & (16>>k))) continue;
+          const a=i*6+k-(text.length*6-1)/2-.1, b=2.4-j;
+          const u=a+1.2, v=b+1.2;
+          vertices.push(a,b,0,u,b,0,u,v,0, a,b,0,u,v,0,a,v,0);
+        }
+      });
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    const type=mesh(g,geo,color,x,y,z,true);
+    type.scale.set(width/(text.length*6-1),height/7,1);
+    return type;
+  }
+
+  function newsroom() {
+    // Truncate an icosahedron to give the football its twelve black pentagons
+    // and twenty cream hexagons. Reuse the same two meshes throughout the shot.
+    function football() {
+      const ball=group(root), corners=[], dark=[], light=[];
+      const phi=(1+Math.sqrt(5))/2;
+      for(const a of [-1,1]) for(const b of [-phi,phi]) {
+        corners.push(ball.position.clone().set(0,a,b),ball.position.clone().set(a,b,0),ball.position.clone().set(b,0,a));
+      }
+      const cut=(a,b)=>a.clone().lerp(b,1/3).normalize();
+      function panel(vertices,face) {
+        const [a,b,d]=face;
+        if(b.clone().sub(a).cross(d.clone().sub(a)).dot(a)<0) face.reverse();
+        for(let i=2;i<face.length;i++) {
+          for(const p of [face[0],face[i-1],face[i]]) vertices.push(p.x,p.y,p.z);
+        }
+      }
+      corners.forEach((a,i)=>{
+        const near=corners.filter(b=>b!==a && b.distanceToSquared(a)<4.1);
+        const axis=near[0].clone().cross(a), across=a.clone().cross(axis).setLength(axis.length());
+        const angle=b=>Math.atan2(b.dot(axis),b.dot(across));
+        near.sort((b,d)=>angle(b)-angle(d));
+        panel(dark,near.map(b=>cut(a,b)));
+        near.forEach((b,k)=>{
+          const d=near[(k+1)%5];
+          if(i<corners.indexOf(b) && i<corners.indexOf(d)) {
+            panel(light,[cut(a,b),cut(b,a),cut(b,d),cut(d,b),cut(d,a),cut(a,d)]);
+          }
+        });
+      });
+      for(const vertices of [light,dark]){
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+        geo.computeVertexNormals();
+        mesh(ball,geo,vertices===dark?ink:ivory,0,0,0);
+      }
+      return ball;
+    }
+    const ball=football();
+
+    // An origami bird from the Paper Migration encounter opens into newsprint.
+    const origami=group(root);
+    function fold(g,color,a,b,d) {
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...d,...d,...b,...a],3));
+      mesh(g,geo,color,0,0,0,true);
+    }
+    const breast=[0,-1.24,.35], spine=[0,.18,.26], head=[1.03,1.32,1.04];
+    const wings=[-1,1].map(side=>{
+      const wing=group(origami);
+      const tip=[side*3.32,1.63,-.48], crease=[side*1.29,-.73,.34];
+      fold(wing,side>0?mint:ivory,spine,tip,crease);
+      fold(wing,side>0?0x347989:0x70afab,spine,crease,breast);
+      return wing;
+    });
+    fold(origami,c,[-2.06,.27,.97],[-.08,-.23,1.02],breast);
+    fold(origami,0x56a852,[-.08,-.23,1.02],[.71,-.4,.78],breast);
+    fold(origami,c,[-.08,-.23,1.02],head,[.71,-.4,.78]);
+    fold(origami,ivory,[.71,-.4,.78],head,[1.27,.97,1.03]);
+    fold(origami,gold,head,[1.86,.81,1.11],[1.21,.86,1.03]);
+    const extras=[red,ice,yellow,0xa680ff].map(color=>memo(root,color));
+    const paper=group(root);
+    box(paper,ivory,.09,-.09,-.11,3.87,4.72,.11).rotation.z=-.046;
+    box(paper,ivory,0,0,0,3.92,4.8,.16);
+    box(paper,ink,0,2.12,.12,3.54,.095,.06,true);
+    box(paper,red,0,1.23,.13,3.54,1.26,.07,true);
+    letters(paper,'¡GOL!',ivory,0,1.23,.18,3.28,.88);
+    box(paper,ice,0,.11,.13,3.54,.71,.07,true);
+    letters(paper,'MATCH DAY',ink,0,.11,.18,3.12,.43);
+    box(paper,0x166554,-.72,-1.22,.13,2.08,1.62,.07,true);
+    for(const x of [-1.43,-.76,-.09]) box(paper,0x249666,x,-1.22,.18,.31,1.6,.04,true);
+    for(let i=0;i<5;i++) box(paper,steel,1.11,-.52-i*.33,.12,i===4 ? .85 : 1.25,.145,.05,true);
+
+    const cursor=group(root);
+    const pointer=new T.BufferGeometry();
+    pointer.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,-1.5,0,.43,-1.1,0,1.19,-1.06,0],3));
+    pointer.setIndex([0,1,2,0,2,3]);
+    for(const color of [ink,ivory]) {
+      const arrow=group(cursor);
+      mesh(arrow,pointer,color,0,0,0,true);
+      stroke(arrow,color,.46,-.95,.87,-1.74,.01,.36);
+      if(color===ivory) {
+        arrow.position.set(.083,-.23,.075);
+        arrow.scale.set(.73,.8,1);
+      }
+    }
+    const click=group(root);
+    for(let j=0;j<7;j++){
+      const flash=group(click);
+      flash.rotation.z=-1.14+j*.78;
+      box(flash,yellow,0,.92,0,.105,.55,.07,true);
+    }
+
+    const scanner=group(paper,0,0,.35);
+    box(scanner,ink,0,0,0,4.06,.18,.11,true);
+    box(scanner,c,0,0,.08,4.06,.085,.08,true);
+    for(const x of [-2,2]) box(scanner,gold,x,0,.11,.31,.39,.34);
+    function ticket(color,text) {
+      const tile=group(root);
+      box(tile,ink,0,0,0,3.43,1.56,.27);
+      box(tile,color,0,0,.14,3.24,1.37,.13,true);
+      letters(tile,text,ink,0,0,.23,2.94,text.length>6 ? .55 : .86);
+      return tile;
+    }
+    const detected=['ES','EN'].map((text,i)=>{
+      const color=i?ice:red;
+      const tile=ticket(color,i?'MATCH DAY':'¡GOL!');
+      const tag=group(i?tile:root,-2.36,0);
+      box(tag,ink,0,0,0,1.46,1.07,.23);
+      box(tag,color,0,0,.14,1.27,.89,.08,true);
+      letters(tag,text,ink,0,0,.21,.96,.55);
+      return {tile,tag};
+    });
+    const result=ticket(c,'GOAL!');
+
+    // Only the Spanish ticket docks with the local translation model.
+    const chip=group(root);
+    for(let i=0;i<4;i++){
+      const edge=group(chip);
+      edge.rotation.z=i*Math.PI/2;
+      for(let j=-2;j<=2;j++) box(edge,gold,j*.44,1.46,0,.21,.58,.19);
+    }
+    box(chip,ink,0,0,0,2.75,2.75,.68);
+    box(chip,steel,0,0,.36,2.48,2.48,.18);
+    box(chip,glass,0,0,.48,2.22,2.22,.13,true);
+    letters(chip,'CPU',ivory,0,-.25,.58,1.72,.6);
+    const lamps=list(5,i=>box(chip,c,(i-2)*.36,-.84,.62,.23,.13,.08,true));
+    const paths=[red,c].map(color=>{
+      const wire=group(root);
+      box(wire,ink,0,0,0,1,.31,.14,true);
+      box(wire,ink,.5,.38,0,.16,1.04,.13,true);
+      const bits=list(3,()=>box(wire,color,0,0,.13,.101,.15,.09,true));
+      return {wire,bits};
+    });
+
+    const goal=group(root);
+    box(goal,ink,0,-1.73,.06,4.59,.3,2.7);
+    box(goal,0x137c62,0,-1.56,.06,4.5,.15,2.6);
+    for(let j=-2;j<=2;j++) box(goal,0x36c276,j*.91,-1.46,.06,.43,.05,2.58,true);
+    box(goal,ivory,0,-1.42,.89,4.18,.053,.09,true);
+    for(const side of [-1,1]) {
+      box(goal,steel,side*2,0,-.85,.096,2.95,.1);
+      for(let j=-2;j<=2;j++) box(goal,ivory,side*2,.57*j,0,.052,.052,1.74,true);
+      const post=box(goal,ivory,side*2,0,.9,.2,3.09,.21);
+      box(post,red,0,-1.18,0,.21,.49,.22,true);
+      box(goal,ivory,side*2,1.49,0,.15,.15,1.9);
+    }
+    box(goal,ivory,0,1.49,.9,4.23,.21,.21);
+    box(goal,steel,0,1.49,-.85,4.1,.12,.11);
+    for(let j=-4;j<=4;j++) box(goal,ivory,j*.4,1.49,0,.045,.052,1.7,true);
+    const sign=group(goal,0,2.03,.9);
+    box(sign,ink,0,0,0,3.66,.94,.17);
+    letters(sign,'SPORTS',c,0,0,.13,3.16,.57);
+
+    // Adjacent strands share the same deflection. The edge knots stay tied
+    // to the frame while the center stretches with the impact and rebounds.
+    const net=new T.BufferGeometry(), knots=[], strands=[], faces=[];
+    for(let j=0;j<=8;j++) for(let i=0;i<=10;i++){
+      const x=(i-5)*.4, y=(j-4)*.37, v=strands.length/3;
+      strands.push(x-.022,y,0, x+.022,y,0, x,y-.022,0, x,y+.022,0);
+      knots.push((Math.sin(i*Math.PI/10)*Math.sin(j*Math.PI/8))**2);
+      if(j) faces.push(v-44,v-43,v+1, v-44,v+1,v);
+      if(i) faces.push(v-2,v+2,v+3, v-2,v+3,v-1);
+    }
+    const cords=new T.Float32BufferAttribute(strands,3);
+    net.setAttribute('position',cords);
+    net.setIndex(faces);
+    const fabric=mesh(goal,net,ivory,0,0,-.85,true);
+    fabric.material=fabric.material.clone();
+    fabric.material.side=T.DoubleSide;
+    box(goal,glass,0,0,-1.86,4,2.98,.04,true);
+    const streaks=list(3,i=>box(root,i===1?ivory:yellow,0,0,0,1.33-(i%2)*.36,.114,.087,true));
+    const cheer=list(12,i=>box(root,[gold,c,ice,ivory][i%4],0,0,0,.126,.34,.093,true));
+
+    // The goal turns into a publisher's scoreboard. A single new segment
+    // lights in Sports and the ball settles beside the matching row.
+    const board=group(root);
+    box(board,ink,0,0,0,8.58,5.06,.57);
+    box(board,ivory,0,0,.29,8.34,4.83,.14);
+    for(const side of [-1,1]){
+      box(board,steel,side*4.34,0,0,.3,4.53,.76);
+      box(board,c,side*4.34,0,.41,.17,3.79,.09,true);
+    }
+    const rows=['SPORTS','BUSINESS','TECH'].map((name,i)=>{
+      const row=group(board,0,(1-i)*1.53,.41);
+      const color=[c,yellow,ice][i];
+      box(row,glass,0,0,0,8.05,1.38,.14,true);
+      letters(row,name,color,-1.45,0,.15,i===2 ? 1.48 : 2.38,.53);
+      const icon=group(row,-3.34,0,.23);
+      if(i===1) {
+        hoop(icon,ivory,.22,.26,.064).rotation.x=0;
+        box(icon,gold,0,0,0,1.02,.68,.31);
+        box(icon,ink,0,0,.17,1.05,.088,.07,true);
+        box(icon,ivory,0,0,.22,.18,.21,.07,true);
+      } else if(i===2) {
+        for(let j=-1;j<=1;j++){
+          box(icon,ivory,0,j*.27,0,1.03,.11,.1,true);
+          box(icon,ivory,j*.27,0,0,.11,1.03,.1,true);
+        }
+        box(icon,steel,0,0,.1,.81,.81,.23);
+        box(icon,ice,0,0,.25,.52,.52,.1,true);
+      }
+      return list(7,j=>{
+        const active=j<[6,5,3][i];
+        const light=group(row,.1+.395*j,-.38,.14);
+        box(light,active?color:steel,0,.38,0,.32,.76,.09,true);
+        return light;
+      });
+    });
+    const plus=group(board,3.39,1.53,.71);
+    box(plus,c,0,0,0,1.06,1.12,.21,true);
+    letters(plus,'+1',ink,0,0,.12,.87,.61);
+    const added=box(board,c,2.47,1.53,.66,.32,.76,.12,true);
+
+    const anchor=root.position.clone();
+    return (t,turn,w)=>{
+      const u=t*tau/5;
+      const swivel=Math.sin(turn);
+      const unfold=during(t,.075,.345,1.83,2.05);
+      const detect=smooth(.82,1.23,t);
+      const tap=during(t,.39,.56,.62,.81);
+      const spread=during(t,.03,.48,.81,1.14);
+      const bird=1-during(t,.165,.36,4.74,4.98);
+
+      size(origami,bird*1.18);
+      origami.position.set(0,.12+.42*Math.sin(5*u),2.9);
+      origami.rotation.set(.14,turn+.21*Math.sin(u*3),-.066);
+      wings.forEach((wing,i)=>wing.rotation.y=(i?1:-1)*(.015+.88*wave(t+.04,3)));
+      extras.forEach((sheet,i)=>{
+        const side=i<2 ? -1 : 1;
+        const outer=i===0 || i===3;
+        const f=spread*(outer?1:.71);
+        size(sheet,(.58+.27*f)*spread);
+        sheet.position.set(side*3.38*w*f,-.64+.93*(outer?0:1)+.25*Math.sin(u*7+i),-1.3+(outer?-.8:0));
+        sheet.rotation.set(.17,side*.19+.31*swivel,-side*(.43*f+.09));
+      });
+      size(paper,unfold*(1+.13*tap-.07*detect));
+      paper.position.set(-2.64*w*detect,-.12+.12*Math.cos(u*4),.11);
+      paper.rotation.set(.13-1.38*(1-unfold),.15-.31*detect+.38*swivel,.095-.17*detect);
+      const point=during(t,.22,.48,.74,.94);
+      size(cursor,point*(1-.16*tap));
+      cursor.position.set((2.79-1.36*point+.07*tap)*w,-1.23+1.10*point,2.1);
+      cursor.rotation.z=.052+.17*tap;
+      size(click,during(t,.49,.56,.62,.75));
+      click.position.copy(cursor.position);
+
+      const scan=smooth(1.05,1.78,t);
+      size(scanner,during(t,.93,1.09,1.65,1.83));
+      scanner.position.y=2-3.91*scan;
+      paper.localToWorld(anchor.set(-.72,-1.22,.38));
+      ball.position.copy(anchor);
+      size(ball,.67*paper.scale.x);
+      ball.rotation.set(.43,turn+.07*Math.sin(u*3),-.16);
+
+      const route=smooth(1.8,2.16,t);
+      const load=during(t,1.91,2.2,2.77,3.03);
+      const dock=smooth(2.08,2.33,t);
+      const translated=smooth(2.31,2.56,t);
+      const match=smooth(2.79,3.15,t);
+      detected.forEach(({tile},i)=>{
+        const emerge=smooth(1.09+i*.178,1.34+i*.178,t);
+        const hide=i ? smooth(1.77,2.04,t) : smooth(2.74,2.96,t);
+        const travel=i ? 0 : route;
+        tile.position.set(mix(-.52+2.96*emerge,-3.17,travel)*w,
+          1.03-i*2.04+.86*Math.sin(Math.PI*travel)-i*1.14*hide,1.21);
+        tile.rotation.set(.135,-.14+.37*swivel+.25*travel,.057-.108*i-.13*Math.sin(Math.PI*travel));
+        size(tile,emerge*(1-hide)*(1-.11*travel));
+      });
+      size(chip,load);
+      chip.position.set(0,-.15-.13*Math.sin(dock*Math.PI),0);
+      chip.rotation.set(.19,turn-.17+.19*dock,-.08+.15*dock);
+      // The ES tag releases from the headline and plugs into the CPU.
+      const {tile,tag}=detected[0];
+      const detach=smooth(1.72,1.93,t);
+      tile.localToWorld(tag.position.set(-2.36,0,0));
+      tag.position.lerp(anchor.set(0,-.31,2.34),detach);
+      chip.localToWorld(anchor.set(0,.64,.75));
+      tag.position.lerp(anchor,dock);
+      tag.quaternion.copy(tile.quaternion).slerp(chip.quaternion,dock);
+      const lifted=mix(tile.scale.x,1.22,detach);
+      size(tag,mix(lifted,load,dock));
+      lamps.forEach((light,i)=>size(light,smooth(2.18+.062*i,2.27+.062*i,t)));
+      paths.forEach(({wire,bits},i)=>{
+        const on=i ? during(t,2.24,2.47,2.74,2.91) : during(t,2.02,2.19,2.68,2.86);
+        const side=i*2-1, end=3.17*w;
+        wire.position.set(side*(end+.96)/2,.4*side,-.39);
+        wire.scale.set(side*(end-.96)*on,-side*on,on);
+        wire.visible=on>.001;
+        bits.forEach((bit,j)=>bit.position.x=side*((j/3+2.8*t)%1-.5));
+      });
+      size(result,translated*(.89+.25*match)*(1-smooth(3.68,3.99,t)));
+      result.position.set(mix(3.17*translated,-2.6,match)*w,
+        mix(-1.07,1.17,match)+.74*Math.sin(match*Math.PI),1.29);
+      result.rotation.set(.13,.16-.3*translated+.3*match+.36*swivel,.079);
+
+      const play=during(t,2.94,3.25,3.85,4.16);
+      const shot=Math.max(0,Math.min(1,(t-3.24)/.39));
+      const impact=during(t,3.63,3.72,3.72,3.94);
+      const stretch=.84*impact-.13*during(t,3.91,3.98,3.98,4.12);
+      size(goal,play);
+      goal.position.set(2.22*w,-.48,0);
+      goal.rotation.set(.24,turn-.48,.02);
+      if(goal.visible) {
+        knots.forEach((weight,j)=>{
+          for(let k=0;k<4;k++) cords.setZ(j*4+k,-stretch*weight);
+        });
+        cords.needsUpdate=true;
+      }
+      size(sign,1+.11*impact);
+      if(t>=2.9) {
+        const lift=smooth(3.01,3.23,t);
+        goal.localToWorld(anchor.set(0,0,-.03-stretch));
+        ball.position.set(-2.66*w,1.12-2.49*lift,1.44).lerp(anchor,shot);
+        ball.position.y+=2.37*shot*(1-shot);
+        ball.position.z+=3.44*shot*(1-shot);
+        size(ball,lift*(.98-.2*shot));
+        ball.scale.z*=1-.095*impact;
+        ball.rotation.set(.42+shot*1.2,turn-1.9*shot,-shot*tau);
+      }
+      streaks.forEach((dash,i)=>{
+        dash.position.copy(ball.position);
+        dash.position.x-=1.57-.13*Math.abs(i-1);
+        dash.position.y+=(i-1)*.33;
+        size(dash,during(t,3.26,3.4,3.56,3.66));
+      });
+      cheer.forEach((bit,i)=>{
+        const f=smooth(3.61,4.02,t);
+        const a=tau*i/cheer.length;
+        bit.position.set(2.14*w+Math.cos(a)*2.47*f,-.41+Math.sin(a)*2.68*f+4.81*f*(1-f),1.79);
+        bit.rotation.z=a+f*6;
+        size(bit,Math.sin(f*Math.PI)**.63);
+      });
+      const report=during(t,3.94,4.28,4.72,4.96);
+      const score=smooth(4.34,4.51,t);
+      size(board,report);
+      board.position.set(-1.12*(1-report),-.29-1.27*(1-report),-.18);
+      board.rotation.set(.14,.14+.49*swivel,.036+.09*(1-report));
+      if(t>3.85) {
+        const transfer=smooth(3.85,4.34,t);
+        board.localToWorld(anchor.set(-3.34,1.53,.93));
+        ball.position.lerp(anchor,transfer);
+        ball.position.y+=1.96*Math.sin(Math.PI*transfer);
+        ball.position.z+=3.42*Math.sin(Math.PI*transfer);
+        ball.rotation.z+=transfer*tau;
+        size(ball,mix(.78,.55*report,transfer)+.33*Math.sin(Math.PI*transfer));
+      }
+      rows.forEach((row,i)=>row.forEach((bar,j)=>{
+        bar.scale.y=.02+.98*smooth(4.03+.028*j+.02*i,4.22+.028*j+.02*i,t);
+      }));
+      const pop=1+.12*during(t,4.42,4.53,4.55,4.72);
+      size(added,score*pop);
+      size(plus,score*pop);
+      plus.rotation.x=(1-score)*Math.PI/2;
+      if(t<1) label('5 languages',0,3.07,during(t,.32,.49,.82,1));
+      else if(t<2) label('Mixed page!',1.95*w,2.82,during(t,1.03,1.2,1.8,2));
+      else if(t<3) label('Spanish to English',0,3.03,during(t,2.12,2.34,2.75,2.96));
+      else if(t<4) label('Keyword match!',0,2.93,during(t,3.09,3.26,3.78,4));
+      else label('Visits by topic',0,3.04,during(t,4.09,4.23,4.75,4.93));
+    };
+  }
+
+  // Extrude a convex profile for the train, car body and rounded instrument panels.
+  function shell(g,color,x,y,z,outline,depth,lit=false) {
+    const points=[], faces=[], n=outline.length;
+    for(const side of [-1,1]) for(const [a,b] of outline) points.push(a,b,side*depth/2);
+    for(let i=1;i<n-1;i++) faces.push(0,i+1,i,n,n+i,n+i+1);
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      faces.push(i,j,j+n,i,j+n,i+n);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setIndex(faces);
+    geo.computeVertexNormals();
+    return mesh(g,geo,color,x,y,z,lit);
+  }
+  function panel(g,color,x,y,z,width,height,depth,r,lit=false) {
+    const outline=[];
+    for(let k=0;k<4;k++) for(let j=0;j<=3;j++){
+      const a=(3*k+j)*Math.PI/6;
+      outline.push([(k===0||k===3?1:-1)*(width/2-r)+r*Math.cos(a),
+        (k<2?1:-1)*(height/2-r)+r*Math.sin(a)]);
+    }
+    return shell(g,color,x,y,z,outline,depth,lit);
+  }
+
+  function express() {
+    function cart(g,x,y,z,k) {
+      const icon=group(g,x,y,z);
+      stroke(icon,ink,-.74,.51,-.46,.51,0,.137);
+      stroke(icon,ink,-.5,.57,-.29,-.25,0,.142);
+      shell(icon,ink,0,0,0,[[-.34,-.13],[.47,-.13],[.65,.36],[-.47,.36]],.096,true);
+      stroke(icon,ink,-.35,-.23,.5,-.23,0,.138);
+      for(const u of [-.2,.37]) tube(icon,ink,u,-.47,.02,.126,.11,.126,true).rotation.x=Math.PI/2;
+      size(icon,k);
+    }
+
+    // A tap on the product page becomes a mint event ticket.
+    const phone=group(root);
+    panel(phone,ink,0,0,0,3.26,5.64,.45,.34);
+    panel(phone,ivory,0,0,.19,3.1,5.49,.19,.29);
+    panel(phone,glass,0,0,.3,2.89,5.28,.13,.24,true);
+    panel(phone,ink,0,2.33,.4,.84,.17,.06,.084,true);
+    box(phone,ivory,0,-2.38,.4,.71,.062,.06,true);
+    for(let i=0;i<3;i++) box(phone,c,.88+i*.12,2.31+i*.033,.4,.074,.083+i*.066,.05,true);
+    const stars=[[-1,1.65],[.96,1.29],[-.94,.01],[.85,-.74],[-.73,1.39]].map(([x,y],i)=>{
+      const star=group(phone,x,y,.42);
+      box(star,i%2?c:ivory,0,0,0,.071,.33,.04,true);
+      box(star,i%2?c:ivory,0,0,0,.28,.071,.04,true);
+      return star;
+    });
+    const rocket=group(phone);
+    tube(rocket,ivory,0,0,0,.46,1.37,.43);
+    tube(rocket,red,0,1.01,0,.43,.67,.068);
+    tube(rocket,steel,0,-.78,0,.26,.26,.42);
+    for(const side of [-1,1]) box(rocket,red,side*.48,-.49,0,.25,.81,.37).rotation.z=side*.4;
+    tube(rocket,ink,0,.2,.43,.28,.18).rotation.x=Math.PI/2;
+    tube(rocket,ice,0,.2,.54,.193,.07,.193,true).rotation.x=Math.PI/2;
+    const flame=tube(rocket,gold,0,-1.21,0,.01,.67,.27,true);
+    const button=group(phone,0,-1.62,.46);
+    panel(button,c,0,0,0,2.33,.93,.18,.19,true);
+    cart(button,-.37,.01,.17,.62);
+    letters(button,'+',ink,.54,0,.18,.54,.61);
+
+    const glove=group(root);
+    panel(glove,ivory,.53,-1.65,0,1.62,1.43,.65,.29);
+    panel(glove,ink,0,-.69,.04,.43,1.58,.48,.2);
+    panel(glove,ivory,0,-.23,.09,.44,.74,.5,.21);
+    panel(glove,ivory,0,-.97,.09,.44,.64,.5,.15);
+    panel(glove,ivory,-.34,-1.69,-.01,.46,.97,.54,.21).rotation.z=.58;
+    for(let i=0;i<3;i++) panel(glove,ivory,.44+i*.4,-1.17-i*.1,.27,.4,.78-i*.055,.49,.18);
+    panel(glove,steel,.53,-2.37,0,1.76,.44,.86,.15);
+    panel(glove,red,.53,-2.71,0,1.64,.34,.83,.11);
+    box(glove,c,.59,-2.34,.45,.66,.117,.07,true);
+    const flash=group(root);
+    for(let i=0;i<9;i++){
+      const ray=group(flash);
+      ray.rotation.z=i*tau/9;
+      box(ray,i%2?ivory:yellow,0,.97,0,.086,.54,.065,true);
+    }
+
+    const tickets=[c,yellow].map((color,i)=>{
+      const ticket=group(root);
+      panel(ticket,ink,0,0,0,3.05,1.73,.23,.23);
+      panel(ticket,color,0,0,.13,2.83,1.49,.09,.16,true);
+      for(let j=-2;j<=2;j++) box(ticket,ink,0,j*.29,.2,.052,.16,.04,true);
+      if(i) {
+        letters(ticket,'ADS',ink,-.7,0,.2,1.09,.53);
+        for(let j=0;j<3;j++){
+          const h=.39+.29*j;
+          box(ticket,ink,.39+j*.31,h/2-.48,.21,.205,h,.056,true);
+        }
+      } else {
+        cart(ticket,-.69,.02,.22,.79);
+        letters(ticket,'+1',ink,.7,0,.22,1.04,.73);
+      }
+      return ticket;
+    });
+    const [event,ad]=tickets;
+
+    // The Night Express carries only the mobile event. Ad metrics travel on
+    // the gold line above it, independently of the Kafka consumer.
+    const train=group(root);
+    const cab=[[-.33,-.76],[3.81,-.76],[4.16,-.45],[4.16,-.15],[3.36,.78],[3.01,.96],[-.33,.96]];
+    shell(train,ivory,0,0,0,cab,1.56);
+    shell(train,red,0,0,.02,[[2.94,-.76],[3.85,-.76],[4.22,-.42],[4.22,-.14],[3.62,.49],[2.94,.49]],1.62);
+    shell(train,ink,0,0,.04,[[2.37,.07],[3.95,.07],[3.29,.79],[2.37,.79]],1.64);
+    for(let i=0;i<2;i++) box(train,ice,2.76+i*.37,.43,.89,.135,.58,.056,true).rotation.z=-.39;
+    panel(train,ink,1.03,.18,.81,2.52,1.04,.13,.11);
+    letters(train,'KAFKA',ivory,1.03,.18,.89,2.12,.59);
+    box(train,c,1.29,-.49,.84,3.24,.17,.08,true);
+    box(train,yellow,4.17,-.26,0,.12,.19,1.5,true);
+    box(train,ink,-.47,-.44,0,1.34,.29,.73);
+    panel(train,steel,-2.21,-.58,0,3.32,.61,1.56,.12);
+    box(train,ivory,-2.21,-.42,.78,3.27,.39,.11);
+    box(train,c,-2.21,-.4,.85,2.96,.11,.044,true);
+    for(const side of [-1,1]) box(train,gold,-2.21+side*1.47,-.1,.68,.22,.66,.21);
+    const boosters=[-3.23,-1.18,.47,2.97].map(x=>{
+      panel(train,ink,x,-.95,0,.97,.47,1.31,.13);
+      return box(train,ice,x,-1.12,.02,.68,.15,1.42,true);
+    });
+    const bridge=group(root);
+    box(bridge,ink,0,0,0,9.34,.31,1.22);
+    const ties=list(10,()=>box(bridge,steel,0,.22,0,.38,.16,1.31));
+    for(const z of [-.42,.42]) box(bridge,c,0,.34,z,9.44,.097,.16,true);
+    const trails=list(5,i=>box(root,i%2?ice:ivory,0,0,0,i%2 ? 1.02 : 1.84,.069,.061,true));
+
+    const horn=group(root);
+    box(horn,ink,-.49,-.58,0,.41,1.18,.41).rotation.z=.29;
+    panel(horn,ivory,-.69,0,0,1.07,.83,.88,.16);
+    tube(horn,red,.29,0,0,.41,1.34,1.01).rotation.z=-Math.PI/2;
+    tube(horn,ivory,1.03,0,0,1.07,.18).rotation.z=-Math.PI/2;
+    tube(horn,glass,1.14,0,0,.84,.074,.84,true).rotation.z=-Math.PI/2;
+    const feed=group(root);
+    box(feed,ink,0,0,0,1,.41,.29,true);
+    const dashes=list(11,()=>box(feed,yellow,0,0,.17,.049,.139,.067,true));
+
+    // A station gate makes the sign-in step visible. The shackle actually
+    // pivots on its left leg before the two doors can slide apart.
+    const station=group(root);
+    panel(station,ink,0,0,0,4.04,4.94,.9,.23);
+    panel(station,glass,0,-.44,.44,3.86,3.77,.14,.16,true);
+    panel(station,steel,0,-2.37,.18,4.34,.41,1.63,.1);
+    panel(station,ivory,0,1.79,.44,4.13,1.04,.61,.13);
+    panel(station,ink,0,1.79,.77,3.81,.79,.07,.086,true);
+    letters(station,'DJANGO',c,0,1.79,.82,3.22,.56);
+    const tunnel=list(3,i=>{
+      const frame=group(station,0,-.46,.52);
+      for(const side of [-1,1]) {
+        box(frame,i===1?c:steel,side*1.47,0,0,.064,3.46,.015,true);
+        box(frame,i===1?c:steel,0,side*1.72,0,2.95,.064,.015,true);
+      }
+      return frame;
+    });
+    const gates=[-1,1].map(side=>{
+      // Stack the sliding panels behind the striped posts.
+      const doors=list(3,j=>{
+        const door=group(station,0,-.45,.59+j*.113);
+        box(door,steel,0,0,0,.51,3.53,.092);
+        if(j===0) box(door,ivory,-side*.18,0,.058,.11,3.51,.021,true);
+        return door;
+      });
+      const post=group(station,side*1.76,-.46,.93);
+      box(post,ink,0,0,0,.554,3.68,.14);
+      box(post,ivory,0,-.14,.23,.41,3.21,.23);
+      for(let j=0;j<4;j++) box(post,gold,0,-1.48+j*.39,.37,.39,.16,.08,true).rotation.z=side*.41;
+      box(post,red,0,1.09,.39,.28,.63,.07,true);
+      const lamp=box(post,c,0,1.09,.45,.3,.66,.06,true);
+      return {doors,lamp};
+    });
+    const lock=group(station,0,-.93,1.39);
+    const shackle=group(lock,-.64,.93,0);
+    mesh(shackle,new T.TorusGeometry(.64,.15,8,20,Math.PI),ivory,.64,0,0);
+    tube(shackle,ivory,0,-.47,0,.151,.96);
+    tube(shackle,ivory,1.28,-.175,0,.151,.38);
+    panel(lock,gold,0,0,0,2.18,1.57,.69,.21);
+    panel(lock,yellow,0,0,.34,1.98,1.38,.09,.16,true);
+    const hole=group(lock,0,0,.44);
+    tube(hole,ink,0,.121,0,.262,.083,.262,true).rotation.x=Math.PI/2;
+    box(hole,ink,0,-.17,0,.221,.45,.08,true);
+    const ok=badge(lock,true);
+    ok.position.z=.47;
+
+    // Hinge at the back of the keyboard. The two arriving tickets become the
+    // legend for the bars (cart events) and the line (ad spend).
+    const laptop=group(root);
+    const deck=group(laptop,0,-.22,1.98);
+    deck.rotation.x=Math.PI/2;
+    panel(deck,ink,0,0,0,8.07,4.16,.31,.24);
+    panel(deck,ivory,0,0,-.134,7.94,4.05,.23,.23);
+    panel(deck,steel,0,-.59,-.269,6.89,2.12,.07,.17,true);
+    for(let row=0;row<3;row++) for(let k=-5;k<=5;k++){
+      box(deck,ink,k*.606,-1.21+row*.622,-.336,.49,.41,.07,true);
+    }
+    panel(deck,steel,0,1.15,-.271,2.37,.96,.066,.12,true);
+    box(deck,c,2.98,2.08,0,.67,.04,.091,true);
+    const lid=group(laptop,0,.089,0);
+    panel(lid,ink,0,2.12,0,7.95,4.39,.39,.24);
+    panel(lid,ivory,0,2.12,.17,7.77,4.25,.16,.21);
+    panel(lid,glass,0,2.12,.267,7.43,3.91,.068,.14,true);
+    for(let i=0;i<3;i++) tube(lid,[red,yellow,c][i],-3.22+.32*i,3.71,.32,.102,.053,.102,true).rotation.x=Math.PI/2;
+    box(lid,steel,.47,3.71,.32,5.37,.083,.044,true);
+    for(let i=0;i<2;i++) panel(lid,ink,-2.05,2.66-i*1.51,.327,2.82,1.434,.05,.14,true);
+    for(let i=0;i<4;i++) box(lid,steel,1.43,.58+i*.85,.325,3.93,.034,.037,true);
+    const bars=[.73,1.19,.94,1.61,1.31,2.22].map((h,i)=>{
+      const bar=group(lid,-.14+i*.63,.59,.39);
+      box(bar,c,0,h/2,0,.388,h,.072,true);
+      return bar;
+    });
+    const spend=[[-.39,1.48],[.46,2.26],[1.15,1.83],[1.93,2.79],[2.56,2.27],[3.14,3.09]];
+    const trend=spend.slice(1).map(([x,y],i)=>{
+      const [a,b]=spend[i];
+      const segment=group(lid,a,b,.5);
+      stroke(segment,ink,0,0,x-a,y-b,0,.24);
+      stroke(segment,yellow,0,0,x-a,y-b,.094,.14);
+      return segment;
+    });
+    const ping=group(lid,3.14,3.09,.64);
+    tube(ping,ink,0,0,0,.256,.121,.256,true).rotation.x=Math.PI/2;
+    tube(ping,yellow,0,0,.075,.16,.062,.16,true).rotation.x=Math.PI/2;
+
+    const anchor=root.position.clone(), angles=root.rotation.clone(), orientation=root.quaternion.clone();
+
+    return (t,turn,w)=>{
+      const u=t*tau/4, tilt=Math.sin(turn);
+      // The phone returns at the end of the loop in its opening pose.
+      const shop=1-during(t,.82,1.09,3.8,4);
+      const arrive=1-during(t,0,.26,3.79,4);
+      const press=during(t,.24,.34,.385,.54);
+      const tap=during(t,.01,.29,.64,.95);
+      const burst=during(t,.31,.4,.48,.63);
+      const track=smooth(.345,.657,t);
+      size(phone,shop);
+      phone.position.set((-1.99+1.89*arrive-.86*(1-shop))*w,-.11+.091*Math.sin(u*3),3*arrive);
+      phone.rotation.set(.09,.29+.51*tilt,.109-.04*press);
+      rocket.position.set(0,.46+.12*Math.sin(u*7)+.16*burst,.85);
+      rocket.rotation.set(.05,-.22+.31*Math.sin(3*u),-.43+.11*burst);
+      flame.scale.y=.76+.29*wave(t,11);
+      stars.forEach((star,i)=>size(star,.55+.44*wave(t+i*.31,2)));
+      button.position.z=.5-.107*press;
+      size(button,1-.11*press);
+      button.localToWorld(anchor.set(.34,.04,.46));
+      size(glove,tap);
+      glove.position.copy(anchor);
+      glove.position.x+=(1-tap)*1.18+.22*(1-press);
+      glove.position.y+=.54*(1-tap)+.13*(1-press);
+      glove.position.z+=1.12*(1-press);
+      glove.rotation.set(-.1,.23,1.05+.12*press);
+      size(flash,burst*1.16);
+      flash.position.copy(anchor);
+      flash.position.z+=.3;
+      event.position.set(mix(anchor.x,1.99*w,track),
+        mix(anchor.y,.79,track)+1.14*Math.sin(Math.PI*track),2.87);
+      event.rotation.set(.14,-.27+.32*tilt,.09-.53*Math.sin(Math.PI*track));
+
+      // Catch the ticket in the train's moving cargo bay.
+      const transit=during(t,.89,1.26,1.87,2.13);
+      const board=smooth(.824,1.29,t);
+      const ride=smooth(1.18,1.92,t);
+      const depart=smooth(1.87,2.13,t);
+      size(train,transit);
+      train.position.set((mix(-1.66,.08,transit)+4.27*depart)*w+.52*(ride-.5),-1.33-.53*(1-transit)+.045*Math.sin(u*17),0);
+      train.rotation.set(.17,.61*tilt-.28+.11*ride,.028+.035*ride);
+      boosters.forEach((part,i)=>part.scale.y=1+.32*Math.sin(t*41+i));
+      size(bridge,transit);
+      bridge.position.set(0,-2.99,0);
+      bridge.scale.x*=w;
+      ties.forEach((tie,i)=>tie.position.x=8.95*(.5-(i/10+t*.73)%1));
+      trails.forEach((line,i)=>{
+        const f=(t*1.62+i*.21)%1;
+        line.position.set(7.91*w*(.5-f),-2.14+.36*i,-1.27);
+        size(line,transit*Math.sin(f*Math.PI));
+      });
+
+      train.localToWorld(anchor.set(-2.21,.48,.18));
+      event.position.lerp(anchor,board);
+      event.position.y+=1.17*Math.sin(Math.PI*board);
+      event.position.z+=1.37*Math.sin(Math.PI*board);
+      event.quaternion.slerp(train.quaternion,board);
+      size(event,track*mix(1.19,.87,board));
+
+      const importAds=during(t,1.126,1.37,1.74,2);
+      size(horn,.91*importAds);
+      horn.position.set(-3.37*w+.078*Math.sin(39*t),1.63,0);
+      horn.rotation.set(.02,-.48+.47*tilt,.103+.073*Math.cos(29*t));
+      size(feed,importAds);
+      feed.position.set(.76*w,1.36,-.89);
+      feed.scale.x*=6.93*w;
+      dashes.forEach((dash,i)=>dash.position.x=(t*.93+i/11)%1-.5);
+      const collect=smooth(1.18,1.72,t);
+      size(ad,.864*smooth(1.19,1.43,t));
+      ad.position.set(mix(-2.35,2.92,collect)*w,1.36+.15*Math.sin(collect*Math.PI),.84);
+      ad.rotation.set(.11,-.22+.3*tilt,-.049+.27*Math.sin(collect*Math.PI));
+
+      // Unload and bring both feeds to the gate as it unlocks.
+      const stop=during(t,1.94,2.16,2.87,3.06);
+      const unlock=smooth(2.13,2.4,t);
+      const swing=smooth(2.34,2.55,t);
+      const open=smooth(2.42,2.74,t);
+      size(station,stop);
+      station.position.set(0,-.38+.72*(1-stop),0);
+      station.rotation.set(.136,-.065+.28*tilt,-.022);
+      shackle.position.y=.93+.56*unlock;
+      shackle.rotation.y=-.68*swing;
+      size(hole,1-smooth(.14,.5,unlock));
+      size(ok,1.076*smooth(.47,1,unlock));
+      size(lock,1+.1*Math.sin(Math.PI*unlock)-smooth(2.55,2.77,t));
+      tunnel.forEach((frame,i)=>size(frame,(1-(t*1.1+i/3)%1)*open));
+      gates.forEach(({doors,lamp},i)=>{
+        doors.forEach((door,j)=>{
+          door.position.x=(i*2-1)*Math.min(1.76,.26+.51*j+1.5*open);
+        });
+        size(lamp,unlock);
+      });
+      const approach=smooth(1.72,2.14,t);
+      tickets.forEach((ticket,i)=>{
+        const side=i*2-1;
+        const pass=smooth(2.59+i*.06,2.92+i*.06,t);
+        ticket.position.lerp(anchor.set(side*3.46*w,-.18+side*.46*(1-approach),1.37),approach);
+        ticket.position.y+=.59*Math.sin(approach*Math.PI);
+        ticket.position.z+=1.96*Math.sin(approach*Math.PI);
+        ticket.position.lerp(anchor.set(0,-.71-side*.707,.92),pass);
+        ticket.position.z+=.89*Math.sin(pass*Math.PI);
+        if(approach>0) {
+          orientation.setFromEuler(angles.set(.08,-side*.19+.23*tilt,-side*.07*(1-pass)));
+          ticket.quaternion.slerp(orientation,approach);
+          size(ticket,mix(ticket.scale.x,.86-.155*pass,approach));
+        }
+      });
+
+      // The landing points follow the screen as its hinge opens.
+      const show=during(t,2.91,3.18,3.79,3.97);
+      const hinge=during(t,2.98,3.23,3.79,3.97);
+      const yaw=-.166+.31*tilt;
+      size(laptop,.967*show);
+      // Center the deck as it rotates so the front corners stay in frame.
+      laptop.position.set(-1.91*Math.sin(yaw),-1.84+.34*(1-show)+.042*Math.sin(3*u),-.43-3*(1-hinge));
+      laptop.rotation.set(.287,yaw,.016);
+      lid.rotation.x=mix(1.44,-.197,hinge);
+      if(t>3.06) {
+        lid.getWorldQuaternion(orientation);
+        tickets.forEach((ticket,i)=>{
+          const dock=smooth(3.06+i*.031,3.26+i*.031,t);
+          lid.localToWorld(anchor.set(-2.05,2.66-i*1.51,.51));
+          ticket.position.lerp(anchor,dock);
+          ticket.position.z+=1.82*Math.sin(dock*Math.PI);
+          ticket.quaternion.slerp(orientation,dock);
+          size(ticket,mix(.705,.81*laptop.scale.x,dock));
+        });
+      }
+      bars.forEach((bar,i)=>bar.scale.y=.001+.999*smooth(3.22+i*.026,3.38+i*.026,t));
+      trend.forEach((segment,i)=>{
+        const progress=smooth(3.28+i*.043,3.336+i*.043,t);
+        size(segment,progress);
+      });
+      size(ping,smooth(3.48,3.56,t)*(1+.18*Math.sin(36*t)));
+      if(t<1) label('Add to cart!',1.99*w,2.83,during(t,0,.19,.78,.97),'speech');
+      else if(t<2) label('Ad spend',1.09*w,2.93,during(t,1.1,1.33,1.76,1.95));
+      else if(t<3) label('Access granted!',0,2.86,during(t,2.33,2.48,2.77,2.95));
+      else label('One report',0,3.04,during(t,3,3.18,3.76,3.94));
+    };
+  }
+
+  function disc(g,color,x,y,z,r,d,lit=false) {
+    return tube(g,color,x,y,z,r,d,r,lit).rotateX(Math.PI/2);
+  }
+  // Combine static hardware by material once. Keep each moving assembly
+  // (a wheel, camera, row of rollers) in its own local coordinate system.
+  function batch(g) {
+    g.updateMatrixWorld(true);
+    const batches=new Map(), local=g.matrixWorld.clone().invert();
+    const point=g.position.clone();
+    g.traverse(obj=>{
+      if(!obj.geometry) return;
+      const {material,geometry}=obj;
+      if(!batches.has(material)) batches.set(material,{points:[],indices:[]});
+      const {points,indices}=batches.get(material);
+      const offset=points.length/3;
+      const matrix=local.clone().multiply(obj.matrixWorld);
+      const vertices=geometry.attributes.position;
+      for(let i=0;i<vertices.count;i++){
+        point.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
+        points.push(point.x,point.y,point.z);
+      }
+      const index=geometry.index;
+      for(let i=0;i<(index?.count??vertices.count);i++) indices.push(offset+(index?index.getX(i):i));
+    });
+    g.clear();
+    batches.forEach(({points,indices},material)=>{
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+      geo.setIndex(indices);
+      if(material.isMeshStandardMaterial) geo.computeVertexNormals();
+      g.add(material.isLineBasicMaterial ? new T.LineSegments(geo,material) : new T.Mesh(geo,material));
+    });
+  }
+
+  function inspection() {
+    // The same A-12 label appears in the technical drawing. The wheel fitting
+    // is an example of the worker activity seen by one of the cameras.
+    function wheel(parent) {
+      const tire=group(parent);
+      disc(tire,ink,0,0,0,.81,.51);
+      mesh(tire,new T.TorusGeometry(.659,.157,7,24),ink,0,0,.184);
+      disc(tire,ivory,0,0,.269,.536,.108);
+      disc(tire,steel,0,0,.329,.441,.041,true);
+      for(let i=0;i<5;i++){
+        const spoke=group(tire);
+        spoke.rotation.z=i*tau/5;
+        box(spoke,ivory,0,.264,.368,.143,.44,.055,true);
+      }
+      disc(tire,ink,0,0,.393,.204,.093);
+      disc(tire,c,0,0,.446,.134,.04,true);
+      batch(tire);
+      return tire;
+    }
+
+    const workshop=group(root);
+    const car=group(workshop);
+    // Profile of a two-door coupe, with an exposed front hub on the line.
+    const body=[[-3.02,-.21],[2.97,-.21],[3.06,.04],[3.06,.95],
+      [2.86,1.11],[-1.53,1.11],[-2.73,.87],[-3.02,.58]];
+    shell(car,red,0,0,0,body,2.12);
+    const cabin=[[-1.92,1.04],[2.53,1.04],[1.48,2.15],[1.17,2.27],[-.31,2.27],[-.58,2.18]];
+    shell(car,c,0,0,0,cabin,1.98);
+    shell(car,glass,0,0,0,[[-1.84,1.18],[2.29,1.18],[1.41,2.079],[-.54,2.079]],2.01,true);
+    box(car,glass,-1.285,1.617,0,1.416,.064,1.661,true).rotation.z=.705;
+    box(car,ice,-1.236,1.704,-.34,.092,.079,.847,true).rotation.z=.705;
+    stroke(car,ice,-1.33,1.29,-.48,1.91,1.017,.085);
+    stroke(car,ice,.95,1.28,1.32,1.92,1.017,.097);
+    stroke(car,ice,1.24,1.28,1.62,1.77,1.017,.066);
+    box(car,ink,.47,1.627,1.04,.18,.96,.086).rotation.z=.084;
+    panel(car,red,.42,2.185,0,2.09,.184,2.03,.089);
+    box(car,ivory,-2.28,.993,0,1.41,.039,.69,true).rotation.z=.195;
+    box(car,ink,2.74,1.2,0,.142,.46,1.71);
+    panel(car,red,2.79,1.46,0,.86,.14,2.17,.069);
+    box(car,ink,0,-.167,0,6.18,.23,2.22);
+    box(car,ivory,-2.951,.61,0,.22,.33,2.18,true);
+    box(car,ink,-3.045,.197,0,.16,.271,1.23);
+    box(car,yellow,-3.072,.199,.84,.106,.208,.353,true);
+    box(car,red,3.015,.65,0,.159,.29,2.194,true);
+    box(car,ivory,0,.084,1.078,5.92,.141,.047,true);
+    panel(car,ink,.016,.637,1.102,1.726,.705,.085,.094);
+    letters(car,'A-12',ivory,.016,.637,1.155,1.445,.48);
+    for(const side of [-1,1]) {
+      disc(car,ink,side*1.86,0,1.092,.916,.106);
+      mesh(car,new T.TorusGeometry(.913,.065,5,22,Math.PI),c,side*1.86,0,1.141,true);
+    }
+    batch(car);
+    const rear=wheel(car);
+    rear.position.set(1.86,0,1.223);
+    const hub=group(car,-1.86,0,1.223);
+    disc(hub,steel,0,0,-.04,.53,.123);
+    disc(hub,gold,0,0,.058,.281,.113);
+    for(let i=0;i<5;i++) disc(hub,ink,.368*Math.cos(i*tau/5),.368*Math.sin(i*tau/5),.034,.064,.044,true);
+    batch(hub);
+    const tire=wheel(workshop);
+    const lift=group(workshop,0,-2.624,0);
+    box(lift,ink,0,0,0,9.43,.714,2.659);
+    box(lift,steel,0,0,1.341,9.216,.521,.131,true);
+    box(lift,c,0,-.35,1.369,9.35,.115,.097,true);
+    const rollers=group(lift);
+    const pitch=8.98/12;
+    for(let i=0;i<12;i++) disc(rollers,ivory,(i-6)*pitch,0,1.438,.158,.08);
+    batch(rollers);
+    const target=root.position.clone();
+
+    const worker=group(workshop);
+    panel(worker,steel,0,-1.08,-.026,1.731,2.493,.872,.32);
+    panel(worker,c,0,-1.059,.374,1.569,2.476,.214,.221);
+    for(const side of [-1,1]){
+      box(worker,ivory,side*.526,-.969,.507,.142,1.99,.055,true);
+    }
+    box(worker,ink,0,-1.065,.508,.104,2.383,.057,true);
+    box(worker,ivory,0,-1.684,.537,1.546,.15,.041,true);
+    const head=group(worker,0,.915,.154);
+    panel(head,ivory,0,0,0,1.678,1.531,1.192,.417);
+    panel(head,ink,0,.02,.588,1.622,.946,.232,.31);
+    const eyes=[-1,1].map(side=>{
+      tube(head,steel,side*.822,-.097,.094,.361,.188).rotation.z=Math.PI/2;
+      return panel(head,ice,side*.323,.045,.722,.172,.36,.075,.08,true);
+    });
+    tube(head,gold,0,.89,0,.987,.698,.643);
+    tube(head,yellow,0,.612,.068,1.109,.164,1.073);
+    panel(head,yellow,0,1.191,0,.394,.272,1.35,.105);
+    box(head,yellow,0,.914,.825,.337,.607,.131).rotation.x=-.452;
+    box(head,ivory,0,.934,.908,.209,.351,.048,true).rotation.x=-.452;
+
+    // Solve two equal-length arm segments from each shoulder to the grip.
+    // The pose overlay uses those very same joints in the camera plane.
+    const up=root.position.clone().set(0,1,0);
+    const arms=[-1,1].map(side=>{
+      const glove=group(workshop);
+      panel(glove,ivory,0,0,0,.458,.576,.468,.161);
+      panel(glove,ivory,-side*.133,.213,.07,.383,.205,.378,.086).rotation.z=-side*.39;
+      for(const y of [-.063,.079]) box(glove,steel,-side*.063,y,.236,.263,.038,.032,true);
+      const joints=list(3,()=>root.position.clone());
+      const [shoulder,elbow,wrist]=joints;
+      const dir=root.position.clone(), pole=dir.clone();
+      const pose=group(workshop);
+      const dots=joints.map(()=>{
+        const dot=group(pose);
+        disc(dot,ink,0,0,0,.16,.048,true);
+        disc(dot,yellow,0,0,.033,.116,.026,true);
+        return dot;
+      });
+      const bones=list(2,i=>{
+        const sleeve=group(workshop);
+        tube(sleeve,i?steel:ivory,0,0,0,i ? .268:.311,1,i ? .207:.247);
+        tube(sleeve,i?c:ink,0,.339,0,i ? .249:.276,.17);
+        const track=group(pose);
+        box(track,ink,0,0,-.038,.141,1,.022,true);
+        box(track,mint,0,0,0,.079,1,.031,true);
+        return {sleeve,track};
+      });
+      return (hold,scan)=>{
+        shoulder.set(side*.797,-.178,.226).applyMatrix4(worker.matrix);
+        wrist.set(side*(.834+.214*(1-hold)),.051+.218*(1-hold),.228).applyMatrix4(tire.matrix);
+        wrist.lerp(shoulder,.24*(1-hold));
+        dir.subVectors(wrist,shoulder);
+        const bend=Math.sqrt(Math.max(0,1.16**2-dir.lengthSq()/4));
+        dir.normalize();
+        pole.set(side*.843,-.893,-.67);
+        pole.addScaledVector(dir,-dir.dot(pole)).setLength(bend);
+        elbow.copy(shoulder).lerp(wrist,.5).add(pole);
+        glove.position.copy(wrist);
+        glove.rotation.set(.069,side*.16,side*.169*(1-hold)-side*.061);
+        pose.visible=scan>.002;
+        pose.position.z=3.14;
+        dots.forEach((dot,j)=>{
+          dot.position.set(joints[j].x,joints[j].y,.079);
+          size(dot,scan);
+        });
+        bones.forEach(({sleeve,track},j)=>{
+          const a=joints[j], b=joints[j+1];
+          dir.subVectors(b,a);
+          sleeve.position.copy(a).lerp(b,.5);
+          sleeve.scale.y=dir.length()+.205;
+          sleeve.quaternion.setFromUnitVectors(up,dir.normalize());
+          track.position.set(sleeve.position.x,sleeve.position.y,0);
+          track.scale.set(scan,Math.hypot(b.x-a.x,b.y-a.y)*scan,1);
+          track.rotation.z=Math.atan2(a.x-b.x,b.y-a.y);
+        });
+      };
+    });
+
+    // Pull back from a single recording camera, then cut to its tracked feed.
+    const camera=group(root);
+    panel(camera,ivory,0,0,-.33,3.546,2.448,2.315,.349);
+    panel(camera,ink,0,0,.812,3.252,2.162,.197,.267);
+    panel(camera,c,0,1.254,-.168,3.906,.301,2.829,.119);
+    for(const side of [-1,1]){
+      disc(camera,steel,side*1.399,.769,.954,.091,.085);
+      for(let j=0;j<3;j++) box(camera,steel,side*1.789,.514-j*.32,-.503,.083,.137,1.146);
+    }
+    box(camera,steel,0,-1.376,-.265,1.25,.489,1.038);
+    tube(camera,ink,0,-1.73,-.262,1.124,.355,.631);
+    batch(camera);
+    const light=disc(camera,red,1.243,.548,.969,.154,.119,true);
+    const lens=group(camera,-.175,0,.86);
+    disc(lens,steel,0,0,.275,1.176,.567);
+    disc(lens,ink,0,0,.666,1.091,.385);
+    disc(lens,ice,0,0,.872,.897,.052,true);
+    disc(lens,glass,0,0,.908,.769,.077,true);
+    const iris=disc(lens,ink,0,0,.983,.511,.083,true);
+    disc(lens,ivory,-.256,.344,1.04,.181,.054,true);
+    disc(lens,ivory,.067,.427,1.04,.079,.054,true);
+
+    function brackets(g,color,x,y,d) {
+      const frame=group(g);
+      for(const sx of [-1,1]) for(const sy of [-1,1]) {
+        box(frame,color,sx*(x-.227),sy*y,0,.535,d,.039,true);
+        box(frame,color,sx*x,sy*(y-.196),0,d,.484,.039,true);
+      }
+      batch(frame);
+      return frame;
+    }
+    const finder=brackets(root,ivory,4.734,2.994,.087);
+    const detect=brackets(workshop,mint,1.064,.958,.099);
+    const sweep=group(workshop);
+    box(sweep,mint,0,0,0,.083,.978,.041,true);
+    const tag=group(workshop);
+    panel(tag,ink,0,0,0,2.788,.959,.179,.112);
+    letters(tag,'A-12',mint,0,0,.114,2.34,.617);
+    const leader=box(workshop,mint,0,0,3.132,.061,1,.052,true);
+    const pop=group(workshop);
+    for(let i=0;i<8;i++){
+      const ray=group(pop);
+      ray.rotation.z=tau*(i+.5)/8;
+      box(ray,yellow,0,1.109,0,.089,.394,.05,true);
+    }
+    batch(pop);
+    const plate=target.clone();
+    const signal=group(root);
+    disc(signal,red,-.868,0,0,.151,.06,true);
+    letters(signal,'REC',ivory,.147,0,.016,1.34,.422);
+
+    // Process identical frames over the same distance. The meters record
+    // elapsed time relative to the original inference time, not wall-clock ms.
+    const race=group(root);
+    const lanes=[c,mint].map((color,i)=>{
+      const lane=group(race,0,1.104-2.93*i,0);
+      panel(lane,ink,0,0,0,9.166,2.705,.527,.211);
+      panel(lane,steel,0,-.432,.267,8.787,1.534,.078,.135,true);
+      letters(lane,i?'TENSORRT':'BEFORE',ivory,-2.741,.747,.282,i?3.114:2.497,.544);
+      panel(lane,steel,.564,.733,.278,2.984,.439,.055,.109,true);
+      const meter=group(lane,-.887,.73,.335);
+      box(meter,color,1.451,0,0,2.902,.292,.078,true);
+      const result=group(lane,3.207,.742,.346);
+      letters(result,i?'50%':'100%',color,0,0,0,i?1.451:1.84,.601);
+
+      const road=group(lane);
+      for(let k=0;k<11;k++) box(road,ivory,-3.931+k*.711,-.423,.34,.337,.066,.043,true);
+      box(road,ink,3.7495,-.4245,.357,.474,1.458,.048,true);
+      for(let row=0;row<6;row++){
+        box(road,ivory,3.631+(row%2)*.237,.183-row*.243,.394,.237,.243,.019,true);
+      }
+      batch(road);
+      const shot=group(lane);
+      panel(shot,ink,0,0,0,2.255,1.391,.105,.085,true);
+      panel(shot,glass,0,0,.058,2.112,1.24,.047,.068,true);
+      const corners=brackets(shot,color,1.091,.647,.068);
+      corners.position.z=.089;
+      // Side profile inside the frame, facing the finish line.
+      const thumbnail=group(shot,0,-.257,.46);
+      thumbnail.rotation.y=Math.PI;
+      thumbnail.scale.setScalar(.305);
+      shell(thumbnail,red,0,0,0,body,.61,true);
+      shell(thumbnail,c,0,0,0,cabin,.52,true);
+      shell(thumbnail,ice,0,0,0,[[-1.628,1.24],[2.04,1.24],[1.38,1.991],[-.478,1.991]],.56,true);
+      box(thumbnail,ink,.34,1.62,-.324,.235,.863,.061,true);
+      box(thumbnail,ivory,-2.746,.496,-.348,.531,.372,.066,true);
+      for(const side of [-1,1]) {
+        disc(thumbnail,ink,side*1.86,0,-.387,.817,.225,true);
+        disc(thumbnail,ivory,side*1.86,0,-.55,.434,.124,true);
+      }
+      batch(shot);
+      const streaks=list(3,j=>box(lane,color,0,-.43+.316*(j-1),.463,1,.066,.059,true));
+      const finish=badge(lane,true);
+      finish.position.set(3.886,-.434,.817);
+      return {shot,meter,result,streaks,finish};
+    });
+
+    // The tracked wheel reappears in one worker's timeline. Feed the three
+    // rows through the printer slot without stretching the printed marks.
+    const printer=group(root);
+    panel(printer,ink,0,-2.496,.059,7.93,1.496,2.416,.254);
+    panel(printer,c,0,-2.239,.049,8.032,1.303,2.597,.227);
+    panel(printer,steel,0,-1.967,.197,7.558,1.151,2.517,.226);
+    panel(printer,ink,0,-1.463,.31,6.904,.257,1.73,.116);
+    panel(printer,ivory,0,-2.193,1.399,7.571,.918,.327,.146);
+    panel(printer,ink,-.941,-2.179,1.591,5,.397,.078,.125,true);
+    const carriage=panel(printer,red,0,-2.164,1.644,.763,.233,.086,.105,true);
+    panel(printer,ink,2.563,-2.179,1.577,1.563,.527,.124,.144);
+    const indicators=[c,yellow,mint].map((color,i)=>disc(printer,color,2.121+i*.441,-2.179,1.662,.14,.067,true));
+    const knobs=[-1,1].map(side=>{
+      const knob=group(printer,side*4.221,-2.039,0);
+      tube(knob,ink,0,0,0,.594,.622).rotation.z=Math.PI/2;
+      tube(knob,ivory,side*.198,0,0,.524,.426).rotation.z=Math.PI/2;
+      for(let j=0;j<6;j++) {
+        const grip=group(knob);
+        grip.rotation.x=j*tau/6;
+        box(grip,steel,side*.219,.529,0,.31,.045,.147,true);
+      }
+      batch(knob);
+      return knob;
+    });
+    const slot=-1.369;
+    const paper=group(printer,0,slot,.326);
+    const page=group(paper);
+    panel(page,ink,0,2.026,0,6.607,4.432,.137,.064);
+    panel(page,ivory,0,2.021,.068,6.477,4.29,.106,.042,true);
+    const holes=list(11,j=>{
+      const pair=group(paper);
+      for(const side of [-1,1]) disc(pair,ink,side*3.03,0,.149,.083,.047,true);
+      return pair;
+    });
+    const rows=[
+      [1.683,.502,1.014,.903],
+      [.635,1.365,.551,1.551],
+      [1.22,.544,1.597,.741]
+    ].map((widths,i)=>{
+      const row=group(paper);
+      const hat=group(row,-2.067,0,.219);
+      const color=[gold,c,ice][i];
+      panel(hat,ink,0,-.058,0,1.071,.859,.151,.219);
+      for(const side of [-1,1]) box(hat,ivory,side*.177,-.132,.101,.111,.206,.057,true);
+      panel(hat,color,0,.263,.063,.943,.544,.207,.201,true);
+      box(hat,ink,0,.117,.178,1.239,.163,.065,true);
+      box(hat,color,0,.142,.222,1.174,.104,.055,true);
+      box(hat,ivory,0,.351,.192,.118,.263,.039,true);
+      batch(hat);
+      const band=group(row,-1.197,0,.164);
+      let x=0;
+      const blocks=widths.map((width,j)=>{
+        const segment=group(band,x,0,0);
+        panel(segment,[c,steel,0x218d99,red][(i+j)%4],width/2,0,0,width-.093,.737,.131,.079,true);
+        x+=width;
+        return segment;
+      });
+      const emblem=i===0?group(band,.839,0,.121):null;
+      if(emblem) {
+        disc(emblem,ink,0,0,0,.303,.082,true);
+        disc(emblem,ivory,0,0,.064,.19,.081,true);
+        disc(emblem,c,0,0,.159,.087,.062,true);
+        for(let j=0;j<5;j++){
+          const spoke=group(emblem);
+          spoke.rotation.z=j*tau/5;
+          box(spoke,steel,0,.149,.136,.054,.139,.043,true);
+        }
+        batch(emblem);
+      }
+      return {row,blocks,emblem};
+    });
+
+    return (t,turn,w)=>{
+      const tilt=Math.sin(turn), u=t*tau/4;
+      const enter=smooth(.07,.62,t);
+      const fit=smooth(.89,1.664,t);
+      const liftUp=Math.sin(fit*Math.PI);
+      const focus=smooth(.884,1.307,t);
+      size(workshop,(1+.099*focus)*during(t,.077,.36,1.832,2.107));
+      workshop.position.set(-.169*w*(1-fit)*focus,.143+.042*focus,0);
+      car.rotation.set(.156,.203+.156*tilt,.017);
+      // Keep the hub within reach on both narrow and wide screens.
+      target.copy(hub.position).applyQuaternion(car.quaternion);
+      const stop=-.85*w-target.x;
+      car.position.set(mix(1.352*w-.077+.62*(1-enter),stop,fit),-1.344,-.915);
+      rear.rotation.z=1.39*enter+.66*fit;
+      lift.rotation.x=.146;
+      lift.scale.x=w/(1+.11*focus);
+      rollers.position.x=pitch*(1-(enter*1.6+fit*.87)%1);
+      car.updateMatrix();
+      target.add(car.position);
+      tire.position.set(mix(-2.682*w,target.x,fit),mix(-1.504,target.y,fit)+.76*liftUp,
+        mix(1.32,target.z,fit)+.51*liftUp);
+      tire.rotation.set(mix(.11,car.rotation.x,fit),mix(-.17+tilt*.18,car.rotation.y,fit),.286*fit);
+
+      const hold=during(t,.309,.739,1.655,1.91);
+      const scan=during(t,.96,1.22,1.673,1.846);
+      const lean=during(t,.53,.817,1.62,1.892);
+      worker.position.set(mix(-2.72*w,target.x-1.132,fit),-.046-.166*lean+.123*liftUp,-.062+.081*liftUp);
+      worker.rotation.set(.011,.099+.294*fit,-.124*fit);
+      head.rotation.set(.13+.162*lean-.133*liftUp,.129+.24*fit+.094*tilt,.056*Math.sin(u*5));
+      eyes.forEach(eye=>eye.scale.y=1-.877*during(t,.396,.421,.442,.479));
+      worker.updateMatrix();
+      tire.updateMatrix();
+      arms.forEach(reach=>reach(hold,scan));
+
+      const wide=during(t,.036,.376,3.765,4);
+      const cut=during(t,.825,1.13,3.789,3.966);
+      size(camera,(1.32-.851*wide)*(1-cut));
+      camera.position.set((.503+2.617*wide)*w,.204+2.176*wide,2.517);
+      camera.rotation.set(.143+.239*wide+.063*Math.sin(3*u),-.34+.332*tilt-.212*wide,-.067+.159*wide);
+      size(light,.6+.4*wave(t,3));
+      iris.scale.setScalar(1-.48*during(t,.061,.133,.163,.267));
+      lens.position.z=.86+.113*wave(t,2);
+      const view=during(t,.957,1.165,1.79,2);
+      size(finder,view);
+      finder.scale.x*=w;
+      finder.position.z=4.83;
+      signal.position.set(-3.273*w,3.02,4.83);
+      size(signal,view);
+      signal.children[0].scale.setScalar(.65+.35*wave(t,2));
+
+      detect.position.copy(tire.position);
+      detect.position.z=3.2;
+      size(detect,scan);
+      plate.set(.016,.637,1.155).applyMatrix4(car.matrix);
+      const read=during(t,1.245,1.384,1.749,1.923);
+      const trace=smooth(1.046,1.339,t);
+      sweep.position.set(plate.x+1.572*(trace-.5),plate.y,3.229);
+      size(sweep,during(t,1,1.11,1.315,1.396));
+      tag.position.set(plate.x+.707,1.737,3.195);
+      size(tag,read);
+      const length=tag.position.y-plate.y-.29;
+      leader.visible=read>.002;
+      leader.position.set(tag.position.x,plate.y+.336+length*.5,3.119);
+      leader.scale.y=length*read;
+      pop.position.set(tire.position.x,tire.position.y,3.32);
+      size(pop,during(t,1.56,1.673,1.702,1.844));
+
+      const test=during(t,1.845,2.054,2.826,3.079);
+      size(race,test);
+      race.rotation.set(.12,-.104+.252*tilt,.027);
+      race.position.set(0,-.096-.856*smooth(2.826,3.079,t),2.26-4.73*smooth(2.812,2.969,t));
+      const time=Math.max(0,(t-2.105)/.404);
+      lanes.forEach(({shot,meter,result,streaks,finish},i)=>{
+        const duration=i ? .5 : 1;
+        const progress=Math.min(1,time/duration);
+        const done=smooth(.953,1.079,time/duration);
+        shot.position.set(mix(-3.154,2.476,progress),-.428,.469);
+        meter.visible=time>0;
+        meter.scale.x=Math.max(.001,Math.min(time,duration));
+        size(result,done);
+        const settle=smooth(duration,duration+.347,time);
+        size(finish,done*(.839+.203*Math.sin(Math.PI*settle)));
+        streaks.forEach((trail,j)=>{
+          const len=Math.min(1.57-j*.286,5.373*progress);
+          trail.position.x=shot.position.x-1.21-len/2;
+          size(trail,time>0 ? 1-done : 0);
+          trail.scale.x*=len;
+        });
+      });
+
+      const print=during(t,2.881,3.091,3.777,3.977);
+      const feed=smooth(3.003,3.496,t);
+      size(printer,.91*print);
+      printer.rotation.set(.165,-.176+.271*tilt,-.028);
+      printer.position.set(.069,-2.364*(1-print)-.042,0);
+      const eject=smooth(3.475,3.72,t);
+      paper.rotation.x=-.197+.069*Math.sin(Math.PI*feed)+.081*Math.sin(eject*Math.PI);
+      page.scale.y=.001+feed;
+      holes.forEach((pair,i)=>{
+        pair.position.y=4.165*feed-.208-.377*i;
+        pair.visible=pair.position.y>0;
+      });
+      rows.forEach(({row,blocks,emblem},i)=>{
+        const top=4.165*feed-.778-1.305*i;
+        row.position.y=top;
+        row.visible=top>-.62;
+        blocks.forEach((segment,j)=>{
+          segment.scale.x=smooth(-.183+j*.139,.165+j*.139,top);
+        });
+        if(emblem) size(emblem,smooth(.113,.447,top));
+      });
+      knobs.forEach(knob=>knob.rotation.x=-feed*7.64);
+      carriage.position.x=-.924-2.034*Math.cos((feed*5+eject)*Math.PI);
+      indicators.forEach((lamp,i)=>size(lamp,.376+.624*smooth(.277*i,.277*i+.307,feed)));
+      if(t<1) label('20+ feeds',0,3.07,during(t,.17,.36,.82,1));
+      else if(t<2) label('Pose + OCR',0,3.07,during(t,1,1.19,1.81,1.98));
+      else if(t<3) label('Time per frame',0,3.144,during(t,2,2.15,2.84,3));
+      else label('Shift report',0,3.14,during(t,3,3.16,3.77,3.96));
+    };
+  }
+
+  function vessel() {
+    const names=['Liquid','Solid','Granules','Powder'];
+    const colors=[c,ice,gold,ivory];
+    // The example run uses the same boundaries for the marks and durations.
+    const stops=[0,.32,.49,.77,1];
+    const samples=names.map(()=>group(root));
+    const [liquid,solid,granules,powder]=samples;
+
+    // Update the free surface and its enclosing wall with one wave function.
+    const pool=group(liquid,0,-.269,0);
+    pool.rotation.x=.369;
+    const waves=[true,false].map(top=>{
+      const geo=new T.CylinderGeometry(.974,top ? .974:.90,top ? .028:.817,32,1,!top);
+      mesh(pool,geo,top?0x44bdff:c,0,top ? .172:-.222,0,true);
+      const pos=geo.attributes.position;
+      const base=pos.array.slice();
+      return u=>{
+        for(let i=0;i<pos.count;i++){
+          const y=base[3*i+1];
+          if(!top && y<0) continue;
+          const x=base[3*i],z=base[3*i+2];
+          pos.setY(i,y+.111*Math.sin(3.6*x+u)+.061*Math.sin(z*4-u));
+        }
+        pos.needsUpdate=true;
+      };
+    });
+    tube(pool,0x1f54ae,0,-.609,0,.913,.085,.931,true);
+    const bubbles=list(8,i=>disc(liquid,i%3?ice:ivory,0,0,0,.05+.028*(i%3),.099,true));
+
+    const prism=[[-.856,-.464],[-.524,-.868],[.526,-.868],[.85,-.477],[.85,.506],[.491,.841],[-.478,.841],[-.856,.465]];
+    shell(solid,ice,0,0,0,prism,1.101);
+    shell(solid,0x30c0e9,0,0,.563,[prism[0],prism[1],prism[2],prism[3],[.396,-.242],[-.41,-.242]],.02,true);
+    shell(solid,0x92ffff,0,0,.564,[[-.41,.361],[.39,.361],prism[5],prism[6]],.021,true);
+    shell(solid,0x42defa,0,0,.582,[[-.41,-.242],[.396,-.242],[.39,.361],[-.41,.361]],.019,true);
+    stroke(solid,ivory,-.621,-.27,.012,.559,.601,.117);
+    stroke(solid,ivory,-.326,-.372,.137,.238,.601,.056);
+    batch(solid);
+
+    // Stagger the impact and bounce of each grain. Keep the end positions
+    // deterministic when jumping directly between steps.
+    const grains=list(19,i=>{
+      const grain=mesh(granules,new T.CylinderGeometry(.189,.222,.357,6),i%3?gold:yellow,0,0,0);
+      const a=2.4*i, r=.754*Math.sqrt(i/19);
+      const x=r*Math.cos(a), z=r*Math.sin(a);
+      const y=.297-1.07*r-.238*z;
+      return (fall,u)=>{
+        const drop=smooth(.013*i,.586+.013*i,fall);
+        const bounce=.338*Math.abs(Math.sin(3.7*drop*Math.PI))*(1-drop);
+        size(grain,smooth(0,.22,drop));
+        grain.position.set(x*(.349+.744*drop),mix(.329,y,drop)+bounce+.043*Math.cos(i+u),z);
+        grain.rotation.set(a+1.605*drop,a*.389+drop,a*1.79);
+      };
+    });
+    const heap=group(powder,0,-.651,0);
+    const mound=new T.CylinderGeometry(.106,1.05,.986,24,5);
+    const surface=mound.attributes.position;
+    for(let j=0;j<surface.count;j++){
+      const x=surface.getX(j), y=surface.getY(j), z=surface.getZ(j);
+      const angle=Math.atan2(z,x);
+      const r=1+.061*Math.cos(5*angle+2*y)+.034*Math.cos(11*angle-y);
+      surface.setXYZ(j,x*r-.078*y,y,z*r);
+    }
+    mound.computeVertexNormals();
+    mesh(heap,mound,ivory,0,.478,0);
+    for(let i=0;i<36;i++){
+      const a=i*2.4, y=.116+.716*((i%9)/9), r=1.038-y;
+      box(heap,ivory,r*Math.sin(a),y,r*Math.cos(a),.121,.122,.124,true).rotation.set(a,2*a,a/3);
+    }
+    batch(heap);
+    const dust=list(13,i=>box(powder,ivory,0,0,0,.071,.086,.076,true));
+
+    // Three monitor housings open out from the center, then the first feed
+    // moves forward so its frame labels can be read alongside the sample.
+    const feeds=list(3,i=>{
+      const screen=group(root);
+      panel(screen,ink,0,0,0,3.157,4.318,1.173,.423);
+      panel(screen,ivory,0,0,.432,3.072,4.211,.568,.386);
+      panel(screen,steel,0,.295,.716,2.971,3.291,.239,.316);
+      panel(screen,c,0,2.098,.066,2.394,.204,1.273,.093);
+      for(const side of [-1,1]){
+        for(let j=0;j<3;j++) box(screen,c,side*1.595,-.741+j*.326,.054,.068,.142,.816,true);
+        disc(screen,ink,side*1.191,1.652,.852,.081,.069,true);
+      }
+      disc(screen,ink,0,.246,.852,1.431,.224);
+      disc(screen,0x192d5b,0,.246,.955,1.288,.061,true);
+      mesh(screen,new T.TorusGeometry(1.336,.039,6,40),ice,0,.246,.979,true);
+      panel(screen,ink,0,-1.713,.738,2.533,.586,.149,.127);
+      letters(screen,'CAM '+(i+1),ivory,.236,-1.712,.831,1.616,.383);
+      batch(screen);
+      const light=disc(screen,red,-.912,-1.708,.861,.144,.041,true);
+      return {screen,light};
+    });
+    const shine=group(solid,.626,.518,.684);
+    for(const sign of [-1,1]) box(shine,ivory,0,0,0,sign>0 ? .462:.085,sign>0 ? .085:.562,.05,true);
+    const cursor=group(root);
+    box(cursor,mint,0,0,0,2.278,.063,.069,true);
+    for(const side of [-1,1]) disc(cursor,ivory,1.139*side,0,.057,.082,.046,true);
+    batch(cursor);
+    const choices=names.map((name,i)=>{
+      const tile=group(root);
+      panel(tile,ink,0,0,0,4.762,1.041,.256,.166);
+      letters(tile,name.toUpperCase(),ivory,.365,0,.156,.407*name.length,.535);
+      panel(tile,colors[i],-1.835,0,.157,.619,.615,.11,.098,true);
+      const selected=panel(tile,colors[i],0,0,-.119,4.96,1.225,.211,.212,true);
+      return {tile,selected};
+    });
+    const anchor=root.position.clone();
+
+    // Each film frame, pin and time bar uses the same horizontal scale.
+    const rig=group(root);
+    const span=9.13;
+    const mark=i=>span*(stops[i]-.5);
+    const strip=group(rig,0,1.069,0);
+    panel(strip,ink,0,0,0,9.604,2.965,.291,.161);
+    for(let i=0;i<22;i++) for(const side of [-1,1]){
+      box(strip,ivory,(i-10.5)*.424,side*1.243,.169,.237,.186,.046,true);
+    }
+    const track=group(rig,0,-1.803,0);
+    panel(track,ink,0,-.09,0,9.626,1.635,.52,.211);
+    for(let i=0;i<=40;i++) box(track,ivory,(i/40-.5)*span,-.603,.286,.038,i%4 ? .152 : .344,.034,true);
+    batch(track);
+    const spans=names.map((name,i)=>{
+      const start=mark(i), length=mark(i+1)-start, mid=start+length/2;
+      panel(strip,colors[i],mid,0,.164,length-.052,2.071,.091,.127,true);
+      panel(strip,glass,mid,0,.225,length-.181,1.94,.059,.077,true);
+      const bar=group(rig);
+      panel(bar,ink,length/2,0,0,length,.914,.613,.062);
+      panel(bar,colors[i],length/2,0,.198,length-.078,.819,.355,.048,true);
+      box(bar,0xe0f8ff,length/2,.33,.389,length-.207,.046,.016,true);
+      batch(bar);
+      return {bar,length,start,mid};
+    });
+    batch(strip);
+    const pins=list(3,i=>{
+      const pin=group(rig,mark(i+1),-2.372,.98);
+      box(pin,ink,0,.917,0,.161,1.922,.094,true);
+      box(pin,ivory,0,.917,.069,.067,1.922,.047,true);
+      disc(pin,ink,0,1.838,.021,.297,.181);
+      disc(pin,red,0,1.838,.138,.211,.078,true);
+      disc(pin,ivory,-.066,1.919,.186,.057,.041,true);
+      batch(pin);
+      return pin;
+    });
+    const reader=group(rig);
+    box(reader,ink,0,0,0,.131,2.528,.052,true);
+    box(reader,yellow,0,0,.05,.074,2.472,.055,true);
+    shell(reader,yellow,0,-1.318,.062,[[0,-.21],[.188,.112],[-.188,.112]],.049,true);
+
+    // The lengths do not change as the four time spans stand upright.
+    const base=group(rig,0,-2.381,.377);
+    panel(base,ink,0,-.157,0,9.345,1.337,2.053,.236);
+    panel(base,ivory,0,.009,.036,9.279,1.283,2.127,.202);
+    panel(base,steel,0,.619,0,9.432,.263,2.164,.119);
+    panel(base,ink,0,.551,1.098,8.916,.108,.055,.041,true);
+    const column=i=>(i-1.5)*2.248;
+    names.forEach((name,i)=>{
+      const x=column(i);
+      panel(base,ink,x,-.051,1.079,2.129,.744,.097,.076,true);
+      letters(base,name.toUpperCase(),colors[i],x,-.056,1.144,Math.min(1.917,name.length*.273),.409);
+      tube(base,ink,x,.744,0,.936,.244);
+      tube(base,colors[i],x,.854,0,.881,.119,.881,true);
+    });
+    batch(base);
+    const platforms=colors.map(color=>{
+      const stand=group(rig);
+      tube(stand,ink,0,0,0,.92,.24,.958);
+      tube(stand,color,0,.102,0,.932,.078,.926,true);
+      tube(stand,steel,0,.163,0,.804,.059);
+      batch(stand);
+      return stand;
+    });
+
+    return (t,turn,w)=>{
+      const tilt=Math.sin(turn),u=t*tau/4;
+      waves.forEach(update=>update(u*6));
+      bubbles.forEach((dot,i)=>{
+        const f=(i/8+t*1.25)%1;
+        dot.position.set(.716*Math.sin(3.76*i+.207*Math.sin(8*u+i)),-.568+1.528*f,.745);
+        size(dot,.963*Math.sin(f*Math.PI)**.53);
+      });
+      solid.rotation.set(.29,.342+.274*tilt,-.163+.038*Math.sin(5*u));
+      grains.forEach(drop=>drop(t<1.05?1:smooth(1.348,1.568,t),u*8));
+      dust.forEach((mote,i)=>{
+        const f=(i/13+t*1.75)%1;
+        mote.position.set(.427*Math.sin(i*3.84)*(.639+f),1.036-1.028*f,.46*Math.sin(i*2.53));
+        size(mote,Math.sin(f*Math.PI));
+        mote.rotation.z=i+tau*f;
+      });
+
+      const spread=during(t,.009,.309,3.741,4);
+      const zoom=smooth(.78,1.029,t);
+      const read=during(t,.852,1.139,1.824,2.059);
+      const close=smooth(1.816,2.016,t);
+      const wake=smooth(3.756,3.955,t);
+      // Play along the same run here and in the time ruler below.
+      const advance=Math.max(0,Math.min(1,(t-1.005)/.833));
+      const current=names.findLastIndex((_,i)=>stops[i]<=advance);
+      const freeze=smooth(.239,.366,advance);
+      const split=smooth(.435,.553,advance);
+      const grind=smooth(.716,.832,advance);
+      const flash=during(t,1.238,1.306,1.332,1.39);
+      size(shine,.183+.823*wave(t,2)+.54*flash);
+      feeds.forEach(({screen,light},i)=>{
+        const side=i-1;
+        const selected=i===0?zoom:0;
+        const fade=i===0?1-close:1-zoom;
+        const open=i===1?1:spread;
+        size(screen,(open*fade+wake*(i===1?1:0))*(.955+.416*selected));
+        screen.position.set((side*3.217*spread+1.038*selected)*w,
+          -.21-.397*Math.abs(side)*spread+(.279-1.263*close)*selected+.069*Math.sin(4*u+i),
+          -.854*Math.abs(side)+1.632*selected);
+        screen.rotation.set(.082,.222*tilt-.167*side*(1-selected),.043*side*(1-selected));
+        size(light,.723+.277*wave(t+i*.11,2));
+      });
+      const amounts=[1-freeze,freeze*(1-split),split*(1-grind),grind];
+      const overview=t<1.05 || t>3.74;
+      samples.forEach((item,i)=>{
+        const screen=feeds[overview?Math.min(2,i):0].screen;
+        screen.localToWorld(anchor.set(0,.274,1.289));
+        item.position.copy(anchor);
+        const amount=overview?(i===3?0:1):amounts[i];
+        size(item,amount*screen.scale.x);
+      });
+      const beam=wave(t,2);
+      cursor.position.copy(liquid.position);
+      cursor.position.y+=2.041*(beam-.5);
+      cursor.position.z+=2.315;
+      size(cursor,read);
+      cursor.scale.x*=1.353-.475*Math.abs(2*beam-1);
+      choices.forEach(({tile,selected},i)=>{
+        const lit=current===i?1:0;
+        const show=during(t,.915+i*.046,1.084+i*.046,1.737+i*.038,1.912+i*.038);
+        size(tile,show*(.925+.083*lit));
+        size(selected,lit);
+        tile.position.set(2.36*w+.277*(1-lit),1.652-i*1.338,.267+.559*lit);
+        tile.rotation.set(.079,-.173+.249*tilt,.025);
+      });
+
+      const film=during(t,1.857,2.026,2.839,3.112);
+      const sweep=Math.max(0,Math.min(1,(t-2.009)/.541));
+      const report=smooth(2.834,3.137,t);
+      const lift=smooth(2.925,3.389,t);
+      const back=smooth(3.743,3.955,t);
+      const extent=(1-back)*(1-.041*report);
+      rig.visible=extent>.002 && t>=1.857;
+      rig.rotation.set(.084+.124*report,-.067+.189*tilt,.023-.056*report);
+      rig.position.set(0,.045*report-2.53*back,1.685-3.679*back);
+      rig.scale.set((1+.486*(w-1))*extent,extent,extent);
+      size(base,report);
+      size(strip,film);
+      size(track,film);
+      size(reader,during(t,2,2.103,2.577,2.733));
+      reader.position.set((sweep-.5)*span,1.069,1.837);
+      pins.forEach((pin,i)=>{
+        const since=sweep-stops[i+1];
+        const drop=smooth(0,.083,since);
+        size(pin,film*drop*(1+.129*Math.sin(Math.PI*drop)));
+      });
+      spans.forEach(({bar,start,mid,length},i)=>{
+        const fraction=Math.max(0,Math.min(1,(span*(sweep-.5)-start)/length));
+        const landing=column(i);
+        bar.visible=fraction>.001;
+        bar.scale.set(fraction,1+.367*lift,1+.529*lift);
+        bar.position.set(mix(start,landing,lift),-1.722+.059*lift,.417);
+        bar.rotation.z=Math.PI*.5*lift;
+        const platform=platforms[i];
+        const cap=length-1.695;
+        size(platform,smooth(.518,.992,lift));
+        platform.position.set(landing,cap,.398);
+
+        const frame=i===3?smooth(1.814,2.057,t):smooth(1.89+i*.034,2.031+i*.034,t);
+        if(frame===0 || back===1) return;
+        const item=samples[i];
+        rig.localToWorld(anchor.set(mix(mid,landing,lift),mix(1.069,cap+.805,lift)+
+          .55*Math.sin(lift*Math.PI),mix(.93,.389,lift)));
+        const k=i===1 ? .646 : .792;
+        if(i===3 && frame<1) {
+          item.position.lerp(anchor,frame);
+          item.position.y+=1.46*Math.sin(frame*Math.PI);
+          item.position.z+=2.79*Math.sin(frame*Math.PI);
+          size(item,mix(1.371,k,frame));
+        } else if(i===1 && back>0) {
+          item.position.lerp(anchor,1-back);
+          item.position.z+=1.695*Math.sin(back*Math.PI);
+          size(item,mix(k+.013,.955,back));
+        } else {
+          item.position.copy(anchor);
+          size(item,(k+.013*lift)*extent*frame);
+        }
+      });
+      if(t<1) label('3 live feeds',0,3.014,during(t,0,.206,.822,1));
+      else if(t<2) label('Frame by frame',2.254*w,2.973,during(t,1,1.146,1.773,1.987));
+      else if(t<3) label('Switch times',0,3.05,during(t,2,2.13,2.831,3));
+      else label('Time in each phase',0,3.12,during(t,3,3.177,3.782,3.967));
+    };
+  }
+
+  const draw=[terminal,scouts,archive,channels,newsroom,express,inspection,vessel][index]();
+  return {root,draw};
+};

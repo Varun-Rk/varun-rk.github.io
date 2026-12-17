@@ -325,7 +325,7 @@
     for (let i = 0; i < n; i++) stars.push(newStar({}, Math.random()));
   }
 
-  function drawStars(speed, dt) {
+  function drawStars(speed, dt, opacity) {
     const f = Math.max(W, H) * 0.5;
     const move = reduce ? 0 : speed * dt * 0.00032;
     const tail = reduce ? 0 : clamp(Math.abs(speed) * 0.03, 0, 0.3) * Math.sign(speed);
@@ -351,7 +351,7 @@
     ctx.lineCap = 'round';
     starPaths.forEach((path, k) => {
       const near = ((k % STAR_BANDS) + 0.5) / STAR_BANDS;
-      ctx.globalAlpha = clamp(near * 1.5);
+      ctx.globalAlpha = opacity * clamp(near * 1.5);
       ctx.strokeStyle = STAR_COLORS[Math.floor(k / STAR_BANDS)];
       ctx.lineWidth = 0.6 + near * 2.4;
       ctx.stroke(path);
@@ -381,6 +381,107 @@
   }
 
   /* ---------- sun ---------- */
+
+  // Perspective cross sections of a rotating octagonal service tunnel.
+  function engineRoom(p, t) {
+    const fade = easeInOut(clamp(p*5))*easeInOut(clamp((1-p)*5));
+    const u = Math.min(W,H);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(W/2,H*.46);
+    ctx.save();
+    ctx.rotate(p*1.2+t*.00012);
+    function wall(x,y,r,h,fill) {
+      poly([[x*r,r],[y*r,r],[y*h,h],[x*h,h]]);
+      ctx.fillStyle=fill; ctx.fill();
+    }
+    const far = .19*u;
+    const outer = Math.hypot(W,H);
+    for (let i=0;i<8;i++) {
+      ctx.rotate(TAU/8);
+      wall(-.416,.416,far,outer,i%2 ? '#282040' : '#363455');
+      for (const x of [-.37,.24]) {
+        wall(x,x+.13,far,outer,C.ink);
+        wall(x+.035,x+.095,far,outer,i%2 ? C.orange : C.cyan);
+        wall(x+.045,x+.063,far,outer,C.paper);
+      }
+      for(let j=0;j<=7;j++){
+        const r=far*8/(8-j-(p*6%1));
+        if(r>outer*1.2) break;
+        wall(-.416,.416,r*.89,r,C.ink);
+        wall(-.416,.416,r*.91,r*.97,'#666889');
+        wall(-.17,.17,r*.85,r*1.04,'#131124');
+        wall(-.14,.14,r*.87,r,'#484563');
+        for(let k=-2;k<=2;k++) wall(k*.047-.012,k*.047+.012,r*.9,r*.96,C.yellow);
+      }
+    }
+    ctx.restore();
+    // Raised canopy rails and instrument cluster frame the first-person view.
+    ctx.translate(0,H*.54);
+    for(const side of [-1,1]){
+      ctx.save();
+      ctx.scale(side,1);
+      shape([[W*.2,0],[W*.43,-H*.25],[W*.53,-H*.62],[W*.53,0]],'#222036',6);
+      shape([[W*.29,0],[W*.48,-H*.21],[W*.52,-H*.22],[W*.52,0]],C.ink,3);
+      for(let i=0;i<6;i++){
+        ctx.fillStyle=i%3 ? C.cyan : C.orange;
+        ctx.fillRect(W*(.34+i*.022),-H*(.034+i*.019),W*.013,H*.014);
+      }
+      ctx.restore();
+    }
+    shape([[-.34*W,0],[-.18*W,-.13*H],[.18*W,-.13*H],[.34*W,0]],'#343453',5);
+    ctx.fillStyle=C.ink;
+    ctx.fillRect(-.16*W,-.11*H,.32*W,.095*H);
+    for(let i=0;i<23;i++){
+      ctx.fillStyle=i===11 ? C.yellow : C.cyan;
+      ctx.fillRect((i-11.3)*.013*W,-.04*H,.007*W,-H*(.02+.03*Math.abs(Math.sin(i*.53+t*.004))));
+    }
+    ctx.restore();
+  }
+
+  function aperture(p) {
+    const r = Math.min(W,H)*(.44+.38*p) / (1-.9*p**4);
+    const opening = .04+.74*easeInOut(clamp((p-.08)/.69));
+    ctx.save();
+    ctx.globalAlpha = easeInOut(clamp(p*6))*easeInOut(clamp((1-p)*7));
+    ctx.translate(W/2,H*.45);
+    ctx.rotate(.7*opening);
+    ctx.scale(r,r);
+    for(let i=0;i<12;i++){
+      ctx.rotate(TAU/12);
+      // Corresponding points on adjacent blades share the same rotating edge.
+      const tip = a => [Math.cos(a)*opening,Math.sin(a)*opening];
+      shape([tip(0),tip(TAU/12),[.5,.866],[.866,.5]],i%2?'#39475c':'#556582',.008);
+      ctx.fillStyle='#111427';
+      ctx.fillRect(.83,-.04,.16,.08);
+      ctx.fillStyle=C.mint;
+      ctx.fillRect(.85,-.013,.11,.026);
+    }
+    for(const [size,width,color] of [[1,.115,C.ink],[1,.077,'#93aabc'],[.955,.009,C.mint],[opening,.009,C.mint]]){
+      ctx.beginPath(); ctx.arc(0,0,size,0,TAU);
+      ctx.strokeStyle=color; ctx.lineWidth=width; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function prominences(x,y,r,t,amount){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.globalAlpha=amount;
+    for(let i=0;i<9;i++){
+      ctx.rotate(TAU/9);
+      const plume=r*(.11+.14*hash(i)+.04*Math.sin(i+t*.002));
+      for(let j=0;j<3;j++){
+        ctx.beginPath();
+        ctx.moveTo(-r*.14,r*.97);
+        ctx.bezierCurveTo(-r*.04,r+plume*1.7,r*.29,r+plume,r*.13,r*.97);
+        ctx.strokeStyle=['#ff5627','#ffad22','#fff3ad'][j];
+        ctx.lineWidth=r*[.033,.017,.005][j];
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
 
   function drawSun(x, y, r, near, t) {
     if (!sprites.sun) sprites.sun = buildSun();
@@ -721,14 +822,14 @@
     ctx.fillText(st.label, 0, dy + size * 0.15);
   }
 
-  function drawShatter(rock, R, c) {
+  function drawShatter(rock, R, c, ice = false) {
     const e = easeOut(c);
     if (c < 0.55) {
       ctx.save();
       const s = easeBack(clamp(c / 0.12)) * (1 + c * 0.5);
       ctx.globalAlpha = 1 - clamp((c - 0.28) / 0.27);
       ctx.scale(R * s, R * s);
-      shape(burst(18, 1.45, 1.0, 5, 0.3), C.yellow, 4 / (R * s));
+      shape(burst(18, 1.45, 1.0, 5, 0.3), ice ? "#74faff" : C.yellow, 4 / (R * s));
       poly(burst(18, 1.08, 0.82, 9, 0.25));
       ctx.fillStyle = '#fffbe8';
       ctx.fill();
@@ -741,7 +842,7 @@
       ctx.save();
       ctx.translate(Math.cos(d.a) * dist, Math.sin(d.a) * dist);
       ctx.rotate(d.spin * e + d.seed);
-      shape([[-sz, -sz * 0.6], [sz * 0.9, -sz * 0.4], [sz * 0.2, sz]], C.rockDark, Math.max(1, sz * 0.25));
+      shape([[-sz, -sz * 0.6], [sz * 0.9, -sz * 0.4], [sz * 0.2, sz]], ice ? "#9dffff" : C.rockDark, Math.max(1, sz * 0.25));
       ctx.restore();
     }
     for (const sh of rock.shards) {
@@ -752,7 +853,14 @@
       ctx.translate(sh.c[0] * R, sh.c[1] * R);
       ctx.rotate(sh.spin * e);
       ctx.translate(-sh.c[0] * R, -sh.c[1] * R);
-      paintRock(rock, sh.pts, R);
+      if (ice) {
+        ctx.scale(R, R);
+        const facet = ctx.createLinearGradient(-.5, -.6, .4, .6);
+        facet.addColorStop(0, '#ecffff');
+        facet.addColorStop(.45, '#57e7ff');
+        facet.addColorStop(1, '#2753b2');
+        shape(sh.pts, facet, 2 / R);
+      } else paintRock(rock, sh.pts, R);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -1733,17 +1841,18 @@
     }
   }
 
-  function drawBlast(st, time) {
+  function drawBlast(st, time, ice) {
     const c = (time - st.blast.t0) / 1700;
     if (c >= 1) return;
     ctx.save();
     ctx.translate(st.blast.x, st.blast.y);
-    drawShatter(rockFor(st.idx), st.blast.R, clamp(c));
+    drawShatter(rockFor(st.idx), st.blast.R, clamp(c), ice);
     ctx.restore();
   }
 
   /* ---------- frame ---------- */
 
+  let orbit = window.VMOrbit;
   function resize() {
     W = window.innerWidth;
     H = window.innerHeight;
@@ -1753,6 +1862,7 @@
     U = Math.min(W, H) / 900;
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
+    orbit?.resize(W, H, DPR);
     nebula = buildNebula();
     vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.62);
     vignette.addColorStop(0, 'rgba(7,6,15,0)');
@@ -1784,27 +1894,46 @@
     }
     if (sunStage) sunNear = easeInOut(clamp(sunStage.p / 0.55));
     const rFar = (5 + 34 * s.progress ** 2) * U * 1.6;
-    const sunR = lerp(rFar, Math.max(W, H) * 0.56, sunNear);
+    const chapter = reduce ? null : s.chapter;
+    const approachSun = chapter?.id === 'ch-sun' ? easeInOut(chapter.p) : chapter?.id === 'contact' ? 1 : 0;
+    const sunR = lerp(lerp(rFar, Math.min(W,H)*.49, approachSun), Math.max(W,H)*.56, sunNear);
     const sunX = lerp(vp.x, W / 2, sunNear), sunY = lerp(vp.y, H * 0.48, sunNear);
-    drawSun(sunX, sunY, sunR, sunNear, s.time);
+    if (approachSun) {
+      ctx.fillStyle = `rgba(21,4,22,${approachSun*.94})`;
+      ctx.fillRect(0,0,W,H);
+      prominences(sunX,sunY,sunR,s.time,approachSun*(1-sunNear));
+    }
+    if (!orbit || s.stages[0].p > .68) drawSun(sunX, sunY, sunR, sunNear, s.time);
 
-    drawStars(s.speed, s.dt);
+    if (approachSun<1) drawStars(s.speed, s.dt, 1-approachSun);
+    if (chapter?.id === 'ch-engine') engineRoom(chapter.p,s.time);
+    if (chapter?.id === 'ch-vision') aperture(chapter.p);
 
     if (planet) drawPlanet(planet.type, planet.p);
     for (const st of s.stages) if (st.type === 'belt') drawBelt(st.p);
 
     let dodge = 0;
     const targets = [];
+    s.encounter = null;
+    const useScenes = !reduce && orbit?.canEncounter();
     for (const st of s.stages) {
       if (st.type !== 'meteor') continue;
+      if (useScenes && st.arrival !== 'meteor') {
+        if (st.p>0 && st.p<.5) s.encounter={st,a:st.p/IMPACT};
+        continue;
+      }
       if (ARRIVALS[st.arrival]) {
         if (st.p > 0 && st.p < 0.9 && !reduce) dodge += ARRIVALS[st.arrival](st, s.time);
         continue;
       }
       if (st.blast && st.p < st.blast.p - 0.04) st.blast = null;
-      if (st.blast) { drawBlast(st, s.time); continue; }
+      if (st.blast) { drawBlast(st, s.time, useScenes); continue; }
       if (st.p <= 0 || st.p >= 0.9) continue;
-      drawMeteor(st, s.time);
+      if (useScenes && st.p < .5) {
+        const pose=approach(st.p,st.side);
+        const r=st.R*pose.k;
+        s.encounter={st,a:st.p/IMPACT,x:W/2+pose.x,y:H/2+pose.y,r};
+      } else if (!useScenes) drawMeteor(st, s.time);
       const a = inbound(st.p);
       dodge += -st.side * easeInOut(clamp((a - 0.45) / 0.55)) * (1 - clamp((st.p - IMPACT) / 0.2));
       if (st.p < IMPACT - 0.01 && !reduce) {
@@ -1816,7 +1945,7 @@
     updateMissiles(s.time, targets);
     drawPops(s.time);
 
-    drawSpeedLines(s.warp + clamp((Math.abs(s.speed) - 2.2) / 4), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
+    drawSpeedLines((1-approachSun)*(s.warp + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
 
     const shipS = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140) * lerp(1, 0.62, sunNear);
     const bob = reduce ? 0 : Math.sin(s.time * 0.0021) * shipS * 0.04;
@@ -1824,9 +1953,18 @@
     const shipY = H * lerp(0.79, 0.9, s.focus) + bob + sunNear * H * 0.02;
     const bank = s.pointer.x * 0.16 + dodge * 0.28 + (reduce ? 0 : Math.sin(s.time * 0.0013) * 0.025);
     const thrust = clamp(0.55 + Math.abs(s.speed) * 0.14 + s.warp * 0.6, 0.4, 1.6);
-    drawShip(shipX, shipY, shipS, bank, thrust, clamp(sunNear * 1.2), s.time);
     ship.x = shipX; ship.y = shipY; ship.s = shipS;
-
+    let rendered = false;
+    if (orbit) {
+      try {
+        rendered = orbit.draw(s, ship, bank, thrust);
+      } catch (error) {
+        console.warn('Switching to illustrated flight', error);
+        document.getElementById('orbit')?.remove();
+        orbit = null;
+      }
+    }
+    if (!rendered) drawShip(shipX,shipY,shipS,bank,thrust,clamp(sunNear*1.2),s.time);
     ctx.fillStyle = vignette;
     ctx.globalAlpha = 0.55 + s.slowmo * 0.35 - sunNear * 0.4;
     ctx.fillRect(-40, -40, W + 80, H + 80);
@@ -1841,6 +1979,6 @@
 
   resize();
 
-  Object.assign(api, { IMPACT, resize, render, fire });
+  Object.assign(api, { IMPACT, resize, render, fire, prism: orbit?.canEncounter() });
   window.VMSpace = api;
 })();

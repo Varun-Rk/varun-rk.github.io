@@ -57,7 +57,7 @@
     time: 0, dt: 16, speed: 0.8, slowmo: 0, warp: 0, shake: 0, flash: 0, focus: 0, progress: 0,
     pointer: { x: 0, y: 0 },
     stages: stages.map(st => ({
-      type: st.type, p: -1, R: 0, side: st.side, idx: st.idx, arrival: st.arrival,
+      accent: st.el.style.getPropertyValue('--acc'), type: st.type, p: -1, R: 0, side: st.side, idx: st.idx, arrival: st.arrival,
       label: st.code && st.label.toUpperCase(), num: st.code && 'Mission ' + st.code
     }))
   };
@@ -69,6 +69,11 @@
   const SCROLL_EASE_MS = 110;
   let smoothY = window.scrollY;
   let snap = true;
+  let replay = null;
+  function stopReplay() { replay = null; }
+  for (const event of ['wheel','touchstart','pointerdown','keydown','resize']) {
+    window.addEventListener(event,stopReplay,{passive:true});
+  }
   let lastY = window.scrollY;
   let vel = 0;
   let lastT = 0;
@@ -77,6 +82,12 @@
 
   /* ---------- layout ---------- */
 
+  function offsetInFrame(node,frame) {
+    let offset=0;
+    for(let n=node; n && n!==frame; n=n.offsetParent) offset+=n.offsetTop;
+    return offset;
+  }
+
   function layout() {
     vh = window.innerHeight;
     const css = getComputedStyle(document.documentElement);
@@ -84,10 +95,14 @@
     for (const st of stages) {
       const fh = st.frame.offsetHeight, fw = st.frame.offsetWidth;
       st.overflow = Math.max(0, fh - avail);
+      st.visibleHeight = fh - st.overflow;
+      if (st.type === 'cargo') st.tilt = fw <= 620 ? 0 : st.side * .6;
       st.R = 0.58 * Math.max(fw, Math.min(fh, avail));
       st.h = Math.round((st.len / 100) * vh + st.overflow * 1.6);
       if (st === last) st.h += vh;
       st.el.style.height = st.h + 'px';
+      // Keep native fragment alignment in sync with readPoint on initial load.
+      if (st.type === 'chapter' || st.type === 'meteor' || st.type === 'belt' || st.type === 'cargo' || st.id === 'about') st.el.style.scrollMarginTop = (st.top - readPoint(st)) + 'px';
     }
     for (const st of stages) {
       st.top = st.el.offsetTop;
@@ -95,10 +110,17 @@
       const T = timing(st.type);
       for (const tr of st.triggers) {
         tr.at = tr.base;
-        if (!st.overflow || !st.frame.contains(tr.n)) continue;
+        if (!st.frame.contains(tr.n)) continue;
+        if (st.type === 'cargo') {
+          // Cache the canvas windows, independent of the cartridge entrance.
+          const visual = tr.n.querySelector('.rack-visual');
+          tr.top = offsetInFrame(visual,st.frame);
+          tr.bottom = tr.top + visual.offsetHeight;
+        }
+        if (!st.overflow) continue;
         // On a panel taller than the screen, wait until the element has panned into view.
-        let off = 0;
-        for (let n = tr.n; n && n !== st.frame; n = n.offsetParent) off += n.offsetTop;
+        const off = offsetInFrame(tr.n,st.frame);
+        if (st.type === 'cargo' && off <= avail * .92) continue;
         tr.at = Math.max(tr.base, T.r0 + (T.r1 - T.r0) * clamp((off - avail * 0.92) / st.overflow));
       }
     }
@@ -112,109 +134,186 @@
     const root = $('.flight');
     if (!root) return null;
     const st = stages.find(o => o.frame.contains(root));
+    const mount = root.querySelector('.flight-model');
     const svg = root.querySelector('.flight-path');
-    const roads = [...svg.querySelectorAll('path')];
-    const todo = svg.querySelector('.fp-todo');
-    const done = svg.querySelector('.fp-done');
-    const ship = root.querySelector('.flight-ship');
-    const start = root.querySelector('.stop-launch');
-    const legs = [...root.querySelectorAll('.leg')].map(el => ({ el, stop: el.querySelector('.stop'), L: 0, on: false }));
-    let total = 1, cur = 0, yA = 0, yB = 1, lastP = null, heading = null;
-    // getPointAtLength forces a layout, so the path is sampled once per layout and read from here.
-    let samples = [[0, 0], [0, 0]];
-
-    const centre = el => {
-      let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
-      for (let n = el; n && n !== root; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
-      return [x, y];
-    };
-
-    function pointAt(L) {
-      const f = clamp(L / total) * (samples.length - 1);
-      const i = Math.min(samples.length - 2, Math.floor(f)), t = f - i;
-      return [lerp(samples[i][0], samples[i + 1][0], t), lerp(samples[i][1], samples[i + 1][1], t)];
-    }
-
-    // Every segment runs downward, so the path is monotonic in y and can be searched by it.
-    function lengthAtY(y) {
-      let lo = 0, hi = samples.length - 1;
-      while (hi - lo > 1) {
-        const mid = (lo + hi) >> 1;
-        if (samples[mid][1] < y) lo = mid; else hi = mid;
-      }
-      const y0 = samples[lo][1], y1 = samples[hi][1];
-      const t = y1 > y0 ? clamp((y - y0) / (y1 - y0)) : 0;
-      return ((lo + t) / (samples.length - 1)) * total;
-    }
+    const trail = svg.querySelector('rect');
+    const icon = root.querySelector('.flight-ship');
+    const stops = [...root.querySelectorAll('.stop')].map(node => ({ node, leg: node.closest('.leg') }));
+    const pose = { stops, ship: {}, time: 0, top: 0, pointer: { x: 0, y: 0 } };
+    let route, visible, inset, left, first, last, startPan, endPan;
+    let previous = null, thrust = 0, elapsed = 0;
 
     function layout() {
-      const pts = [start, ...legs.map(l => l.stop)].map(centre);
-      const wide = root.offsetWidth > 700;
-      const mid = wide ? root.offsetWidth / 2 : pts[0][0];
-      const half = wide ? 100 : 18;
-      let d = `M${pts[0][0]} ${pts[0][1]}`;
-      for (let i = 1; i < pts.length; i++) {
-        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
-        const n = Math.max(2, Math.round((y1 - y0) / 85));
-        for (let k = 1; k < n; k++) {
-          const t = k / n;
-          const x = clamp(lerp(x0, x1, t) + (k % 2 ? 1 : -1) * half * 0.9, mid - half, mid + half);
-          d += ` L${x.toFixed(1)} ${lerp(y0, y1, t).toFixed(1)}`;
+      left = mount.offsetLeft;
+      // The narrow canvas has a little extra room on the left for orbiting
+      // satellites. Measure the lane independently of that extra space.
+      const narrow = left <= 0;
+      const bleed = narrow ? -left : 0;
+      const width = mount.offsetWidth - bleed;
+      st.tilt = narrow ? 0 : st.side*.6;
+      visible = st.frame.offsetHeight - st.overflow;
+      inset = offsetInFrame(root, st.frame);
+      pose.ship.size = width * (narrow ? .185 : .126);
+      route = [];
+      for (const [i, stop] of stops.entries()) {
+        const node = stop.node;
+        let x = node.offsetWidth / 2;
+        for (let n = node; n && n !== root; n = n.offsetParent) {
+          x += n.offsetLeft + n.offsetParent.clientLeft;
         }
-        d += ` L${x1} ${y1}`;
+        stop.x = x - left;
+        stop.y = offsetInFrame(node, root) + node.offsetHeight / 2;
+        stop.r = node.offsetWidth / 2;
+        // Weave between planets. On phones the route curves back into the
+        // empty part of the margin between successive entries.
+        if (narrow && i) {
+          const gap = stop.y - stops[i-1].y;
+          const bend = .49 * clamp((gap / width - 1.14) / 1.25);
+          route.push({ x: bleed+width*(.76-bend), y: stop.y-gap/2 });
+        }
+        route.push({ x: bleed+width * (narrow ? .76 : i%2 ? .7 : .3), y: stop.y });
       }
-      svg.setAttribute('width', root.offsetWidth);
-      svg.setAttribute('height', root.offsetHeight);
-      for (const r of roads) r.setAttribute('d', d);
-      total = todo.getTotalLength() || 1;
-      const n = Math.max(2, Math.ceil(total / 3));
-      samples = [];
-      for (let i = 0; i <= n; i++) {
-        const q = todo.getPointAtLength((i / n) * total);
-        samples.push([q.x, q.y]);
-      }
-      yA = pts[0][1];
-      yB = pts[pts.length - 1][1];
-      for (const l of legs) l.L = lengthAtY(centre(l.stop)[1]);
-      lastP = null;
-    }
+      first = stops[0].y;
+      last = stops[stops.length-1].y;
+      startPan = Math.max(0, inset + first - visible*.43);
+      endPan = Math.min(st.overflow, inset + last - visible*.43);
+      mount.style.height = Math.ceil(Math.min(vh+180, last+width*.7+90)) + 'px';
 
-    function angleAt(L) {
-      const a = pointAt(L), b = pointAt(Math.min(total, L + 3));
-      return Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 90;
+      // A cubic with vertical end tangents and linear Y. The rocket can
+      // follow this exact path without getPointAtLength reads on every frame.
+      let path = `M${route[0].x+left} ${first}`;
+      for (let i=1; i<route.length; i++) {
+        const a=route[i-1], b=route[i], dy=(b.y-a.y)/3;
+        path += ` C${a.x+left} ${a.y+dy} ${b.x+left} ${b.y-dy} ${b.x+left} ${b.y}`;
+      }
+      svg.setAttribute('width',root.offsetWidth);
+      svg.setAttribute('height',root.offsetHeight);
+      for (const line of svg.querySelectorAll('path')) line.setAttribute('d',path);
+      previous = null;
     }
 
     function update(dt) {
-      if (st.p < -0.2 || st.p > 1.2) return;
-      const target = lengthAtY(lerp(yA, yB, clamp((st.p - 0.12) / 0.66)));
-      if (lastP === st.p && Math.abs(target - cur) < 0.5 && Math.abs((((heading - angleAt(cur)) % 360) + 540) % 360 - 180) < 0.5) return;
-      const forward = target > cur;
-      lastP = st.p;
-      cur = reduce ? target : lerp(cur, target, follow(0.2, dt));
-      const [ax, ay] = pointAt(cur);
-      const angle = angleAt(cur);
-      if (heading === null || reduce) heading = angle;
-      else heading += (((angle - heading + 540) % 360) - 180) * follow(0.25, dt);
-      ship.style.transform = `translate(${ax.toFixed(1)}px, ${ay.toFixed(1)}px) rotate(${heading.toFixed(1)}deg)`;
-      done.style.strokeDasharray = `${cur.toFixed(1)} ${total}`;
-      for (const l of legs) {
-        const on = cur >= l.L - 24;
-        if (on === l.on) continue;
-        l.on = on;
-        l.el.classList.toggle('on', on);
-        if (on && forward) Audio.click();
+      if (st.p < 0 || st.p >= 1) return;
+      const {r0,r1} = timing(st.type);
+      const read = clamp((st.p-r0)/(r1-r0));
+      const pan = read*st.overflow;
+      const t = endPan > startPan ? clamp((pan-startPan)/(endPan-startPan)) : read;
+      const y = lerp(first,last,t);
+      const top = Math.max(-60,pan-inset-80);
+      const changed = previous !== y || pose.top !== top;
+      if (changed) {
+        let i=1;
+        while (i < route.length-1 && route[i].y < y) i++;
+        const a=route[i-1], b=route[i], u=(y-a.y)/(b.y-a.y);
+        const x=lerp(a.x,b.x,u*u*(3-2*u));
+        const slope=6*u*(1-u)*(b.x-a.x)/(b.y-a.y);
+        const angle=180-Math.atan(slope)*180/Math.PI;
+        Object.assign(pose.ship,{x,y,angle,bank:clamp((angle-180)/55,-1,1)});
+        icon.style.transform = `translate(${(x+left).toFixed(1)}px, ${y.toFixed(1)}px) rotate(${angle.toFixed(1)}deg)`;
+        trail.setAttribute('height',y.toFixed(1));
+        let landed = false;
+        for (const stop of stops) {
+          if (!stop.leg) continue;
+          const on = y >= stop.y - stop.r*.5;
+          if (on === stop.on) continue;
+          stop.on = on;
+          stop.leg.classList.toggle('on',on);
+          if (on) landed = true;
+        }
+        if (landed && previous !== null && y > previous && st.live) Audio.click();
+      }
+      const speed = previous === null ? 0 : clamp(Math.abs(y-previous)*3/Math.max(1,dt));
+      previous = y;
+      // A jump to the end of the last role can skip the final rendered frame.
+      // Park the canvas there, out of sight, until we scroll back to the map.
+      const pastMap = top > last+180;
+      if (changed) {
+        mount.style.visibility = pastMap ? 'hidden' : '';
+        if (!pastMap) mount.style.transform = `translateY(${top.toFixed(1)}px)`;
+      }
+      pose.top = top;
+      if (!window.drawPortMap || pastMap) return;
+      thrust = lerp(thrust,speed,follow(.16,dt));
+      elapsed += dt;
+      const animate = !reduce && (changed || elapsed >= 28);
+      if (animate) {
+        pose.time += elapsed*.001;
+        pose.pointer = state.pointer;
+        pose.ship.thrust = thrust;
+        elapsed = 0;
+      } else if (reduce) pose.ship.thrust = 0;
+      try {
+        window.drawPortMap(mount,pose,changed || animate);
+      } catch (error) {
+        console.warn('Using the illustrated flight path',error);
+        mount.classList.remove('show-model');
+        window.drawPortMap = null;
       }
     }
 
-    return { layout, update };
+    function currentRole() {
+      const job = offsetInFrame(stops[stops.length-1].leg, st.frame);
+      panTo(st, Math.max(inset + last - visible*.23, job - visible*.36));
+    }
+    st.frame.querySelector('.port-jump').addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      currentRole();
+    });
+    return { layout, update, currentRole };
   })();
 
-  /* ---------- flight hours: GitHub contributions, fetched daily at deploy ---------- */
+  /* ---------- Pilot's log ---------- */
+
+  let logTime = 0;
+  const log = $('#about .log');
+  const pass = log.querySelector('.idwrap');
+  const flip = log.querySelector('.id-turn');
+  function turnPass(turned) {
+    pass.classList.toggle('turned', turned);
+    flip.setAttribute('aria-pressed', String(turned));
+  }
+  flip.hidden = false;
+  flip.addEventListener('click', () => {
+    turnPass(!pass.classList.contains('turned'));
+    Audio.click();
+  });
+
+  if (!reduce) {
+    const pause = log.querySelector('.log-pause');
+    const replayLog = log.querySelector('.log-replay');
+    log.querySelector('.log-controls').hidden = false;
+    function pauseLog(paused) {
+      log.classList.toggle('paused', paused);
+      pause.firstElementChild.textContent = paused ? '▶' : 'Ⅱ';
+      pause.lastChild.textContent = paused ? ' Resume' : ' Pause';
+    }
+    pause.addEventListener('click', () => {
+      pauseLog(!log.classList.contains('paused'));
+      Audio.click();
+    });
+    replayLog.addEventListener('click', () => {
+      pauseLog(false);
+      logTime = 0;
+      turnPass(false);
+      // Restart even completed one-shot animations without changing the scroll position.
+      log.classList.add('restarting');
+      void log.offsetWidth;
+      log.classList.remove('restarting');
+      if (log.querySelector('.gauge.on')) Audio.odo();
+      else Audio.pop();
+    });
+  }
+
+  /* GitHub contributions, fetched daily at deploy. */
 
   const MOBILE_WEEKS = 26;
 
   function drawHours(root, { total, start, counts, levels }) {
+    if (!Array.isArray(counts) || !counts.length || !Number.isFinite(total) ||
+        !/^[0-4]+$/.test(levels) || levels.length !== counts.length) return;
     const first = new Date(start + 'T00:00:00Z');
+    if (!Number.isFinite(first.getTime()) || !counts.every(Number.isInteger)) return;
     const pad = first.getUTCDay();
     const weeks = Math.ceil((pad + counts.length) / 7);
     const old = w => (w < weeks - MOBILE_WEEKS ? ' old' : '');
@@ -229,12 +328,19 @@
     grid.innerHTML = cells.join('');
     grid.setAttribute('aria-label', `${total} GitHub contributions in the last year`);
     root.querySelector('.hours-total').textContent = total.toLocaleString('en-IN');
-    root.hidden = false;
+    grid.hidden = false;
+    root.querySelector('.hours-head p').hidden = false;
+    root.querySelector('.hours-legend').hidden = false;
+    root.querySelector('.hours-route').style.display = 'none';
   }
 
   const hours = $('.hours');
   if (hours) {
-    fetch('assets/data/contributions.json')
+    // Opening index.html directly can't fetch a sibling file in Safari.
+    const calendar = location.protocol === 'file:'
+      ? 'https://varun-rk.github.io/assets/data/contributions.json'
+      : 'assets/data/contributions.json';
+    fetch(calendar, { referrerPolicy: 'no-referrer' })
       .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(data => { drawHours(hours, data); layout(); })
       .catch(() => {});
@@ -354,12 +460,18 @@
     }
 
     const forward = st.p > st.prev;
+    let reloaded = false;
     for (const tr of st.triggers) {
       const on = p >= tr.at && p < tr.until && p > -0.5 && (p < 1 || st === last);
       if (on === tr.on) continue;
       tr.on = on;
       write(() => tr.n.classList.toggle('on', on));
       if (!on || !forward || !tr.sound) continue;
+      // A direct jump may bring all four racks into view in the same frame.
+      if (tr.sound === 'reload') {
+        if (reloaded) continue;
+        reloaded = true;
+      }
       if (tr.sound === 'talk') Audio.talk(tr.n.textContent.length);
       else if (Audio[tr.sound]) Audio[tr.sound](...(tr.n.dataset.count ? [Number(tr.n.dataset.count)] : []));
     }
@@ -378,7 +490,7 @@
       if (crossed(0.86)) { Audio.whoosh(1.2); state.warp = 1; }
     } else if (st.type === 'sun') {
       if (crossed(0.4)) Audio.reveal();
-    } else if (crossed(0.06)) {
+    } else if (st.id !== 'ch-sun' && crossed(0.06)) {
       Audio.whoosh(0.5);
     }
   }
@@ -463,6 +575,21 @@
     li.querySelector('.menu-name').textContent = st.el.querySelector('.m-title').textContent;
     li.querySelector('.menu-pow').textContent = result.querySelector('.pow').textContent;
     li.querySelector('.menu-res').textContent = result.querySelector('.pow + p').textContent;
+    if (!reduce) {
+      const play = document.createElement('button');
+      play.type = 'button';
+      play.className = 'play-encounter';
+      play.textContent = '▶  Play encounter';
+      play.setAttribute('aria-label','Play encounter for '+st.label);
+      play.addEventListener('click',()=>{
+        menu.close();
+        $('#missions').focus({ preventScroll:true });
+        state.stages[st.i].blast=null;
+        replay = {stage:st, elapsed:0};
+        snap = true;
+      });
+      li.append(play);
+    }
     group.append(li);
   }
   $('#missions').addEventListener('click', () => {
@@ -500,8 +627,27 @@
 
   function readPoint(st) {
     if (st.i === 0) return 0;
+    if (st.type === 'chapter') return st.top + st.h * .5;
     if (st === last) return maxScroll;
+    // A tall mission must open at the title, before the pan down the page starts.
+    if ((st.type === 'meteor' || st.type === 'belt' || st.type === 'cargo') && st.overflow) return st.top + st.h * timing(st.type).r0;
     return st.top + st.h * (timing(st.type).r0 + 0.02);
+  }
+
+  // The cards are pinned. Moving the browser's scroll position moves the card
+  // through its reading interval, including any newly expanded content.
+  function panTo(st,offset) {
+    const {r0,r1}=timing(st.type);
+    const fraction=st.overflow ? clamp(offset/st.overflow) : 0;
+    window.scrollTo({top:st.top+st.h*lerp(r0,r1,fraction),behavior:'instant'});
+  }
+  for(const st of stages) {
+    const details=st.frame.querySelector('.technical');
+    if(!details) continue;
+    details.addEventListener('toggle',()=>{
+      layout();
+      if(st.live) panTo(st,Math.min(st.overflow,details.offsetTop-12));
+    });
   }
 
   function jumpTo(st, quiet) {
@@ -513,12 +659,138 @@
 
   const byId = id => stages.find(st => st.id === id);
 
-  // Hovering a tool lights up the missions on the route that used it.
-  for (const round of document.querySelectorAll('.rounds li[data-missions]')) {
-    const links = round.dataset.missions.split(' ').map(id => byId(id)?.link).filter(Boolean);
-    round.addEventListener('mouseenter', () => links.forEach(a => a.classList.add('hint')));
-    round.addEventListener('mouseleave', () => links.forEach(a => a.classList.remove('hint')));
-  }
+  /* ---------- armory ---------- */
+
+  const loadout = (() => {
+    const st = byId('skills');
+    if (!st) return null;
+    const mount = st.frame.querySelector('.racks');
+    const controls = st.frame.querySelector('.armory-controls');
+    const pause = controls.querySelector('.armory-pause');
+    const still = [2.65, 2.12, 3.25, 2.67];
+    const pointer = {x:0,y:0};
+    const {r0,r1} = timing(st.type);
+    let paused = reduce, elapsed = 0, dirty = true;
+
+    function connectTools(rack,index) {
+      const footer = document.createElement('div');
+      footer.className = 'rack-links';
+      footer.id = 'rack-links-' + (index+1);
+      footer.setAttribute('aria-live','polite');
+      rack.append(footer);
+      let selected;
+      for (const item of rack.querySelectorAll('.rounds li[data-missions]')) {
+        const projects = item.dataset.missions.split(' ').map(byId).filter(Boolean);
+        if (!projects.length) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = item.textContent;
+        button.title = item.dataset.used;
+        button.setAttribute('aria-pressed','false');
+        button.setAttribute('aria-controls',footer.id);
+        item.replaceChildren(button);
+        function highlight(on) {
+          for (const project of projects) project.link.classList.toggle('hint',on);
+        }
+        button.addEventListener('mouseenter',()=>highlight(true));
+        button.addEventListener('mouseleave',()=>highlight(false));
+        button.addEventListener('focus',()=>highlight(true));
+        button.addEventListener('blur',()=>highlight(false));
+        function select() {
+          selected?.setAttribute('aria-pressed','false');
+          selected = button;
+          button.setAttribute('aria-pressed','true');
+          const name = document.createElement('span');
+          name.textContent = button.textContent;
+          footer.replaceChildren(name);
+          for (const project of projects) {
+            const link = document.createElement('a');
+            link.href = '#' + project.id;
+            link.textContent = project.code;
+            link.dataset.project = project.label;
+            link.title = 'Mission ' + project.code + ' · ' + project.label;
+            link.setAttribute('aria-label',link.title);
+            footer.append(link);
+          }
+        }
+        if (!selected) select();
+        button.addEventListener('click',()=>{
+          select();
+          Audio.click();
+          if (!paused) panels[index].equip = 0;
+          // On small screens bring the chosen mission links into reach.
+          const pan = st.overflow*clamp((st.p-r0)/(r1-r0));
+          const bottom = offsetInFrame(footer,st.frame)+footer.offsetHeight;
+          if (bottom > pan+st.visibleHeight-12) panTo(st,bottom-st.visibleHeight+12);
+        });
+      }
+    }
+
+    const panels = st.triggers.map((trigger,i)=>{
+      connectTools(trigger.n,i);
+      return {trigger,visible:false,on:false,time:still[i],equip:1};
+    });
+
+    function setPaused(value) {
+      paused = value;
+      mount.classList.toggle('paused',paused);
+      pause.firstElementChild.textContent = paused ? '▶' : 'Ⅱ';
+      pause.lastChild.textContent = paused ? ' Resume' : ' Pause';
+      dirty = true;
+    }
+    if (!reduce && window.drawLoadout && window.createArmory) {
+      controls.hidden = false;
+      pause.addEventListener('click',()=>setPaused(!paused));
+      controls.querySelector('.armory-reload').addEventListener('click',()=>{
+        setPaused(false);
+        for (const panel of panels) {
+          panel.time = 0;
+          panel.equip = 1;
+        }
+        mount.classList.add('reloading');
+        void mount.offsetWidth;
+        mount.classList.remove('reloading');
+        Audio.reload(4);
+      });
+    }
+
+    return function update(dt) {
+      if (!window.drawLoadout || !window.createArmory || st.p < .04 || st.p >= 1) return;
+      const pan = st.overflow*clamp((st.p-r0)/(r1-r0));
+      elapsed += dt;
+      const animate = !paused && elapsed >= 28;
+      let moving = false;
+      for (const [i,panel] of panels.entries()) {
+        const {on,top,bottom} = panel.trigger;
+        const visible = bottom > pan-92 && top < pan+st.visibleHeight+92;
+        if (visible !== panel.visible || on !== panel.on) {
+          panel.visible = visible;
+          if (on !== panel.on && !paused) {
+            panel.time = on ? 0 : still[i];
+            panel.equip = 1;
+          }
+          panel.on = on;
+          dirty = true;
+        }
+        if (visible && animate && on) {
+          panel.time += elapsed * .001;
+          panel.equip = Math.min(1,panel.equip + elapsed / 700);
+          moving = true;
+        }
+      }
+      if (moving) Object.assign(pointer,state.pointer);
+      if (animate || paused) elapsed = 0;
+      try {
+        window.drawLoadout(mount,panels,pointer,dirty || moving);
+        dirty = false;
+      } catch (error) {
+        console.warn('Using illustrated equipment',error);
+        controls.hidden = true;
+        mount.classList.remove('show-model');
+        window.drawLoadout = null;
+      }
+    };
+  })();
 
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href^="#"]');
@@ -533,7 +805,19 @@
     const host = e.target.closest('.stage');
     if (!host) return;
     const st = stages.find(o => o.el === host);
-    if (st && !st.live) jumpTo(st, true);
+    if (!st) return;
+    if ((st.type==='meteor' || st.type==='belt' || st.type==='cargo') && st.overflow && e.target.matches(':focus-visible')) {
+      // Use untransformed offsets, including when Shift+Tab enters a hidden card
+      // at its last control and the whole card is scaled down.
+      const top=offsetInFrame(e.target,st.frame);
+      const visible=st.frame.offsetHeight-st.overflow;
+      const {r0,r1}=timing(st.type);
+      const pan=st.overflow*clamp((st.p-r0)/(r1-r0));
+      if(!st.live || top<pan || top+e.target.offsetHeight>pan+visible) {
+        if(!st.live) snap=true;
+        panTo(st,top-visible/2);
+      }
+    } else if (!st.live) jumpTo(st, true);
   });
 
   /* ---------- sound + small controls ---------- */
@@ -592,12 +876,13 @@
   function hint() {
     if (hinted || fired || reduce) return;
     hinted = true;
-    say(touch ? 'Tap the meteor to blast it!' : 'Click the meteor to blast it!', 3200);
+    const target = Space.prism ? 'crystal' : 'meteor';
+    say((touch ? 'Tap' : 'Click')+' the '+target+' to blast it!', 3200);
   }
 
   document.addEventListener('click', e => {
     if (reduce || e.button !== 0) return;
-    if (e.target.closest('a, button, input, label, .page, .panel, .bubble, .cover > *, .caption, .hud, .route, .odo, .toast, .menu')) return;
+    if (e.target.closest('a, button, input, label, .page, .panel, .flight-view, .cover > *, .caption, .hud, .route, .odo, .toast, .menu')) return;
     fired = true;
     Space.fire(e.clientX, e.clientY, performance.now());
     Audio.fire();
@@ -609,7 +894,9 @@
     Audio.impact();
     state.shake = 0.6;
     state.flash = 0.7;
+    const blast = target.blast;
     setTimeout(() => {
+      if (target.blast !== blast || replay || window.scrollY < st.top) return;
       const y = readPoint(st);
       if (window.scrollY < y) window.scrollTo({ top: y, behavior: 'smooth' });
     }, 650);
@@ -648,6 +935,14 @@
   function tick(now) {
     const dt = Math.min(64, lastT ? now - lastT : 16);
     lastT = now;
+    if (replay) {
+      const st = replay.stage;
+      replay.elapsed += dt;
+      const progress = clamp(replay.elapsed/6100);
+      const destination = lerp(st.top,readPoint(st),progress);
+      window.scrollTo({top:destination,behavior:'instant'});
+      if (progress===1) stopReplay();
+    }
     const scrollY = window.scrollY;
     // A jump of several screens snaps instead of sweeping, so it doesn't fire every encounter on the way.
     if (snap || reduce || Math.abs(scrollY - smoothY) > vh * 3) {
@@ -693,7 +988,27 @@
     const cruise = 1.1 * (1 - state.slowmo * 0.92);
     state.speed = reduce ? 0 : clamp(cruise + vel * 3.2 * (1 - state.slowmo * 0.6) + state.warp * 6, -5, 9);
 
+    state.chapter = active && (active.type === 'chapter' || active.type === 'sun') ? active : null;
     Space.render(state);
+    if (active?.id === 'about' && window.drawPilotLog) {
+      if (!reduce && !log.classList.contains('paused')) logTime += dt * .001;
+      try {
+        window.drawPilotLog(active, logTime, state.pointer);
+      } catch (error) {
+        console.warn('Using illustrated pilot log', error);
+        log.querySelector('.strip').classList.remove('show-model');
+        window.drawPilotLog = null;
+      }
+    } else logTime = 0;
+    if (active?.type === 'meteor' && window.drawMission) {
+      try {
+        window.drawMission(active, now);
+      } catch (error) {
+        console.warn('Using illustrated mission pages', error);
+        document.querySelector('.show-model')?.classList.remove('show-model');
+        window.drawMission = null;
+      }
+    }
     flushWrites();
     if (active) setCurrent(active);
 
@@ -708,17 +1023,21 @@
       lastDistance = distance;
     }
 
-    Audio.flight(state.speed, state.slowmo);
+    const quiet = active?.id === 'ch-sun' ? clamp(active.p*3) : active === last ? clamp(1-last.p*2) : 0;
+    Audio.flight(state.speed, state.slowmo, quiet);
     Audio.sun(last.type === 'sun' ? clamp(last.p / 0.6) : 0);
 
     if (flight) flight.update(dt);
+    if (loadout) loadout(dt);
     requestAnimationFrame(tick);
   }
 
   function start() {
     layout();
-    const target = byId(decodeURIComponent(location.hash.slice(1)));
+    const id = decodeURIComponent(location.hash.slice(1));
+    const target = byId(id);
     if (target && target.i > 0) window.scrollTo(0, readPoint(target));
+    else if (flight && id === 'port-current') flight.currentRole();
     lastY = smoothY = window.scrollY;
     for (const st of stages) st.p = st.prev = progressOf(st, lastY);
     requestAnimationFrame(tick);

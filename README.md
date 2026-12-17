@@ -11,23 +11,32 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 ## How to fly
 
 - **Scroll** to fly forward. Scroll back to rewind.
-- **Click empty space** (or tap on a phone) to fire missiles. Shoot down the first meteor
+- **Click empty space** (or tap on a phone) to fire missiles. Shatter the first crystal
   before it hits you.
+- Choose **Missions → Play encounter** to watch a fly-in. Scroll to take control again.
 - **Sound is on** from your first click, tap or key press (browsers don't allow it sooner).
   Every encounter has its own sound effects. Use **Mute** in the top bar to turn it off.
-- **Jump anywhere** with the dots on the right, or go straight to the end with "Go to the Sun".
+- **Jump anywhere** with the dots on the right, or use **Explore work** to go straight to the first mission.
 - **Move the mouse** to steer the ship a little.
 
 ## The route
 
-1. **The cockpit** — say hello to the pilot.
-2. **Pilot's log** — who I am, how I work, and my GitHub activity as "flight hours".
+1. **The cockpit** — read my transmission to HQ as Earth comes into view. The closer
+   I get to the Sun, the further back in time I go through eight past missions.
+2. **Pilot's log** — follow a package through three animated panels, flip my pilot ID,
+   or use **Pause** and **Replay** to control the comic. Flight hours shows my GitHub activity
+   when the calendar is available.
 3. **Eight missions** — one project each (see below).
-4. **Ports of call** — a star chart of the places I've worked.
-5. **Armory** — the tools I use, racked up like weapons.
+4. **Ports of call** — scroll to fly the rocket between five roles, or choose
+   **Current role** to jump straight to LayerFive.
+5. **Armory** — explore 42 tools across four animated 3D racks. Pick a tool with
+   a colored tip to see the missions where I used it. **Pause** freezes the
+   equipment and **Reload** runs the loading sequence again.
 6. **The Sun** — the end of the line, and how to reach me.
 
-Six chapter cards crawl into the distance between the acts, from "The pilot" to "The Sun".
+Six chapters connect the acts. Fly through the launch gate, join nine scouts, cross
+the engine tunnel, pass a camera iris, dodge asteroids and approach the Sun.
+The diamonds on the route jump straight to the middle of each scene.
 
 ## The missions
 
@@ -37,17 +46,24 @@ work where I learned to make models work on the factory floor.
 
 | # | Mission | Encounter | Result |
 |---|---|---|---|
-| 01 | Conversational AI Agent for Marketing Analytics | A meteor | ~90 tools across 13 skills, loaded only when a question needs them |
-| 02 | Autonomous Ad-Account Agents | A dying star | 9 agents that never wait to be asked |
-| 03 | AI Inbox & Outcome Tracking | A space station | Daily checks on whether each recommendation actually worked |
-| 04 | Bayesian Marketing-Mix Modeling | A docking probe | Priors tuned automatically from real platform data, with no hand-fitting |
-| 05 | Multilingual Content Categorization | A distant signal | ~10M page visits a day, each routed to a translation model picked for its language |
-| 06 | Platform Backend & Tracking SDKs | A phone satellite | Ad-platform ingestion, Django APIs, and mobile SDKs that start tracking in 2 lines |
-| 07 | Video Analytics for Automotive Assembly Lines | A scanning drone | −50% per-frame latency after moving inference to TensorRT |
-| 08 | Process Monitoring for Chemical Manufacturing | Three moons | Exact phase-change timing (liquid to powder), live at <100ms across three streams |
+| 01 | Conversational AI Agent for Marketing Analytics | Prism storm | ~90 tools across 13 skills, loaded only when a question needs them |
+| 02 | Autonomous Ad-Account Agents | The sky ray | 9 agents that never wait to be asked |
+| 03 | AI Inbox & Outcome Tracking | Borrowed time | Daily checks on whether each recommendation actually worked |
+| 04 | Bayesian Marketing-Mix Modeling | Gravity well | Priors tuned automatically from real platform data, with no hand-fitting |
+| 05 | Multilingual Content Categorization | Paper migration | ~10M page visits a day, each routed to a translation model picked for its language |
+| 06 | Platform Backend & Tracking SDKs | The night express | Ad-platform ingestion, Django APIs, and mobile SDKs that start tracking in 2 lines |
+| 07 | Video Analytics for Automotive Assembly Lines | The watcher | −50% per-frame latency after moving inference to TensorRT |
+| 08 | Process Monitoring for Chemical Manufacturing | Blue giant | Exact phase-change timing (liquid to powder), live at <100ms across three streams |
 
-Each mission page covers the problem, what I built, the result, an animated diagram of how
-it flows, and what's under the hood.
+**How it works** plays automatically as each mission opens. Follow the numbered
+steps or pick one to pause on that part of the animation. Press **Play** to
+continue or **Replay** to start over. Drag the model or use the cube button to
+turn it. With reduced motion enabled, the animation waits for you to press Play.
+
+The story and result are on the same page. Expand **Under the hood** for the
+original animated diagram and technical details. Without WebGL, the diagram
+appears in the player itself.
+The chapter introductions use a tilted crawl that follows your scroll position.
 
 ## Get in touch
 
@@ -69,8 +85,10 @@ problems, whether it's a role, a project or just a question.
 
 ## About this site
 
-Hand-built with plain HTML, CSS and JavaScript, with no frameworks. All the art is drawn in
-code: the ship, the planets, the Sun and every encounter. The sounds are synthesised live in
+The site uses static HTML, CSS and JavaScript. The 3D spacecraft, orbital gates and
+planet shader in `assets/js/orbit.js` use a local Three.js 0.187.0 bundle
+(`assets/vendor/three.js`, MIT license alongside). The illustrated Canvas 2D flight
+in `assets/js/space.js` also works without WebGL 2. The sounds are synthesised live in
 the browser, and the flight-hours graph is refreshed from GitHub every day.
 
 To run it yourself, serve this folder with any static server, for example

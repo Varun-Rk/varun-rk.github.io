@@ -2,7 +2,7 @@
   'use strict';
 
   let ac = null;
-  let master, verb, noise, windFilter, windGain, engineFilter, sunGain;
+  let master, verb, noise, windFilter, windGain, engineFilter, engineGain, sunGain;
   let enabled = false;
 
   function noiseBuffer(seconds) {
@@ -46,7 +46,7 @@
     engineFilter.type = 'lowpass';
     engineFilter.frequency.value = 150;
     engineFilter.Q.value = 6;
-    const engineGain = ac.createGain();
+    engineGain = ac.createGain();
     engineGain.gain.value = 0.07;
     engineFilter.connect(engineGain).connect(master);
     [41.2, 55, 55.4].forEach((f, i) => {
@@ -180,11 +180,12 @@
       else if (enabled) ac.resume();
     },
 
-    flight(speed, slowmo) {
+    flight(speed, slowmo, quiet) {
       if (!live()) return;
       const s = Math.min(1, Math.abs(speed) / 6);
       const t = now();
-      windGain.gain.setTargetAtTime(0.03 + s * 0.32 * (1 - slowmo * 0.7), t, 0.12);
+      engineGain.gain.setTargetAtTime(.07*(1-quiet),t,.12);
+      windGain.gain.setTargetAtTime((1-quiet)*(.03 + s*.32*(1-slowmo*.7)), t, .12);
       windFilter.frequency.setTargetAtTime(260 + s * 2600, t, 0.15);
       engineFilter.frequency.setTargetAtTime(120 + s * 260 - slowmo * 50, t, 0.3);
     },
@@ -197,6 +198,18 @@
 
   // One-shot effects: each receives the start time, then its own arguments.
   const EFFECTS = {
+    radioOpen(t) {
+      noiseShot(t, { from: 3400, to: 1150, type: 'bandpass', peak: .055, attack: .012, release: .18 });
+      tone(t + .045, { from: 660, peak: .052, attack: .008, release: .105 });
+      tone(t + .14, { from: 990, peak: .044, attack: .008, release: .17 });
+    },
+
+    radioClose(t) {
+      tone(t, { from: 990, peak: .045, attack: .008, release: .095 });
+      tone(t + .09, { from: 660, peak: .04, attack: .008, release: .13 });
+      noiseShot(t + .16, { from: 1800, to: 500, type: 'bandpass', peak: .05, attack: .005, release: .11 });
+    },
+
     impact(t) {
       tone(t, { from: 130, to: 26, peak: 0.9, attack: 0.012, release: 2.4, wet: 0.4 });
       tone(t, { type: 'triangle', from: 70, to: 30, peak: 0.35, attack: 0.02, release: 1.8 });

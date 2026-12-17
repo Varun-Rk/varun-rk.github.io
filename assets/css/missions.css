@@ -1,0 +1,307 @@
+/* One spread per project. Leave the static comic intact until the player exists. */
+.stage[data-type="meteor"] .mission {
+  --tint: color-mix(in srgb, var(--acc) 70%, white);
+  --line: color-mix(in srgb, var(--acc) 34%, #292548);
+  --pad: clamp(18px, 2.1vw, 34px);
+  width: min(1220px, 89vw);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 56% minmax(0,1fr);
+  grid-template-areas: 'head head' 'art info' 'art foot' 'detail detail';
+  grid-template-rows: auto 1fr auto auto;
+  padding: 0;
+  color: var(--paper);
+  background: linear-gradient(140deg, #221d42, #100f23 80%);
+  border: 4px solid var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--paper), 9px 10px 0 2px var(--ink), 11px 13px 0 2px var(--acc);
+}
+.mission .m-head {
+  grid-area: head; margin: 0; padding: 15px var(--pad) 18px;
+  border-bottom: 4px solid var(--ink);
+}
+.mission .caption { color: var(--ink); font-size: 14px; }
+.mission .m-title {
+  margin: 10px 0 0;
+  font-size: clamp(35px, min(3.86vw, 6vh), 55px);
+  color: var(--paper); text-wrap: balance;
+  text-shadow: 3px 3px var(--ink), 5px 5px var(--line);
+}
+.mission .exhibit {
+  grid-area: art; isolation: isolate; min-width: 0;
+  position: relative; overflow: hidden;
+  display: grid;
+  grid-template-rows: auto minmax(clamp(244px,34vh,368px),1fr) auto auto;
+  border-right: 5px solid var(--ink);
+  background:
+    radial-gradient(circle at 50% 39%, transparent 17%, #090827aa 95%),
+    repeating-conic-gradient(from -7deg at 50% 39%, transparent 0deg 9deg, #0c123242 9deg 16deg),
+    linear-gradient(135deg, var(--acc), var(--line) 78%);
+}
+.mission .exhibit::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(circle, #0e092588 1.3px, transparent 1.6px) 0 0/6px 6px;
+  mask-image: linear-gradient(135deg,black,transparent 62%, black);
+}
+.mission .exhibit::after {
+  content: attr(data-number);
+  position: absolute; top: 4%; left: -1%; z-index: -1;
+  font: 400 clamp(160px,18vw,275px)/1 var(--display);
+  color: #110b2b28; -webkit-text-stroke: 2px #fff6de66;
+}
+.mission .playbar {
+  display: flex; align-items: center; gap: 6px; padding: 12px 16px 0;
+}
+.mission .playbar h3 {
+  margin: 0 auto 0 0; padding: .23em .52em .2em;
+  background: var(--ink); color: var(--paper); box-shadow: 3px 3px var(--paper);
+  transform: rotate(-2deg);
+  font: 400 clamp(20px,1.8vw,28px)/1 var(--display); letter-spacing: .05em;
+}
+.mission .playbar button {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--paper); background: var(--ink); border: 2px solid var(--paper);
+  padding: 0; height: 40px; min-width: 40px; border-radius: 22px;
+  font: 600 13px/1 system-ui, sans-serif; cursor: pointer;
+}
+.mission .playbar .play-model { min-width: 88px; gap: 4px; }
+.mission .playbar svg {
+  width: 21px; height: 21px; fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.mission .play-model svg { width: 16px; stroke: none; fill: currentColor; }
+.mission:not(.paused) .play-icon, .mission.paused .pause-icon,
+.mission .exhibit:not(:has(.show-model)) .rotate-model { display: none; }
+.mission .playbar button:is(:hover,:focus-visible) { color: var(--ink); background: var(--paper); }
+.mission .model {
+  position: relative; min-width: 0; min-height: 0; container-type: size;
+  grid-area: auto;
+}
+.mission canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  filter: drop-shadow(6px 9px 0 #09062773);
+  cursor: grab; touch-action: pan-y;
+}
+.mission canvas:active { cursor: grabbing; }
+.mission .model:not(.show-model) :is(canvas,.model-label) { display: none; }
+.mission .model-label {
+  position: absolute; z-index: 1; pointer-events: none;
+  transform: translate(-50%,-50%) rotate(-3deg) scale(var(--pop,0));
+  font: 400 clamp(14px,min(4.9cqw,8cqh),31px)/1 var(--display);
+  letter-spacing: .055em; white-space: nowrap; color: var(--paper);
+  -webkit-text-stroke: .18em var(--ink); paint-order: stroke fill;
+  text-shadow: .1em .15em var(--ink);
+}
+.mission .model-label.speech {
+  width: max-content; max-width: 46%; padding: .35em .65em .4em;
+  color: var(--ink); background: var(--paper); border: 3px solid var(--ink);
+  border-radius: 20px 15px 22px 15px; box-shadow: 3px 4px var(--ink);
+  font: 400 clamp(16px,7.1cqh,27px)/1.03 var(--hand); text-align: center;
+  white-space: normal; text-wrap: balance; letter-spacing: 0;
+  -webkit-text-stroke: 0; text-shadow: none;
+}
+.mission .model-label.speech::after {
+  position: absolute; content: ''; left: 22%; bottom: -.41em;
+  width: .62em; height: .62em; transform: skew(-24deg) rotate(45deg);
+  background: var(--paper); border: solid var(--ink); border-width: 0 3px 3px 0;
+}
+.mission .sequence {
+  margin: 0 4%; border: 3px solid var(--ink);
+  box-shadow: 4px 4px var(--ink); background: #141027ee;
+}
+.mission .step-caption {
+  display: grid; place-items: center; min-height: 3.35em; padding: .32em .7em;
+  color: var(--paper); text-align: center; text-wrap: balance;
+  font: 500 clamp(14px,1.07vw,16px)/1.32 system-ui,sans-serif;
+}
+.mission .step-caption span { grid-area: 1 / 1; visibility: hidden; }
+.mission .step-caption .current { visibility: visible; }
+.mission .steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content,1fr); }
+.mission .steps li { border-top: 1px solid var(--line); }
+.mission .steps li + li { border-left: 1px solid var(--line); }
+.mission .steps button {
+  position: relative; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  gap: 7px; width: 100%; height: 100%; min-height: 44px; padding: 4px 2px;
+  font: 400 clamp(16px,1.28vw,20px)/1 var(--display); letter-spacing: .03em;
+  color: var(--paper); background: none; border: 0;
+}
+.mission .steps b { font: 650 12px/1 ui-monospace, monospace; color: var(--tint); }
+.mission .steps button:hover { background: var(--line); }
+.mission .steps [aria-pressed="true"] { color: var(--ink); background: var(--tint); }
+.mission .steps [aria-pressed="true"] b { color: inherit; }
+.mission .steps [aria-pressed="true"]::after {
+  content: ''; position: absolute; background: var(--ink); height: 4px; bottom: 0; inset-inline: 0;
+  transform-origin: left; transform: scaleX(var(--progress,0)); opacity: .7;
+}
+.mission .steps button:focus-visible { outline-offset: -3px; outline-color: currentColor; }
+.mission .cell { background: none; padding: 0; border: 0; }
+.mission .c-result {
+  grid-area: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  margin: 22px 5% 24px; padding: 10px 20px; color: var(--ink);
+  background: var(--paper); border: 4px solid var(--ink); box-shadow: 6px 6px var(--ink);
+  text-align: left; transform: rotate(-1.65deg);
+}
+.mission .pow { width: auto; aspect-ratio: auto; }
+.mission .pow::before, .mission .pow::after { content: none; }
+.mission .pow b { font-size: clamp(43px,4vw,64px); text-shadow: 3px 3px var(--acc); }
+.mission .c-result p:not(.pow) { flex: 1 1 130px; font: 400 clamp(19px,1.65vw,25px)/1.1 var(--hand); }
+.mission .skills { flex-basis: 100%; }
+.mission .skills li { height: 8px; flex: 1; }
+.mission.paused .skills li, .mission.paused .mscene *,
+.stage:not(.live) .mission .mscene * { animation-play-state: paused !important; }
+
+/* The story and the next destination stay in view alongside the action. */
+.mission .m-grid {
+  grid-area: info; min-width: 0; display: flex; flex-direction: column;
+  margin: var(--pad) var(--pad) 0; gap: clamp(15px,2.5vh,28px);
+}
+.mission .cell h3 { color: var(--tint); font-size: 22px; margin-bottom: 7px; }
+.mission .m-grid p, .mission .specs, .mission .flow {
+  font: 400 clamp(15px,1.15vw,17px)/1.5 system-ui, sans-serif;
+  color: #e3dff1;
+}
+.mission .cell strong { background: none; font-weight: 650; color: white; }
+.mission .tags { margin-top: auto; gap: 4px 14px; }
+.mission .tags li { background: none; padding: 0; color: var(--tint); transform: none; }
+.mission .tags li::before { content: '#'; opacity: .7; }
+.mission .m-foot {
+  grid-area: foot; margin: 18px var(--pad) 22px;
+  border-top: 1px solid var(--line); padding-top: 14px;
+  flex-direction: column; align-items: start; gap: 12px;
+}
+.mission .next {
+  flex-basis: auto; padding: 0; background: none; color: #d4cee2;
+  box-shadow: none; border: 0; transform: none;
+}
+.mission .m-foot a {
+  color: var(--tint); font: 400 21px/1 var(--display);
+  letter-spacing: .05em; text-decoration: none;
+}
+.mission .m-foot a:hover { color: white; }
+.mission .technical { grid-area: detail; border-top: 3px solid var(--ink); background: #15112a; }
+.mission summary {
+  display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+  list-style: none; min-height: 48px; padding: 6px var(--pad);
+  color: var(--tint); font: 400 20px/1 var(--display); letter-spacing: .065em;
+}
+.mission summary::-webkit-details-marker { display: none; }
+.mission summary::after { content: '+'; font: 500 24px/1 system-ui; }
+.mission details[open] summary::after { content: '−'; }
+.mission summary:hover { color: var(--paper); }
+.mission .technical > div {
+  display: grid; grid-template-columns: 56% minmax(0,1fr);
+  gap: var(--pad); padding: 4px var(--pad) 22px;
+}
+.mission .technical :is(.c-flow,.c-specs) { grid-area: auto; min-width: 0; }
+.mission .technical h3 { display: none; }
+.mission .mscene { background: #151030; margin: 0 auto 12px; border-color: var(--line); }
+.mission .model .mscene {
+  position: absolute; inset: 0; width: 94%; max-height: 92%; margin: auto;
+  box-shadow: 5px 5px var(--ink);
+}
+.mission .step-focus { fill: var(--acc); fill-opacity: .1; stroke: var(--acc); stroke-width: 3; }
+@container (max-width: 480px) {
+  .mission .model .mscene { transform: scale(1.6); transform-origin: var(--focus) 50%; }
+}
+.mission .flow li { font-size: 13px; }
+.mission .flow li::after { background: var(--line); }
+.mission .specs { font-size: 14px; grid-template-columns: auto minmax(0,1fr); overflow-wrap: anywhere; }
+.mission .specs dt { opacity: 1; color: var(--tint); font-size: 12px; }
+.mission .specs > * { padding: 5px 0; border-color: var(--line); }
+.mission .chip { color: var(--ink); }
+.route .route-mission a[aria-current="step"]:not(:hover,:focus-visible) span { opacity: 0; }
+body:has([data-type="meteor"].live) .odo { visibility: hidden; }
+@media (min-width: 861px) and (max-width: 1370px) {
+  .js .stage[data-type="meteor"] .pin { padding-right: max(16px,calc(165px - 10vw)); }
+}
+@media (min-width: 861px) and (max-height: 840px) {
+  .mission .m-head { padding-block: 9px 13px; }
+  .mission .m-title { margin-top: 8px; font-size: clamp(34px,min(3.7vw,5.4vh),45px); }
+  .mission .exhibit { grid-template-rows: auto minmax(clamp(200px,32vh,265px),1fr) auto auto; }
+  .mission .playbar { padding-top: 8px; }
+  .mission .c-result { margin-block: 16px 18px; padding-block: 7px; gap: 4px 14px; }
+  .mission .pow b { font-size: 44px; }
+  .mission .m-grid { margin-top: 16px; gap: 13px; }
+  .mission .m-grid p { font-size: 15px; line-height: 1.4; }
+  .mission .m-foot { margin-block: 12px 15px; padding-top: 10px; gap: 8px; }
+  .mission summary { min-height: 44px; }
+}
+@media (max-width: 860px) {
+  .stage[data-type="meteor"] .mission {
+    --pad: 16px; width: min(590px,100%);
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: 'head' 'art' 'info' 'foot' 'detail';
+    grid-template-rows: auto;
+    box-shadow: 0 0 0 2px var(--paper), 6px 7px 0 var(--acc);
+  }
+  .mission .m-head { padding-block: 12px 16px; }
+  .mission .m-title { font-size: clamp(28px,7.7vw,40px); }
+  .mission .caption { font-size: clamp(11px,2.9vw,14px); }
+  .mission .exhibit {
+    grid-template-rows: auto clamp(186px,63vw,319px) auto auto;
+    border: 0; border-bottom: 3px solid var(--ink);
+  }
+  .mission .playbar { gap: 5px; padding: 9px 3% 0; }
+  .mission .playbar h3 { font-size: clamp(17px,5vw,24px); }
+  .mission .playbar .play-model { min-width: 75px; }
+  .mission .c-result { margin: 15px 5% 17px; padding: 7px 12px; gap: 5px 12px; }
+  .mission .c-result p:not(.pow) { font-size: 18px; flex-basis: 108px; }
+  .mission .skills li { height: 6px; }
+  .mission .m-grid { margin-block: 18px; }
+  .mission .cell h3 { font-size: 20px; }
+  .mission .m-foot { margin-block: 0 16px; }
+  .mission .technical > div { grid-template-columns: minmax(0,1fr); }
+  .mission .flow { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .mission .flow li { padding: 0; gap: 5px; }
+  .mission .flow li::before { flex: none; width: 20px; height: 20px; }
+}
+@media (max-width: 560px), (min-width: 861px) and (max-width: 1099px) {
+  .mission .sequence { margin-inline: 3%; }
+  .mission .steps button { flex-direction: column; min-height: 51px; gap: 3px; padding-bottom: 7px; }
+  .mission .steps b { font-size: 11px; }
+  .mission .step-caption { font-size: 13px; }
+  .mission .model-label.speech { font-size: clamp(14px,4vw,20px); padding-inline: .36em; }
+}
+@media (max-width: 500px) {
+  .mission .steps button {
+    min-width: 44px; font-size: clamp(12px,3.55vw,16px); letter-spacing: .01em;
+    font-family: 'Bangers', Impact, 'Arial Narrow', system-ui, sans-serif;
+  }
+  .mission .playbar h3 { font-family: 'Bangers', Impact, 'Arial Narrow', system-ui, sans-serif; }
+}
+@media (max-width: 390px) {
+  .mission .playbar { gap: 4px; }
+  .mission .playbar .play-model { min-width: 40px; }
+  .mission .playbar .play-model span { display: none; }
+  .mission .pow b { font-size: 37px; }
+}
+@media (max-width: 350px) {
+  .mission .playbar h3 { font-size: 15px; letter-spacing: .025em; }
+}
+
+.menu-grid > li { display: flex; flex-direction: column; gap: 6px; }
+.menu-grid .menu-card { height: auto; flex: 1; }
+.play-encounter {
+  cursor: pointer; background: var(--ink); color: var(--paper);
+  border: 0; font: 400 18px/1 var(--display); letter-spacing: .06em;
+  padding: 12px; text-align: center;
+}
+.play-encounter:is(:hover,:focus-visible) { color: var(--yellow); }
+.encounter-title {
+  position: fixed; top: 13%; left: 6vw; z-index: 1; pointer-events: none;
+  transform: rotate(-3deg);
+}
+.encounter-title small {
+  display: table; background: var(--accent); color: var(--ink);
+  padding: 3px 10px; font: 400 clamp(14px,1.3vw,20px)/1.25 var(--hand);
+  text-transform: uppercase; letter-spacing: .06em;
+  border: 3px solid var(--ink);
+}
+.encounter-title b {
+  display: block; margin-top: .12em; font: 400 clamp(38px,5.6vw,94px)/1 var(--display);
+  color: var(--paper); -webkit-text-stroke: .065em var(--ink); paint-order: stroke fill;
+  text-shadow: .04em .055em var(--ink), .075em .095em var(--accent);
+}
+@media (max-width:600px) {
+  .encounter-title { top: 10%; }
+}
