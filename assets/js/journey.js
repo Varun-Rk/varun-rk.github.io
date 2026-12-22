@@ -994,8 +994,10 @@
         }, 900);
       });
     }
-    const shake = menu.open ? 0 : Battle.update(dt);
-    if (shake) { state.shake = Math.max(state.shake, .7); state.flash = Math.max(state.flash, .25); }
+    if (!menu.open && Battle.update(dt)) {
+      state.shake = Math.max(state.shake, .7);
+      state.flash = Math.max(state.flash, .25);
+    }
     state.fight = Battle.view;
   }
 
@@ -1074,6 +1076,7 @@
 
     state.chapter = active && (active.type === 'chapter' || active.type === 'sun') ? active : null;
     Space.render(state);
+    if (!menu.open) Battle?.draw(dt);
     if (active?.id === 'about' && window.drawPilotLog) {
       if (!reduce && !log.classList.contains('paused')) logTime += dt * .001;
       try {

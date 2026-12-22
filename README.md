@@ -11,9 +11,9 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 ## How to fly
 
 - **Scroll** to fly forward. Scroll back to rewind.
-- **Fight your way in.** A boss guards each mission, with its own special attack. Move to dodge
-  and click to fire, tap on a phone, or use the arrow keys and Space. Two hits win
-  it, and you can't lose.
+- **Fight your way in.** A boss guards each mission, and its special attack does something to your
+  ship: splits it, freezes it, folds it into a paper plane. Click or tap the boss twice to break
+  free, or press Space. You can't lose.
 - Choose **Missions → Play encounter** to fight a boss again.
 - **Click empty space** between fights to fire missiles.
 - **Sound is on** from your first click, tap or key press (browsers don't allow it sooner).

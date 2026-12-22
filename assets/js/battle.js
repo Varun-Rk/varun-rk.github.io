@@ -1,13 +1,14 @@
-// A short fight before each mission. The boss attacks in its own way; the visitor dodges and
-// shoots. Nobody can lose: an empty shield only reboots, and help arrives if a fight drags on.
+// A short fight before each mission. The boss casts one special attack that does something to
+// the ship, and two hits break it. Nobody can lose, and help arrives if a fight drags on.
 (() => {
   'use strict';
   const Space = window.VMSpace, Audio = window.VMAudio;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduce || !Space?.prism) return;
 
-  const TAU = Math.PI * 2, INK = '#0e0a16', PAPER = '#fbf1dc';
-  const HP = 2, SHIELD = 3, FIRE_MS = 280, HELP_AFTER = 5;
+  const TAU = Math.PI * 2, INK = '#0e0a16', PAPER = '#fbf1dc', YELLOW = '#ffd23f';
+  const HP = 2, FIRE_MS = 280, HELP_AFTER = 5;
+  const CAST = .45; // seconds from the wind-up to the attack landing
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -15,6 +16,8 @@
   canvas.id = 'battle';
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d');
+  const stamp = document.createElement('canvas');
+  const stampCtx = stamp.getContext('2d');
   const hud = document.createElement('section');
   hud.className = 'battle-hud';
   hud.hidden = true;
@@ -22,10 +25,7 @@
   hud.innerHTML = `
     <p class="battle-name"></p>
     <div class="battle-hp"><i></i></div>
-    <p class="battle-hint"></p>
-    <div class="battle-foot">
-      <p class="battle-shield"><span>Shield</span><i></i><i></i><i></i></p>
-    </div>`;
+    <p class="battle-hint"></p>`;
   document.body.append(canvas, hud);
   const $ = s => hud.querySelector(s);
 
@@ -42,90 +42,343 @@
   addEventListener('resize', resize);
 
   let fight = null;
-  let bolts = [], shots = [], hazards = [], sparks = [], words = [];
+  let bolts = [], sparks = [], words = [];
   let endedAt = -1e9;
   const aim = { x: 0, y: 0, down: false };
   const keys = new Set();
 
+  /* ---------- drawing helpers ---------- */
+
+  function shape(points, fill, width = 3) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (width) { ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.stroke(); }
+  }
+
+  function stroke(width, color) { ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(); }
+
+  function lightning(x0, y0, x1, y1, color, width = 4) {
+    const n = 9, dx = x1 - x0, dy = y1 - y0, sway = Math.min(38 * U, Math.hypot(dx, dy) * .16);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    for (let i = 1; i < n; i++) ctx.lineTo(x0 + dx * i / n + (Math.random() - .5) * sway * 2, y0 + dy * i / n + (Math.random() - .5) * sway);
+    ctx.lineTo(x1, y1);
+    ctx.lineJoin = 'round';
+    stroke(width * 2.4, INK); stroke(width * 1.5, color); stroke(width * .6, '#fffbe8');
+  }
+
+  // Tints a copy of the ship's own render, which orbit.js leaves on the fight each frame.
+  function copyShip(f, tint, wash = .6) {
+    if (!f.sprite) return null;
+    const { image, hw, hh } = f.sprite;
+    stamp.width = image.width;
+    stamp.height = image.height;
+    stampCtx.drawImage(image, 0, 0);
+    if (tint) {
+      stampCtx.globalCompositeOperation = 'source-atop';
+      stampCtx.globalAlpha = wash;
+      stampCtx.fillStyle = tint;
+      stampCtx.fillRect(0, 0, stamp.width, stamp.height);
+      stampCtx.globalAlpha = 1;
+      stampCtx.globalCompositeOperation = 'source-over';
+    }
+    return { hw, hh };
+  }
+
+  function pasteShip(size, x, y, alpha) {
+    if (!size) return;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(stamp, x - size.hw, y - size.hh, size.hw * 2, size.hh * 2);
+    ctx.globalAlpha = 1;
+  }
+
   /* ---------- attacks ---------- */
 
-  const shoot = (x, y, angle, speed, r, kind, extra) =>
-    shots.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: r * U, kind, age: 0, spin: Math.random() * 6, ...extra });
-  const toShip = f => Math.atan2(f.y - f.boss.y, f.x - f.boss.x);
+  // move: bends the ship's pose while the attack holds (e runs 0–1).
+  // cast: the wind-up travelling from the boss (t runs 0–1). draw: the effect around the ship.
+  const beamCast = (f, c, t) => {
+    ctx.beginPath();
+    ctx.moveTo(f.boss.x, f.boss.y);
+    ctx.lineTo(f.boss.x + (f.x - f.boss.x) * t, f.boss.y + (f.y - f.boss.y) * t);
+    ctx.lineCap = 'round';
+    stroke(20 * U, INK); stroke(14 * U, c); stroke(5 * U, '#fffbe8');
+  };
 
   const ATTACKS = [
-    { name: 'Refraction', every: 1.7, go(f) {
-      for (let i = -2; i <= 2; i++) shoot(f.boss.x, f.boss.y, toShip(f) + i * .2, H * .5, 17, 'shard');
-    } },
-    { name: 'Stinger swarm', every: 2.1, go(f) {
-      for (let i = -1; i <= 1; i++) shoot(f.boss.x + i * f.boss.rx * .6, f.boss.y, Math.PI / 2 - i * 1.1, H * .44, 16, 'dart', {
-        steer(b, dt) {
-          if (b.y > f.y - 60 * U) return;
-          const a = Math.atan2(b.vy, b.vx), want = Math.atan2(f.y - b.y, f.x - b.x);
-          const turn = Math.atan2(Math.sin(want - a), Math.cos(want - a));
-          const next = a + clamp(turn, -1.7 * dt, 1.7 * dt), v = Math.hypot(b.vx, b.vy);
-          b.vx = Math.cos(next) * v; b.vy = Math.sin(next) * v;
+    { name: 'Refraction', copies: true, word: 'Split!', win: 'Shattered!', cast: beamCast,
+      move(f, e) { f.pose.roll = Math.sin(f.t * 5) * .12 * e; },
+      draw(f, c, e) {
+        const spread = (70 + 26 * Math.sin(f.t * 4)) * U * e;
+        for (const [n, tint] of [[-2, '#ff3d9a'], [2, '#ffd23f'], [-1, '#28e9ff'], [1, '#8a5cff']]) {
+          pasteShip(copyShip(f, tint, .72), f.x + n * spread, f.y - Math.abs(n) * 16 * U * e + Math.sin(f.t * 6 + n) * 9 * U, .82 * e);
         }
-      });
-    } },
-    { name: 'Time stop', every: 2.5, go(f) {
-      for (let i = 0; i < 8; i++) shoot(f.boss.x, f.boss.y, Math.PI * (.06 + .88 * i / 7), H * .36, 14, 'sand', {
-        steer(b, dt) {
-          b.frozen = b.age > .65 && b.age < 1.25 + i * .07;
-          if (b.frozen) { b.x -= b.vx * dt; b.y -= b.vy * dt; }
-          else if (b.age >= 1.25 && !b.loose) {
-            b.loose = true;
-            const a = Math.atan2(f.y - b.y, f.x - b.x) + (i % 2 ? .16 : -.1);
-            b.vx = Math.cos(a) * H * .72; b.vy = Math.sin(a) * H * .72;
-          }
+        ctx.globalAlpha = .3 * e;
+        for (const [n, tint] of [[-2, '#ff3d9a'], [-1, '#28e9ff'], [1, '#8a5cff'], [2, '#ffd23f']]) {
+          ctx.beginPath();
+          ctx.moveTo(f.boss.x, f.boss.y);
+          ctx.lineTo(f.x + n * spread, f.y - 20 * U);
+          stroke(9 * U, tint);
         }
-      });
-    } },
-    { name: 'Event horizon', every: 2, pull: .34, go(f) {
-      for (let i = 0; i < 5; i++) {
-        let a = i * TAU / 5 + f.t, d = f.boss.ry * .5;
-        shoot(f.boss.x, f.boss.y, 0, 0, 17, 'rock', {
-          steer(b, dt) {
-            a += 1.7 * dt; d += H * .2 * dt;
-            b.x = f.boss.x + Math.cos(a) * d * 1.25; b.y = f.boss.y + Math.sin(a) * d;
+        ctx.globalAlpha = 1;
+      } },
+
+    { name: 'Stinger shock', copies: true, word: 'Zapped!', win: 'Grounded!',
+      cast(f, c, t) { lightning(f.boss.x, f.boss.y, f.boss.x + (f.x - f.boss.x) * t, f.boss.y + (f.y - f.boss.y) * t, c, 6 * U); },
+      move(f, e) { f.pose.roll = f.held * 9 * e; f.pose.y = Math.sin(f.t * 31) * 7 * U * e; },
+      draw(f, c, e) {
+        if (Math.sin(f.t * 23) > -.2) pasteShip(copyShip(f, '#fffbe8', .75), f.x, f.y, .55 * e);
+        for (let i = 0; i < 5; i++) {
+          const a = Math.random() * TAU, r = (60 + Math.random() * 70) * U;
+          lightning(f.x, f.y, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, i % 2 ? c : '#73faff', 3 * U * e);
+        }
+        if (Math.sin(f.t * 17) > .3) lightning(f.boss.x, f.boss.y, f.x, f.y, c, 4 * U);
+      } },
+
+    { name: 'Time stop', copies: true, word: 'Frozen in time!', win: 'Time’s up!',
+      cast(f, c, t) {
+        ctx.beginPath();
+        ctx.arc(f.boss.x, f.boss.y, Math.hypot(f.x - f.boss.x, f.y - f.boss.y) * t, 0, TAU);
+        stroke(16 * U, INK); stroke(10 * U, c);
+      },
+      // The ship only moves on each tick of the clock.
+      move(f) {
+        const tick = Math.floor(f.held / .6);
+        if (tick !== f.tick) {
+          f.tick = tick;
+          f.ghosts.push(f.x);
+          if (f.ghosts.length > 4) f.ghosts.shift();
+          f.stuck = f.goal;
+        }
+        f.x = f.stuck;
+      },
+      draw(f, c, e) {
+        const size = copyShip(f, c, .8);
+        f.ghosts.forEach((x, i) => pasteShip(size, x, f.y, .16 + i * .1));
+        pasteShip(size, f.x, f.y, .75 * e);
+        const r = 122 * U * (2 - e);
+        ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU);
+        stroke(11 * U, INK); stroke(6 * U, YELLOW);
+        for (let i = 0; i < 12; i++) {
+          const a = i * TAU / 12;
+          ctx.beginPath();
+          ctx.moveTo(f.x + Math.cos(a) * r * .84, f.y + Math.sin(a) * r * .84);
+          ctx.lineTo(f.x + Math.cos(a) * r * .94, f.y + Math.sin(a) * r * .94);
+          stroke(5 * U, PAPER);
+        }
+        for (const [a, len, w] of [[(f.tick || 0) * TAU / 12, .74, 6], [-(f.tick || 0) * TAU / 40 - 1, .46, 9]]) {
+          ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + Math.sin(a) * r * len, f.y - Math.cos(a) * r * len);
+          stroke((w + 5) * U, INK); stroke(w * U, PAPER);
+        }
+      } },
+
+    { name: 'Event horizon', word: 'Stretched!', win: 'Collapsed!',
+      cast(f, c, t) { swirl(f, c, t); },
+      move(f, e) {
+        const pull = e * (.9 + .1 * Math.sin(f.t * 5));
+        f.x += (f.boss.x - f.x) * .05 * e;
+        f.pose.y = -H * .13 * pull;
+        f.pose.sx = 1 - .56 * pull;
+        f.pose.sy = 1 + 2.1 * pull;
+        f.pose.roll = Math.atan2(f.boss.x - f.x, H * .34) * -.8 * e + Math.sin(f.t * 9) * .05;
+      },
+      draw(f, c, e) { swirl(f, c, e); } },
+
+    { name: 'Origami', word: 'Folded!', win: 'Unfolded!',
+      cast(f, c, t) {
+        for (let i = 0; i < 9; i++) {
+          const a = i * TAU / 9 + t * 5, d = (1 - t) * 260 * U + 20 * U;
+          const x = f.boss.x + (f.x - f.boss.x) * t + Math.cos(a) * d, y = f.boss.y + (f.y - f.boss.y) * t + Math.sin(a) * d * .6;
+          ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+          shape([[-17 * U, -22 * U], [17 * U, -22 * U], [17 * U, 22 * U], [-17 * U, 22 * U]], i % 3 ? PAPER : c);
+          ctx.restore();
+        }
+      },
+      move(f, e) { f.pose.hide = e > .3; f.pose.y = Math.sin(f.t * 3) * 20 * U * e; },
+      draw(f, c, e) {
+        const s = 118 * U * (.4 + .6 * e);
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(Math.sin(f.t * 2.6) * .24 + clamp(f.v * .5, -.4, .4));
+        ctx.globalAlpha = clamp(e * 2);
+        const nose = [0, -s], keel = [0, s * .55];
+        shape([nose, [-s, s * .5], [-s * .26, s * .4]], PAPER, 4);
+        shape([nose, [s, s * .5], [s * .26, s * .4]], '#e6dabd', 4);
+        shape([nose, [-s * .26, s * .4], keel], c, 4);
+        shape([nose, [s * .26, s * .4], keel], '#6fae22', 4);
+        // Newsprint on the wings.
+        ctx.lineCap = 'butt';
+        for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+          const y = s * (-.05 + i * .13), x = s * (.2 + i * .06);
+          ctx.beginPath(); ctx.moveTo(side * x, y); ctx.lineTo(side * (x + s * (.14 + i * .07)), y + s * .06);
+          stroke(4 * U, '#1f1a2e99');
+        }
+        ctx.restore();
+      } },
+
+    { name: 'Express lane', word: 'All aboard!', win: 'Derailed!',
+      cast(f, c, t) { rails(f, c, t); },
+      // The ship is carried off one side of the screen and back in on the other.
+      move(f, e, dt) {
+        const edge = 80 * U;
+        f.ride = (f.ride || 0) + W * .62 * dt * e;
+        const span = W + edge * 2;
+        f.x = ((f.x0 + f.ride + edge) % span + span) % span - edge;
+        f.pose.roll = -.2 * e;
+        f.pose.y = Math.abs(Math.sin(f.t * 16)) * -7 * U * e;
+      },
+      draw(f, c, e) {
+        rails(f, c, e);
+        // A flat wagon under the ship, with speed lines behind it.
+        const w = 150 * U, y = f.y + 48 * U;
+        ctx.globalAlpha = e;
+        for (let i = 0; i < 6; i++) {
+          const ly = f.y - 50 * U + i * 20 * U, len = (90 + 110 * Math.abs(Math.sin(i * 4 + f.t * 9))) * U;
+          ctx.beginPath(); ctx.moveTo(f.x - w - 16 * U, ly); ctx.lineTo(f.x - w - 16 * U - len, ly);
+          stroke(5 * U, i % 2 ? c : PAPER);
+        }
+        shape([[f.x - w, y], [f.x + w, y], [f.x + w - 14 * U, y + 26 * U], [f.x - w + 14 * U, y + 26 * U]], '#198e91', 4);
+        shape([[f.x + w, y - 6 * U], [f.x + w + 32 * U, y + 30 * U], [f.x + w - 14 * U, y + 30 * U]], '#ff4821', 4);
+        for (const n of [-.62, -.2, .22, .64]) {
+          ctx.save(); ctx.translate(f.x + n * w, y + 30 * U); ctx.rotate(f.t * 14);
+          ctx.beginPath(); ctx.arc(0, 0, 14 * U, 0, TAU); ctx.fillStyle = YELLOW; ctx.fill(); stroke(4, INK);
+          ctx.beginPath(); ctx.moveTo(-14 * U, 0); ctx.lineTo(14 * U, 0); stroke(3, INK);
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
+      } },
+
+    { name: 'Tractor beam', word: 'Caught!', win: 'Blinded!',
+      cast(f, c, t) { cone(f, c, t); },
+      move(f, e) {
+        f.x += (f.boss.x - f.x) * .07 * e;
+        f.pose.y = -H * .1 * e + Math.sin(f.t * 4) * 12 * U * e;
+        f.pose.roll = Math.sin(f.t * 2.4) * .42 * e;
+        f.pose.sx = f.pose.sy = 1 - .16 * e;
+      },
+      draw(f, c, e) {
+        cone(f, c, 1);
+        const w = 128 * U, h = 84 * U, y = f.y;
+        ctx.globalAlpha = e;
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(f.x + sx * w, y + sy * (h - 30 * U)); ctx.lineTo(f.x + sx * w, y + sy * h); ctx.lineTo(f.x + sx * (w - 30 * U), y + sy * h);
+          ctx.lineJoin = 'miter';
+          stroke(9 * U, INK); stroke(5 * U, '#73faff');
+        }
+        const scan = y + Math.sin(f.t * 5) * h * .9;
+        ctx.beginPath(); ctx.moveTo(f.x - w, scan); ctx.lineTo(f.x + w, scan); stroke(4 * U, '#73faff');
+        const label = `Spaceship ${Math.min(99, Math.round(61 + f.held * 50))}%`;
+        ctx.font = `700 ${Math.round(clamp(17 * U, 13, 18))}px ui-monospace, monospace`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        const lw = ctx.measureText(label).width + 16;
+        ctx.fillStyle = '#73faff'; ctx.fillRect(f.x - w - 3, y - h - 28, lw, 26);
+        ctx.fillStyle = INK; ctx.fillText(label, f.x - w + 5, y - h - 14);
+        ctx.globalAlpha = 1;
+      } },
+
+    { name: 'Deep freeze', copies: true, word: 'Frozen!', win: 'Ka-boom!',
+      cast(f, c, t) {
+        for (let i = 0; i < 26; i++) {
+          const k = clamp(t * 1.5 - i / 52), wob = Math.sin(i * 7.3) * 90 * U * k;
+          ctx.save();
+          ctx.translate(f.boss.x + (f.x - f.boss.x) * k + wob, f.boss.y + (f.y - f.boss.y) * k);
+          ctx.rotate(i + t * 6);
+          const r = (6 + i % 4 * 4) * U;
+          shape([[r, 0], [0, r * .5], [-r, 0], [0, -r * .5]], i % 2 ? '#d9f6ff' : c, 2);
+          ctx.restore();
+        }
+      },
+      // Locked in ice, the ship can only slide.
+      move(f, e) { f.x += (f.iceX - f.x) * e; f.iceX += clamp(f.goal - f.iceX, -1.6, 1.6); f.pose.roll = .13 * e; },
+      draw(f, c, e) {
+        pasteShip(copyShip(f, '#9fe4ff', .62), f.x, f.y, .9 * e);
+        const s = 150 * U * e;
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(-.06);
+        const block = [[-s * .92, -s * .34], [-s * .5, -s * .72], [s * .1, -s * .62], [s * .62, -s * .76], [s, -s * .22], [s * .9, s * .42], [s * .34, s * .66], [-s * .3, s * .58], [-s * .82, s * .5]];
+        ctx.beginPath();
+        block.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+        ctx.fillStyle = '#a9e6ff66'; ctx.fill();
+        ctx.lineJoin = 'round';
+        stroke(8 * U, INK); stroke(4 * U, '#e9fbff');
+        for (const [a, b, d] of [[1, 2, 7], [3, 4, 5]]) {
+          ctx.globalAlpha = .4;
+          shape([block[a], block[b], [block[d][0] * .3, block[d][1] * .1]], '#ffffff', 0);
+        }
+        ctx.globalAlpha = 1;
+        for (const [x, len] of [[-.6, .42], [-.32, .24], [.05, .5], [.4, .3], [.68, .4]]) {
+          shape([[s * (x - .08), s * .5], [s * (x + .08), s * .5], [s * x, s * (.5 + len)]], '#d9f6ff', 3);
+        }
+        // The first hit cracks the block.
+        if (f.hp < HP) {
+          ctx.beginPath();
+          for (const line of [[[-.1, -.62], [.08, -.2], [-.16, .1], [.1, .6]], [[.08, -.2], [.5, -.06], [.94, .1]], [[-.16, .1], [-.5, .02], [-.86, .22]]]) {
+            line.forEach(([x, y], i) => (i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s)));
           }
-        });
-      }
-    } },
-    { name: 'Paper cuts', every: 2.2, go(f) {
-      for (let i = 0; i < 7; i++) {
-        const x = f.boss.x + (i - 3) * W * .09;
-        shoot(x, f.boss.y - i % 3 * 34 * U, Math.PI / 2, H * .34, 17, 'plane', {
-          steer(b) { b.vx = Math.cos(b.age * 3.4 + i) * W * .13; }
-        });
-      }
-    } },
-    { name: 'Express lane', every: 2, go(f) {
-      const lane = W / 7, mine = clamp(Math.floor(f.x / lane), 0, 6);
-      const other = (mine + 2 + Math.floor(Math.random() * 4)) % 7;
-      for (const n of [mine, other]) hazards.push({ kind: 'lane', x: (n + .5) * lane, w: lane * .82, age: 0, warn: .95, life: 1.5 });
-    } },
-    { name: 'Tracking beam', every: 2, go(f) {
-      hazards.push({ kind: 'beam', w: 30 * U, age: 0, warn: 1.15, lock: .8, life: 1.55, tx: f.x, ty: f.y });
-    } },
-    { name: 'Ring shock', every: 2.1, go(f) {
-      const x = clamp(f.x + (Math.random() < .5 ? -1 : 1) * W * .15, W * .16, W * .84);
-      hazards.push({ kind: 'ring', x: f.boss.x, y: f.boss.y, gap: Math.atan2(f.y - f.boss.y, x - f.boss.x), age: 0, life: 2.4 });
-      for (const i of [-1, 1]) shoot(f.boss.x + i * f.boss.rx * .7, f.boss.y, Math.PI / 2 - i * .3, H * .4, 15, 'shard');
-    } }
+          stroke(8 * U, INK); stroke(4 * U, '#ffffff');
+        }
+        ctx.restore();
+      } }
   ];
+
+  function swirl(f, c, e) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    const far = Math.hypot(f.x - f.boss.x, f.y - f.boss.y) + 90 * U, base = Math.atan2(f.y - f.boss.y, f.x - f.boss.x);
+    for (let i = 0; i < 12; i++) {
+      const phase = (f.t * .9 + i / 12) % 1, d = far * (1 - phase);
+      const a = base + (i - 5.5) * .1 * (1 - phase) + phase * 1.1;
+      ctx.beginPath();
+      for (let j = 0; j < 7; j++) {
+        const r = Math.max(4, d - j * 11 * U), b = a + j * .035;
+        ctx[j ? 'lineTo' : 'moveTo'](f.boss.x + Math.cos(b) * r, f.boss.y + Math.sin(b) * r);
+      }
+      ctx.globalAlpha = e * Math.sin(phase * Math.PI);
+      stroke(5 * U, i % 3 ? c : '#fffbe8');
+    }
+    ctx.restore();
+  }
+
+  function rails(f, c, e) {
+    const y = f.y + 92 * U, end = -20 + (W + 40) * e, shift = (f.t * W * .1) % (54 * U);
+    for (let x = -shift; x < end; x += 54 * U) shape([[x, y - 5 * U], [x + 20 * U, y - 5 * U], [x + 12 * U, y + 30 * U], [x - 10 * U, y + 30 * U]], '#4d3428', 2);
+    for (const dy of [0, 21]) {
+      ctx.beginPath(); ctx.moveTo(-20, y + dy * U); ctx.lineTo(end, y + dy * U);
+      stroke(10 * U, INK); stroke(5 * U, c);
+    }
+  }
+
+  function cone(f, c, t) {
+    const top = f.boss.y, y = top + (f.y + 80 * U - top) * t, w = 150 * U * t;
+    const x = f.boss.x + (f.x - f.boss.x) * t;
+    const fill = ctx.createLinearGradient(0, top, 0, y);
+    fill.addColorStop(0, '#73faffcc'); fill.addColorStop(1, '#73faff2e');
+    ctx.beginPath();
+    ctx.moveTo(f.boss.x - 22 * U, top); ctx.lineTo(f.boss.x + 22 * U, top); ctx.lineTo(x + w, y); ctx.lineTo(x - w, y); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const k = 1 - (f.t * .8 + i / 5) % 1;
+      ctx.beginPath();
+      ctx.ellipse(f.boss.x + (x - f.boss.x) * k, top + (y - top) * k, 22 * U + (w - 22 * U) * k, 13 * U * k + 2, 0, 0, TAU);
+      stroke(3.5 * U, i % 2 ? c : '#d9ffff');
+    }
+  }
 
   /* ---------- fight ---------- */
 
-  const HULL = 34;
+  const restPose = () => ({ y: 0, sx: 1, sy: 1, roll: 0, hide: false });
 
   function start(st, view, done) {
     resize();
-    bolts = []; shots = []; hazards = [];
+    bolts = [];
     fight = {
-      st, view, done, attack: ATTACKS[st.idx], hp: HP, shield: SHIELD, t: 0, next: .1, k: 0,
+      st, view, done, attack: ATTACKS[st.idx], hp: HP, t: 0, k: 0, e: 0, held: 0, landed: false,
       x: Space.ship.x, y: Space.ship.y, v: 0, goal: W / 2, dx: 0, dy: 0, hit: 0,
-      safe: 0, reboot: 0, lastFire: FIRE_MS, help: 0, over: 0,
+      pose: restPose(), ghosts: [], lastFire: FIRE_MS, help: 0, over: 0,
       boss: { x: W / 2, y: H * .4, rx: 100, ry: 100 }
     };
     aim.down = false;
@@ -134,22 +387,21 @@
     hud.hidden = false;
     hud.style.setProperty('--acc', view.accent);
     $('.battle-name').textContent = 'Special attack: ' + fight.attack.name;
-    $('.battle-hint').textContent = touch ? 'Tap to move and fire' : 'Move to dodge. Click to fire.';
+    $('.battle-hint').textContent = (touch ? 'Tap' : 'Click') + ' the boss to break free';
     paint();
     document.body.classList.add('fighting');
-    Audio.reload();
+    Audio.attack(st.idx);
   }
 
   function paint() {
     $('.battle-hp i').style.transform = `scaleX(${Math.max(0, fight.hp / HP)})`;
-    hud.querySelectorAll('.battle-shield i').forEach((pip, i) => pip.classList.toggle('lost', i >= fight.shield));
   }
 
   function close() {
     if (!fight) return;
     hud.hidden = true;
     document.body.classList.remove('fighting');
-    shots = []; hazards = []; bolts = [];
+    bolts = [];
     endedAt = performance.now();
   }
 
@@ -167,36 +419,22 @@
       done(false);
       return;
     }
-    for (const b of shots) burst(b.x, b.y, 5, f.view.accent, .5);
     close();
-    f.over = .001;
+    f.over = 1;
+    f.pose = restPose();
     const { x, y, rx } = f.boss;
-    for (const [n, c] of [[34, f.view.accent], [22, PAPER], [18, '#ffd23f']]) burst(x, y, n, c, 1.9);
-    words.push({ text: ['Shattered!', 'Grounded!', 'Time’s up!', 'Collapsed!', 'Shredded!', 'Derailed!', 'Blinded!', 'Ka-boom!'][f.st.idx], x, y, age: 0, size: clamp(rx * .5, 56, 130) });
+    for (const [n, c] of [[34, f.view.accent], [22, PAPER], [18, YELLOW]]) burst(x, y, n, c, 1.9);
+    if (f.landed) burst(f.x, f.y, 24, f.st.idx === 7 ? '#d9f6ff' : f.view.accent, 1.1);
+    words = [{ text: f.attack.win, x, y, age: 0, size: clamp(rx * .5, 56, 130) }];
     Audio.impact();
     f.done(true);
   }
 
-  function hurt() {
-    const f = fight;
-    if (f.safe > 0 || f.reboot > 0) return 0;
-    f.shield--;
-    f.safe = 1;
-    burst(f.x, f.y, 12, '#73faff', .9);
-    Audio.hurt();
-    if (f.shield <= 0) {
-      f.reboot = 1.5;
-      words.push({ text: 'Shield rebooting', x: f.x, y: f.y - 90 * U, age: 0, size: 30 * U + 8 });
-    }
-    paint();
-    return 1;
-  }
-
   function fire(tx, ty) {
     const f = fight;
-    if (!f || f.over || f.reboot > 0) return;
+    if (!f || f.over) return;
     f.side = -(f.side || 1);
-    const x = f.x + f.side * 24 * U, y = f.y - 26 * U;
+    const x = clamp(f.x + f.side * 24 * U, 0, W), y = f.y - 26 * U;
     // A click level with the ship or behind it still fires forwards.
     const a = Math.atan2(Math.min(ty - y, -20), tx - x);
     bolts.push({ x, y, vx: Math.cos(a) * H * 1.5, vy: Math.sin(a) * H * 1.5, a });
@@ -211,24 +449,34 @@
     if (sparks.length > 260) sparks.splice(0, sparks.length - 260);
   }
 
+  // Returns true on the frame the attack lands.
   function step(dt) {
     const f = fight;
-    let shake = 0;
+    let landed = false;
     f.t += dt;
-    f.k = Math.min(1, f.k + dt * 2);
+    f.k = Math.min(1, f.k + dt * 3);
     f.hit = Math.max(0, f.hit - dt * 6);
-    f.safe -= dt;
-    if (f.reboot > 0 && (f.reboot -= dt) <= 0) { f.shield = SHIELD; paint(); }
 
     const drive = (keys.has('ArrowRight') || keys.has('KeyD')) - (keys.has('ArrowLeft') || keys.has('KeyA'));
     if (drive) f.goal = f.x + drive * W * .16;
     f.goal = clamp(f.goal, 40 * U, W - 40 * U);
     const from = f.x;
     f.x += (f.goal - f.x) * (1 - Math.exp(-dt * 7));
-    if (f.attack.pull) f.x += (f.boss.x - f.x) * f.attack.pull * dt * (1 + Math.sin(f.t * 2.4));
-    f.v = (f.x - from) / Math.max(dt, .001) / W;
-    f.y = Space.ship.y;
-    if (f.view.boss) f.boss = f.view.boss;
+
+    if (!f.landed && f.t >= CAST) {
+      f.landed = landed = true;
+      f.x0 = f.iceX = f.stuck = from;
+      burst(f.x, f.y, 18, f.view.accent, 1);
+      words.push({ text: f.attack.word, x: f.x, y: f.y - 150 * U, age: 0, size: clamp(62 * U, 34, 66) });
+      Audio.hurt();
+    }
+    if (f.landed) {
+      f.held += dt;
+      f.e = Math.min(1, f.e + dt * 5);
+      f.pose = restPose();
+      f.attack.move(f, f.e, dt);
+    }
+    f.v = clamp((f.x - from) / Math.max(dt, .001) / W, -1, 1);
     f.dx = Math.sin(f.t * .9) * W * .13 * f.k;
     f.dy = Math.sin(f.t * 1.7) * H * .025 * f.k;
 
@@ -237,183 +485,62 @@
       f.lastFire = 0;
       if (aim.down) fire(aim.x, aim.y); else fire(f.boss.x, f.boss.y);
     }
-    if (f.t > HELP_AFTER && (f.help += dt) > .3) {
+    if (f.t > HELP_AFTER && (f.help += dt) > .4) {
       f.help = 0;
       fire(f.boss.x, f.boss.y);
     }
 
-    if (f.t >= f.next) {
-      f.next = f.t + f.attack.every;
-      f.attack.go(f);
-      Audio.attack(f.st.idx);
-    }
-
     for (const b of bolts) {
       b.x += b.vx * dt; b.y += b.vy * dt;
-      const target = shots.find(s => !s.dead && Math.hypot(s.x - b.x, s.y - b.y) < s.r + 13 * U);
-      if (target) {
-        target.dead = true;
-        burst(target.x, target.y, 7, f.view.accent, .6);
-        Audio.hit();
-      }
       if (((b.x - f.boss.x) / f.boss.rx) ** 2 + ((b.y - f.boss.y) / f.boss.ry) ** 2 < 1) {
         b.dead = true;
         f.hp--;
         f.hit = 1;
-        burst(b.x, b.y, 6, f.view.accent, .7);
+        burst(b.x, b.y, 9, f.view.accent, .8);
         Audio.hit();
         paint();
       }
       if (b.y < -40 || b.x < -40 || b.x > W + 40) b.dead = true;
     }
-    for (const s of shots) {
-      s.age += dt;
-      s.x += s.vx * dt; s.y += s.vy * dt;
-      s.steer?.(s, dt);
-      if (!s.dead && Math.hypot(s.x - f.x, s.y - f.y) < s.r + HULL * U) { s.dead = true; shake += hurt(); }
-      if (s.y > H + 60 || s.x < -W * .4 || s.x > W * 1.4 || s.y < -H * .4 || s.age > 7) s.dead = true;
-    }
-    for (const z of hazards) {
-      z.age += dt;
-      if (z.kind === 'beam' && z.age < z.lock) { z.tx = f.x; z.ty = f.y; }
-      if (strikes(z, f)) shake += hurt();
-    }
     bolts = bolts.filter(b => !b.dead);
-    shots = shots.filter(s => !s.dead);
-    hazards = hazards.filter(z => z.age < z.life);
-    if (f.hp <= 0) { finish(true); shake = 1; }
-    return shake;
+    if (f.hp <= 0) finish(true);
+    return landed;
   }
 
-  const ringRadius = z => z.age * H * .4;
-  const GAP = .34;
-  function strikes(z, f) {
-    if (z.kind === 'lane') return z.age > z.warn && z.age < z.life - .1 && Math.abs(f.x - z.x) < z.w / 2;
-    if (z.kind === 'beam') {
-      if (z.age < z.warn || z.age > z.life - .1) return false;
-      const dx = z.tx - f.boss.x, dy = z.ty - f.boss.y;
-      return Math.abs(dx * (f.y - f.boss.y) - dy * (f.x - f.boss.x)) / Math.hypot(dx, dy) < z.w + HULL * U * .6;
+  function drawFight(f) {
+    const c = f.view.accent;
+    if (!f.landed) f.attack.cast(f, c, clamp(f.t / CAST));
+    else f.attack.draw(f, c, f.e);
+    for (const b of bolts) {
+      ctx.save();
+      ctx.translate(b.x, b.y); ctx.rotate(b.a); ctx.scale(U, U);
+      shape([[-16, 5], [-34 - Math.random() * 14, 0], [-16, -5]], '#ff8a2b', 2);
+      shape([[-16, 6], [8, 6], [20, 0], [8, -6], [-16, -6]], PAPER, 2.5);
+      shape([[8, 6], [20, 0], [8, -6]], '#ff4b3e', 2);
+      ctx.restore();
     }
-    const d = Math.hypot(f.x - z.x, f.y - z.y), a = Math.atan2(f.y - z.y, f.x - z.x) - z.gap;
-    return Math.abs(d - ringRadius(z)) < 16 * U && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > GAP;
-  }
-
-  /* ---------- drawing ---------- */
-
-  function shape(points, fill, width = 3) {
-    ctx.beginPath();
-    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.fillStyle = fill; ctx.fill();
-    ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.stroke();
-  }
-
-  const LOOKS = {
-    shard(r, c) { shape([[r * 1.5, 0], [0, r * .62], [-r * 1.2, 0], [0, -r * .62]], c); shape([[r * 1.5, 0], [0, -r * .62], [-r * 1.2, 0]], PAPER, 1); },
-    dart(r, c) { shape([[r * 1.6, 0], [-r, r * .75], [-r * .4, 0], [-r, -r * .75]], c); shape([[r * 1.6, 0], [r * .3, r * .3], [r * .3, -r * .3]], '#ffbb3c', 1.5); },
-    plane(r, c) { shape([[r * 1.5, 0], [-r * 1.1, r], [-r * .6, 0]], PAPER); shape([[r * 1.5, 0], [-r * 1.1, -r], [-r * .6, 0]], c); },
-    rock(r) { shape([[r, 0], [r * .5, r * .9], [-r * .5, r * .75], [-r, 0], [-r * .4, -r * .9], [r * .7, -r * .7]], '#8d5b35'); shape([[r * .5, -r * .2], [0, r * .2], [-r * .3, -r * .4]], '#ffb339', 1); },
-    sand(r, c, s) {
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU);
-      ctx.fillStyle = s.frozen ? PAPER : '#ffb339'; ctx.fill();
-      ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
-      if (s.frozen) { ctx.beginPath(); ctx.arc(0, 0, r * 1.7, 0, TAU); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke(); }
+    if (touch) return;
+    ctx.beginPath(); ctx.arc(aim.x, aim.y, 15, 0, TAU); stroke(2.5, PAPER);
+    for (let i = 0; i < 4; i++) {
+      const x = Math.cos(i * TAU / 4), y = Math.sin(i * TAU / 4);
+      ctx.beginPath(); ctx.moveTo(aim.x + x * 10, aim.y + y * 10); ctx.lineTo(aim.x + x * 23, aim.y + y * 23); stroke(2.5, PAPER);
     }
-  };
-
-  function drawHazard(z, f, c) {
-    const live = z.warn && z.age >= z.warn;
-    ctx.save();
-    if (z.kind === 'lane') {
-      const x = z.x - z.w / 2;
-      ctx.globalAlpha = live ? 1 : .16 + .16 * (Math.sin(z.age * 26) > 0);
-      ctx.fillStyle = c;
-      if (!live) {
-        ctx.fillRect(x, 0, z.w, H);
-        ctx.globalAlpha = .9;
-        ctx.fillRect(x, 0, 3, H); ctx.fillRect(x + z.w - 3, 0, 3, H);
-      } else {
-        const car = H * .42, y = -car * 2 + (z.age - z.warn) / (z.life - z.warn) * (H + car * 3);
-        for (let i = 0; i < 2; i++) {
-          const top = y - i * (car + 10);
-          ctx.fillStyle = i ? '#198e91' : PAPER;
-          ctx.fillRect(x, top, z.w, car);
-          ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.strokeRect(x, top, z.w, car);
-          ctx.fillStyle = '#ffb339';
-          for (let j = 0; j < 4; j++) ctx.fillRect(x + z.w * .22, top + car * (.12 + j * .21), z.w * .56, car * .1);
-          if (!i) { ctx.fillStyle = '#ff4821'; ctx.fillRect(x, top + car - 18, z.w, 18); }
-        }
-      }
-    } else if (z.kind === 'beam') {
-      const dx = z.tx - f.boss.x, dy = z.ty - f.boss.y, far = (H * 1.4) / Math.max(60, Math.hypot(dx, dy));
-      ctx.beginPath();
-      ctx.moveTo(f.boss.x, f.boss.y);
-      ctx.lineTo(f.boss.x + dx * far, f.boss.y + dy * far);
-      if (live) {
-        const fade = clamp((z.life - z.age) / .15);
-        for (const [w, col] of [[2.4, INK], [2, c], [.9, '#fffbe8']]) { ctx.lineWidth = z.w * w * fade; ctx.strokeStyle = col; ctx.stroke(); }
-      } else {
-        const locked = z.age >= z.lock;
-        ctx.setLineDash(locked ? [] : [10, 12]);
-        ctx.lineWidth = locked ? 5 : 2.5; ctx.strokeStyle = c; ctx.stroke();
-        ctx.setLineDash([]);
-        const r = (locked ? 40 : 40 + 60 * (1 - z.age / z.lock)) * U;
-        ctx.lineWidth = 4;
-        for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(z.tx, z.ty, r, i * TAU / 4 + .3, (i + 1) * TAU / 4 - .3); ctx.stroke(); }
-      }
-    } else {
-      const r = ringRadius(z);
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, r, z.gap + GAP, z.gap - GAP + TAU);
-      ctx.lineCap = 'round';
-      for (const [w, col] of [[26, INK], [19, c], [6, PAPER]]) { ctx.lineWidth = w * U; ctx.strokeStyle = col; ctx.stroke(); }
-    }
-    ctx.restore();
   }
 
   function draw(dt) {
     ctx.clearRect(0, 0, W, H);
     const f = fight;
-    if (f && !f.over) {
-      const c = f.view.accent;
-      for (const z of hazards) drawHazard(z, f, c);
-      for (const s of shots) {
-        ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.rotate(s.kind === 'rock' ? s.spin + s.age * 3 : Math.atan2(s.vy, s.vx));
-        LOOKS[s.kind](s.r, c, s);
-        ctx.restore();
-      }
-      for (const b of bolts) {
-        ctx.save();
-        ctx.translate(b.x, b.y); ctx.rotate(b.a); ctx.scale(U, U);
-        shape([[-16, 5], [-34 - Math.random() * 14, 0], [-16, -5]], '#ff8a2b', 2);
-        shape([[-16, 6], [8, 6], [20, 0], [8, -6], [-16, -6]], PAPER, 2.5);
-        shape([[8, 6], [20, 0], [8, -6]], '#ff4b3e', 2);
-        ctx.restore();
-      }
-      if (f.safe > 0 || f.reboot > 0) {
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, 74 * U, 0, TAU);
-        ctx.globalAlpha = f.reboot > 0 ? .35 + .35 * Math.sin(f.t * 22) : clamp(f.safe);
-        ctx.lineWidth = 5; ctx.strokeStyle = f.reboot > 0 ? '#ff4b3e' : '#73faff'; ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-      if (!touch) {
-        ctx.lineWidth = 2.5; ctx.strokeStyle = PAPER;
-        ctx.beginPath(); ctx.arc(aim.x, aim.y, 15, 0, TAU); ctx.stroke();
-        for (let i = 0; i < 4; i++) {
-          const x = Math.cos(i * TAU / 4), y = Math.sin(i * TAU / 4);
-          ctx.beginPath(); ctx.moveTo(aim.x + x * 10, aim.y + y * 10); ctx.lineTo(aim.x + x * 23, aim.y + y * 23); ctx.stroke();
+    if (f) {
+      f.y = Space.ship.y;
+      if (f.view.boss && !f.over) f.boss = f.view.boss;
+      if (!f.over) drawFight(f);
+      else {
+        const t = clamp(1 - f.k);
+        for (const [size, width, color] of [[1, 46, f.view.accent], [.72, 26, PAPER], [.45, 16, YELLOW]]) {
+          ctx.beginPath();
+          ctx.arc(f.boss.x, f.boss.y, Math.sqrt(t) * H * .75 * size, 0, TAU);
+          stroke(width * U * (1 - t) ** 1.5, color);
         }
-      }
-    }
-    if (f?.over) {
-      const t = clamp(1 - f.k);
-      for (const [size, width, color] of [[1, 46, f.view.accent], [.72, 26, PAPER], [.45, 16, '#ffd23f']]) {
-        ctx.beginPath();
-        ctx.arc(f.boss.x, f.boss.y, Math.sqrt(t) * H * .75 * size, 0, TAU);
-        ctx.lineWidth = width * U * (1 - t) ** 1.5; ctx.strokeStyle = color; ctx.stroke();
       }
     }
     for (const s of sparks) {
@@ -437,7 +564,7 @@
       const half = ctx.measureText(w.text).width / 2 + 12;
       ctx.translate(clamp(w.x, half, Math.max(half, W - half)), w.y); ctx.rotate(-.07); ctx.scale(pop, pop);
       ctx.lineJoin = 'round'; ctx.lineWidth = w.size * .16; ctx.strokeStyle = INK;
-      ctx.strokeText(w.text, 0, 0); ctx.fillStyle = '#ffd23f'; ctx.fillText(w.text, 0, 0);
+      ctx.strokeText(w.text, 0, 0); ctx.fillStyle = YELLOW; ctx.fillText(w.text, 0, 0);
       ctx.restore();
     }
     words = words.filter(w => w.age < 1.15);
@@ -469,25 +596,23 @@
   addEventListener('keyup', e => keys.delete(e.code));
 
   let idle = true;
+  const seconds = ms => Math.min(.04, ms / 1000);
   window.VMBattle = {
     get active() { return busy(); },
     get stage() { return fight?.st; },
+    get view() { return fight; },
     // The click that ends a fight must not also launch a free-flight missile.
     get justEnded() { return performance.now() - endedAt < 500; },
     start, cancel,
-    // Returns how hard the screen should shake this frame.
     update(ms) {
-      const dt = Math.min(.04, ms / 1000);
-      let shake = 0;
-      if (busy()) shake = step(dt);
-      else if (fight) {
-        fight.k -= dt * 1.4;
-        if (fight.k <= 0) fight = null;
-      }
-      if (fight || sparks.length || words.length) { draw(dt); idle = false; }
-      else if (!idle) { ctx.clearRect(0, 0, W, H); idle = true; }
-      return shake;
+      if (busy()) return step(seconds(ms));
+      if (fight && (fight.k -= seconds(ms) * 1.4) <= 0) fight = null;
+      return false;
     },
-    get view() { return fight; }
+    // Runs after the 3D scene, while its canvas can still be copied.
+    draw(ms) {
+      if (fight || sparks.length || words.length) { draw(seconds(ms)); idle = false; }
+      else if (!idle) { ctx.clearRect(0, 0, W, H); idle = true; }
+    }
   };
 })();

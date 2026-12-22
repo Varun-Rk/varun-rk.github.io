@@ -266,7 +266,8 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
   function steer(ship,pose,fight){
     const k=smooth(fight.k);
     pose.x=mix(pose.x,fight.x,k);
-    ship.rotation.z=mix(ship.rotation.z,-Math.max(-.6,Math.min(.6,fight.v*.55)),k);
+    pose.y+=fight.pose.y*k;
+    ship.rotation.z=mix(ship.rotation.z,-Math.max(-.6,Math.min(.6,fight.v*.55))-fight.pose.roll,k);
     ship.rotation.y=mix(ship.rotation.y,0,k);
   }
   const builders=[prism,manta,hourglass,g=>world(g,false),flock,train,watcher,g=>world(g,true)];
