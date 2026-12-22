@@ -1918,6 +1918,7 @@
     const useScenes = !reduce && orbit?.canEncounter();
     for (const st of s.stages) {
       if (st.type !== 'meteor') continue;
+      if (st.dead && useScenes) continue;
       if (useScenes && st.arrival !== 'meteor') {
         if (st.p>0 && st.p<.5) s.encounter={st,a:st.p/IMPACT};
         continue;
@@ -1936,7 +1937,7 @@
       } else if (!useScenes) drawMeteor(st, s.time);
       const a = inbound(st.p);
       dodge += -st.side * easeInOut(clamp((a - 0.45) / 0.55)) * (1 - clamp((st.p - IMPACT) / 0.2));
-      if (st.p < IMPACT - 0.01 && !reduce) {
+      if (st.p < IMPACT - 0.01 && !reduce && !window.VMBattle) {
         const pose = approach(st.p, st.side);
         const R = st.R * pose.k;
         targets.push({ st, R, x: W / 2 + pose.x, y: H / 2 + pose.y, r: Math.max(R * 1.05, 36) });
@@ -1979,6 +1980,6 @@
 
   resize();
 
-  Object.assign(api, { IMPACT, resize, render, fire, prism: orbit?.canEncounter() });
+  Object.assign(api, { IMPACT, resize, render, fire, ship, prism: orbit?.canEncounter() });
   window.VMSpace = api;
 })();

@@ -3,6 +3,7 @@
 
   const Space = window.VMSpace;
   const Audio = window.VMAudio;
+  const Battle = window.VMBattle;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -43,7 +44,7 @@
       side: i % 2 ? 1 : -1,
       top: 0, h: 0, p: -1, prev: -1, overflow: 0, R: 0,
       key: '', live: false,
-      hold: 0, play: 0, watched: false
+      hold: 0, play: 0, watched: false, cleared: false
     };
     if (type === 'meteor') {
       st.idx = meteorCount++;
@@ -368,11 +369,16 @@
     return clamp((y - held - st.top) / span, -1, 2);
   }
 
+  // Where the boss stops and the fight starts: close enough to fill the sky, before its flyby.
+  const fightPoint = st => st.top + st.base * IMPACT * (st.idx ? .6 : .68);
+
   // Returns the furthest point the flight may reach this frame. Scrolling can't outrun
   // an animation that hasn't been watched; jumps from links and buttons can.
   function scrollLimit(dt) {
     for (const st of stages) {
-      if (!st.hold || st.watched) continue;
+      if (!st.hold) continue;
+      if (Battle && !st.cleared && smoothY <= fightPoint(st) + 1) return fightPoint(st);
+      if (st.watched) continue;
       const start = holdStart(st), end = start + st.hold;
       if (smoothY >= end) continue;
       return Math.min(end, Math.max(smoothY, start) + st.hold * dt / (st.steps * MIN_STEP_MS));
@@ -510,8 +516,8 @@
     if (b <= a) return;
     const crossed = x => a < x && b >= x && b < x + 0.35;
     if (st.type === 'meteor') {
-      if (crossed(0.04) && st.arrival === 'meteor') hint();
-      if (crossed(IMPACT) && !state.stages[st.i].blast) arrive(st.arrival);
+      if (crossed(0.04) && st.arrival === 'meteor' && !Battle) hint();
+      if (crossed(IMPACT) && !state.stages[st.i].blast && !state.stages[st.i].dead) arrive(st.arrival);
       if (crossed(IMPACT + 0.03)) Audio.reveal();
     } else if (st.type === 'cockpit') {
       if (crossed(0.86)) { Audio.whoosh(1.2); state.warp = 1; }
@@ -612,6 +618,10 @@
         menu.close();
         $('#missions').focus({ preventScroll:true });
         state.stages[st.i].blast=null;
+        if (Battle) {
+          st.cleared = false;
+          state.stages[st.i].dead = false;
+        }
         replay = {stage:st, elapsed:0};
         snap = true;
       });
@@ -916,7 +926,7 @@
   }
 
   document.addEventListener('click', e => {
-    if (reduce || e.button !== 0) return;
+    if (reduce || e.button !== 0 || Battle?.active || Battle?.justEnded) return;
     if (e.target.closest('a, button, input, label, .page, .panel, .flight-view, .cover > *, .caption, .hud, .route, .odo, .toast, .menu')) return;
     fired = true;
     Space.fire(e.clientX, e.clientY, performance.now());
@@ -965,6 +975,30 @@
     }, 150);
   });
 
+  /* ---------- fights ---------- */
+
+  function runFight(st, dt) {
+    if (!Battle) return;
+    if (Battle.active && (Battle.stage !== st || smoothY < fightPoint(st) - 60)) Battle.cancel();
+    if (st && !Battle.active && !replay && !menu.open && smoothY > fightPoint(st) - 3) {
+      const view = state.stages[st.i];
+      Battle.start(st, view, won => {
+        st.cleared = true;
+        view.dead = won;
+        if (!won) return;
+        state.flash = .9;
+        state.shake = 1;
+        setTimeout(() => {
+          const y = readPoint(st);
+          if (!replay && window.scrollY >= st.top && window.scrollY < y) window.scrollTo({ top: y, behavior: 'smooth' });
+        }, 900);
+      });
+    }
+    const shake = menu.open ? 0 : Battle.update(dt);
+    if (shake) { state.shake = Math.max(state.shake, .7); state.flash = Math.max(state.flash, .25); }
+    state.fight = Battle.view;
+  }
+
   /* ---------- loop ---------- */
 
   function tick(now) {
@@ -973,16 +1007,18 @@
     if (replay) {
       const st = replay.stage;
       replay.elapsed += dt;
-      const progress = clamp(replay.elapsed/6100);
-      const destination = lerp(st.top,readPoint(st),progress);
+      const progress = clamp(replay.elapsed/(Battle ? 3200 : 6100));
+      const destination = lerp(st.top,Battle ? fightPoint(st)+1 : readPoint(st),progress);
       window.scrollTo({top:destination,behavior:'instant'});
       if (progress===1) stopReplay();
     }
     let scrollY = window.scrollY;
     const limit = snap || reduce ? Infinity : scrollLimit(dt);
+    const atFight = Battle && stages.find(st => st.hold && !st.cleared && limit === fightPoint(st));
+    const lead = atFight ? 0 : vh * STEP_SCROLL;
     // Keep a little unspent scroll, so one flick plays on smoothly but can't bank a skip.
-    if (scrollY > limit + vh * STEP_SCROLL) {
-      scrollY = limit + vh * STEP_SCROLL;
+    if (scrollY > limit + lead) {
+      scrollY = limit + lead;
       window.scrollTo({ top: scrollY, behavior: 'instant' });
     }
     // A jump of several screens snaps instead of sweeping, so it doesn't fire every encounter on the way.
@@ -994,6 +1030,7 @@
       if (Math.abs(scrollY - smoothY) < 0.05) smoothY = scrollY;
     }
     smoothY = Math.min(smoothY, limit);
+    runFight(atFight, dt);
     const y = smoothY;
     const rawV = (y - lastY) / dt;
     lastY = y;
@@ -1026,6 +1063,7 @@
       if (!active && st.p >= 0 && (st.p < 1 || st === last)) active = st;
       const s = state.stages[st.i];
       s.p = st.p;
+      if (st.p < .02) s.dead = false;
       s.R = st.R;
     }
 

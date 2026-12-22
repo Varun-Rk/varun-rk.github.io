@@ -213,7 +213,7 @@
 .mission .specs > * { padding: 5px 0; border-color: var(--line); }
 .mission .chip { color: var(--ink); }
 .route .route-mission a[aria-current="step"]:not(:hover,:focus-visible) span { opacity: 0; }
-body:has([data-type="meteor"].live) .odo { visibility: hidden; }
+body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [data-type="cargo"]).live) .odo { visibility: hidden; }
 @media (min-width: 861px) and (max-width: 1370px) {
   .js .stage[data-type="meteor"] .pin { padding-right: max(16px,calc(165px - 10vw)); }
 }
@@ -305,4 +305,39 @@ body:has([data-type="meteor"].live) .odo { visibility: hidden; }
 }
 @media (max-width:600px) {
   .encounter-title { top: 10%; }
+}
+
+/* ---------- encounters ---------- */
+
+#battle { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+.fighting { cursor: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.fighting :is(a, button) { cursor: pointer; }
+.fighting :is(.odo, .encounter-title small) { visibility: hidden; }
+.battle-hud {
+  position: fixed; top: 82px; left: 50%; z-index: 4; transform: translateX(-50%);
+  width: min(430px, 60vw); text-align: center; pointer-events: none;
+}
+.battle-hud[hidden] { display: none; }
+.battle-name {
+  font: 400 22px/1.2 var(--display); letter-spacing: .05em; color: var(--paper);
+  -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill;
+}
+.battle-hp { height: 16px; margin: 5px 0 6px; padding: 2px; background: var(--ink); border: 2px solid var(--paper); border-radius: 9px; overflow: hidden; }
+.battle-hp i { display: block; height: 100%; border-radius: 5px; background: var(--acc); transform-origin: left; transition: transform .15s; }
+.battle-hint { font: 600 14px/1.3 system-ui, sans-serif; text-shadow: 0 1px 4px var(--ink), 0 0 2px var(--ink); }
+.battle-foot {
+  position: fixed; left: 50%; top: calc(100vh - 82px - 58px); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; white-space: nowrap;
+}
+.battle-shield {
+  display: flex; align-items: center; gap: 5px; padding: 9px 13px;
+  background: #0e0a16d9; border-radius: 20px; font: 600 13px/1 system-ui, sans-serif;
+}
+.battle-shield i { width: 20px; height: 9px; margin-left: 2px; background: #73faff; transform: skewX(-18deg); transition: opacity .2s; }
+.battle-shield i.lost { opacity: .2; }
+@media (max-width: 760px) {
+  .fighting .encounter-title { display: none; }
+  .battle-hud { top: 68px; width: 72vw; }
+  .battle-name { font-size: 19px; }
+  .battle-foot { top: calc(100dvh - 68px - 56px); gap: 6px; }
 }

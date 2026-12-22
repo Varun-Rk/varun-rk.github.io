@@ -260,11 +260,21 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       }));
     };
   }
+  // Half-width and half-height of each boss, in its own units.
+  const extents=[[1.15,1.15],[2.7,1.25],[1.35,1.9],[2.1,1.5],[2.6,1.5],[6.4,1.1],[1.8,2.1],[2.5,1.8]];
+  // During a fight the visitor flies the ship, so the scripted pass gives way.
+  function steer(ship,pose,fight){
+    const k=smooth(fight.k);
+    pose.x=mix(pose.x,fight.x,k);
+    ship.rotation.z=mix(ship.rotation.z,-Math.max(-.6,Math.min(.6,fight.v*.55)),k);
+    ship.rotation.y=mix(ship.rotation.y,0,k);
+  }
   const builders=[prism,manta,hourglass,g=>world(g,false),flock,train,watcher,g=>world(g,true)];
   const cache=[];
   let current;
-  function draw(frame,ship,pose,t,w,h){
+  function draw(frame,ship,pose,t,w,h,fight){
     if(!frame){
+      if(fight) steer(ship,pose,fight);
       if(current) current.root.visible=false;
       current=null;
       card.hidden=true;
@@ -299,6 +309,15 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     root.position.set(i?w*px:x-w/2,i?h*py:h/2-y,-1450);
     root.scale.setScalar(i?u*size*(.28+.72*fly+pass*.52)*fade:r*.87*fade);
     animate({a,t});
+    if(fight){
+      root.position.x+=fight.dx;
+      root.position.y+=fight.dy;
+      const knock=fight.hit*u*.012;
+      root.position.x+=Math.sin(t*90)*knock;
+      root.scale.multiplyScalar(1+.07*fight.hit);
+    }
+    const [ex,ey]=extents[i];
+    st.boss={x:root.position.x+w/2,y:h/2-root.position.y,rx:root.scale.x*ex,ry:root.scale.x*ey};
     if(i){
       const bank=i===5 ? -.57 : .48*side;
       ship.rotation.z+=sway*bank;
@@ -307,6 +326,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       pose.y+=h*fade*(i===6?.06:-.035);
       pose.s*=1-.22*fly*fade;
     }
+    if(fight) steer(ship,pose,fight);
   }
   card.hidden=true;
   return draw;

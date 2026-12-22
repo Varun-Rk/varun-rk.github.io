@@ -11,9 +11,11 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 ## How to fly
 
 - **Scroll** to fly forward. Scroll back to rewind.
-- **Click empty space** (or tap on a phone) to fire missiles. Shatter the first crystal
-  before it hits you.
-- Choose **Missions → Play encounter** to watch a fly-in. Scroll to take control again.
+- **Fight your way in.** A boss guards each mission, with its own special attack. Move to dodge
+  and click to fire, tap on a phone, or use the arrow keys and Space. Two hits win
+  it, and you can't lose.
+- Choose **Missions → Play encounter** to fight a boss again.
+- **Click empty space** between fights to fire missiles.
 - **Sound is on** from your first click, tap or key press (browsers don't allow it sooner).
   Every encounter has its own sound effects. Use **Mute** in the top bar to turn it off.
 - **Jump anywhere** with the dots on the right, or use **Explore work** to go straight to the first mission.
@@ -78,7 +80,7 @@ problems, whether it's a role, a project or just a question.
 
 - **Phones:** the whole journey works on a phone.
 - **Reduced motion:** if your system asks for less motion, the cards fade in calmly and the
-  shaking, flashes and flying rocks are switched off.
+  shaking, flashes and fights are switched off.
 - **No JavaScript:** everything reads as a plain comic page.
 - **Keyboard:** you can tab through every card and link, and there's a "Skip to contact"
   link at the top.

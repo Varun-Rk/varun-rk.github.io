@@ -344,7 +344,7 @@
     }
     flightDeck(progress,time,w,h,reduce);
     flyChapter(reduce ? null : s.chapter, pose, time);
-    encounter?.(s.encounter, ship, pose, time, w, h);
+    encounter?.(s.encounter, ship, pose, time, w, h, s.fight);
     ship.position.set(pose.x-w/2,h/2-pose.y,0);
     ship.scale.setScalar(pose.s/4.2);
     renderer.render(scene,camera);

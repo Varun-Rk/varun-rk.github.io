@@ -958,8 +958,10 @@ html:not(.js) .flight-path, html:not(.js) .flight-ship,
 @media (max-width: 860px) {
   :root { --top: 64px; --bottom: 56px; }
   body { font-size: 18px; }
-  .hud-now, .hud-r .btn-hot { display: none; }
-  .brand { font-size: 20px; }
+  .hud-now { display: none; }
+  .hud-r { gap: 7px; }
+  .hud-r .btn-sm { padding-inline: 8px; }
+  .brand { font-size: clamp(15px, 4.7vw, 20px); white-space: nowrap; }
   .js .hud { padding: 10px 16px; background: #07060f; box-shadow: 0 8px 14px 4px rgba(7, 6, 15, .9); }
   .route a span { display: none; }
   .js .route { right: 6px; }

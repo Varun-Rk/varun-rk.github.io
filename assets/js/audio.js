@@ -306,6 +306,28 @@
       for (let i = 0; i < 4; i++) tone(t + 0.15 + i * 0.24, { type: 'square', from: 1500, to: 1100, peak: 0.035, attack: 0.002, release: 0.04 });
     },
 
+    shot(t) {
+      tone(t, { type: 'square', from: 940, to: 210, peak: .045, attack: .003, release: .11 });
+      noiseShot(t, { from: 3600, to: 900, type: 'bandpass', peak: .09, attack: .003, release: .09 });
+    },
+
+    hit(t) {
+      tone(t, { from: 210, to: 70, peak: .2, attack: .003, release: .13 });
+      noiseShot(t, { from: 2600, to: 500, peak: .13, attack: .003, release: .12 });
+    },
+
+    hurt(t) {
+      tone(t, { type: 'sawtooth', from: 330, to: 60, peak: .13, attack: .005, release: .4, wet: .3 });
+      noiseShot(t, { from: 1500, to: 160, peak: .34, attack: .005, release: .4, wet: .3 });
+    },
+
+    attack(t, boss) {
+      const from = [1240, 520, 780, 95, 1500, 300, 620, 210][boss];
+      const to = [620, 980, 390, 45, 900, 460, 1240, 70][boss];
+      tone(t, { type: boss === 3 || boss === 7 ? 'sine' : 'triangle', from, to, peak: .13, attack: .03, release: .42, wet: .5 });
+      noiseShot(t, { from: from * 2, to: to * 2, type: 'bandpass', peak: .1, attack: .03, release: .3, wet: .4 });
+    },
+
     click(t) {
       tone(t, { type: 'square', from: 880, to: 1320, peak: 0.04, attack: 0.004, release: 0.07 });
     }
