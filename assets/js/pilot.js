@@ -20,26 +20,31 @@ window.createFlightDeck = ({T, scene, part, box, smooth, mix}) => {
       plate(g,c,z,[[x,y],[x+width,y],[u+width,v],[u,v]]);
     }
   }
+  // Everything below the glass hangs from one low dashboard.
+  const dash=new T.Group();
+  deck.add(dash);
+  dash.position.y=-.27;
   const instruments=[];
   const bars=[];
   for(const side of [-1,1]){
     const g=new T.Group();
     deck.add(g);
     g.scale.x=side;
+    const lower=new T.Group();
+    dash.add(lower);
+    lower.scale.x=side;
     // Raked window pillars, with a narrow reflection along the glass.
-    const pillar=[[.18,.55],[.36,.39],[.437,.22],[.384,-.17]];
+    const pillar=[[.27,.55],[.43,.43],[.483,.25],[.445,-.4]];
     rail(g,edge,0,pillar,.4);
     rail(g,steel,.01,pillar.map(([x,y])=>[x+.019,y]),.044);
     rail(g,rim,.02,pillar.map(([x,y])=>[x+.012,y]),.007);
-    plate(g,navy,.03,[[.49,.238],[.55,.31],[.55,-.27],[.442,-.22]]);
-    plate(g,ice,.04,[[.44,.18],[.442,.18],[.419,.01],[.417,.01]]);
-    for(let j=0;j<5;j++) rect(g,j===0?gold:steel,.486-j*.002,.111-j*.028,.05,.015,.009);
+    plate(g,ice,.04,[[.481,.2],[.483,.2],[.47,-.02],[.468,-.02]]);
     // Two angled instrument pods below the horizon.
-    plate(g,edge,.06,[[.155,-.19],[.55,-.045],[.55,-.58],[.155,-.58]]);
-    plate(g,steel,.07,[[.155,-.196],[.55,-.051],[.55,-.08],[.155,-.225]]);
-    plate(g,navy,.08,[[.155,-.237],[.55,-.092],[.55,-.54],[.155,-.54]]);
+    plate(lower,edge,.06,[[.155,-.19],[.55,-.045],[.55,-.58],[.155,-.58]]);
+    plate(lower,steel,.07,[[.155,-.196],[.55,-.051],[.55,-.08],[.155,-.225]]);
+    plate(lower,navy,.08,[[.155,-.237],[.55,-.092],[.55,-.54],[.155,-.54]]);
     const pod=new T.Group();
-    g.add(pod);
+    lower.add(pod);
     pod.position.set(.386,-.299,.09);
     pod.rotation.z=.16;
     instruments.push(pod);
@@ -64,21 +69,8 @@ window.createFlightDeck = ({T, scene, part, box, smooth, mix}) => {
       }
     }
   }
-  // Let the real line wrapping set the console dimensions. Only the bezel
-  // moves, so the window, dials and lower switches stay in their mounts.
   const bezel=new T.Group();
-  deck.add(bezel);
-  const message=document.querySelector('.transmission');
-  const fitConsole=new ResizeObserver(()=>{
-    const {clientWidth:w,clientHeight:h}=message.parentElement;
-    if(!w || !h)return;
-    const deckWidth=w*widthScale(w,h);
-    // Allow for both chamfered corners at the top of the screen.
-    bezel.scale.x=Math.max(1,message.offsetWidth/(deckWidth*.43));
-    bezel.position.y=Math.max(0,.65-message.offsetTop/h);
-  });
-  fitConsole.observe(message);
-  fitConsole.observe(message.parentElement);
+  dash.add(bezel);
   function widthScale(w,h){
     return mix(1,1.68,smooth((1.35-w/h)/.7));
   }
@@ -92,7 +84,7 @@ window.createFlightDeck = ({T, scene, part, box, smooth, mix}) => {
   consolePanel(edge,.19,.258,-.127);
   for(const side of [-1,1]){
     rect(bezel,ice,side*.173,-.107,.2,.093,.004);
-    for(let i=0;i<3;i++) rect(deck,i===2?gold:steel,side*(.11+i*.026),-.465,.2,.016,.009);
+    for(let i=0;i<3;i++) rect(bezel,i===2?gold:steel,side*(.11+i*.026),-.143,.2,.016,.009);
   }
   return (p,t,w,h,reduced)=>{
     const enter=reduced?Number(p>=.21):smooth((p-.15)/.105);

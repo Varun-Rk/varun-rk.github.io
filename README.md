@@ -21,8 +21,8 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 
 ## The route
 
-1. **The cockpit** — read my transmission to HQ as Earth comes into view. The closer
-   I get to the Sun, the further back in time I go through eight past missions.
+1. **The cockpit** — a short radio call to HQ as the Sun rises over Earth. Eight missions
+   light up on the radar. Pick one to jump to it, or scroll on to the countdown.
 2. **Pilot's log** — follow a package through three animated panels, flip my pilot ID,
    or use **Pause** and **Replay** to control the comic. Flight hours shows my GitHub activity
    when the calendar is available.

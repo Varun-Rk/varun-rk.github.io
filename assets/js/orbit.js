@@ -336,8 +336,8 @@
     earth.visible=launch<1;
     if(earth.visible){
       earth.scale.setScalar(Math.max(w,h)*(.86+.13*inside));
-      const horizon=mix(portrait ? .53 : .62,.382,inside);
-      earth.position.set(w*(.28-.13*inside)-(reduce?0:s.pointer.x)*inside*w*.035,
+      const horizon=mix(portrait ? .53 : .62,.56,inside);
+      earth.position.set(w*.28*(1-inside)-(reduce?0:s.pointer.x)*inside*w*.035,
         h/2-h*horizon-earth.scale.x-h*launch*.45+(reduce?0:s.pointer.y)*inside*h*.024,-2200);
       atmosphere.uniforms.phase.value=time*.002;
       atmosphere.uniforms.fade.value=1-launch;

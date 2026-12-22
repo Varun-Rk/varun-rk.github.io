@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap">
-<link rel="stylesheet" href="assets/css/journey.css?v=78">
+<link rel="stylesheet" href="assets/css/journey.css?v=79">
 <link rel="stylesheet" href="assets/css/missions.css?v=4">
 <link rel="stylesheet" href="assets/css/armory.css?v=3">
 <link rel="stylesheet" href="assets/css/pilot-log.css?v=3">
@@ -53,7 +53,7 @@
 
 <main id="journey">
 
-  <section class="stage" id="cockpit" data-type="cockpit" data-label="The cockpit" data-len="330">
+  <section class="stage" id="cockpit" data-type="cockpit" data-label="The cockpit" data-len="370">
     <div class="pin">
       <div class="frame cockpit">
         <div class="cover" data-at="-1" data-until="0.09">
@@ -68,38 +68,48 @@
         </div>
 
       </div>
-      <article class="flight-view" data-at="0.255" data-until="0.61" aria-label="Pilot’s transmission to HQ">
+      <article class="flight-view" data-at="0.225" data-until="0.625" aria-label="Pilot’s transmission to HQ">
         <div class="sunrise" aria-hidden="true"></div>
-        <header class="tx-hail">
-          <h2>HQ, this is <em>Varun.</em></h2>
-          <p>I’m an AI engineer at LayerFive, calling from Pune.</p>
-        </header>
-        <div class="transmission">
-          <div class="tx-channel" aria-hidden="true">
-            <span class="tx-state">
-              <span data-at="0.255" data-until="0.55" data-sound="radioOpen">Transmitting</span>
-              <span class="tx-sent" data-at="0.55" data-until="0.61" data-sound="radioClose">Sent</span>
-            </span>
-            <svg class="tx-wave" viewBox="0 0 160 24" preserveAspectRatio="none">
+        <h2 class="tx-line" data-at="0.235" data-until="0.33" data-sound="radioOpen"><span style="--w:0">HQ,</span> <span style="--w:1">this</span> <span style="--w:2">is</span> <span class="tx-hot" style="--w:3">Varun.</span></h2>
+        <p class="tx-line" data-at="0.34" data-until="0.445" data-sound="pop"><span style="--w:0">I</span> <span style="--w:1">build</span> <span class="tx-hot" style="--w:2">AI</span> <span class="tx-hot" style="--w:3">agents,</span> <span style="--w:4">and</span> <span style="--w:5">the</span> <span style="--w:6">systems</span> <span style="--w:7">they</span> <span style="--w:8">run</span> <span style="--w:9">on.</span></p>
+        <p class="tx-line tx-last" data-at="0.455" data-until="0.62" data-sound="signal"><span style="--w:0">Eight</span> <span style="--w:1">missions</span> <span style="--w:2">on</span> <span style="--w:3">radar.</span> <span style="--w:4">Heading</span> <span style="--w:5">for</span> <span style="--w:6">the</span> <span class="tx-hot" style="--w:7">Sun.</span></p>
+        <nav class="radar" data-at="0.465" data-until="0.62" aria-label="Missions on radar">
+          <svg viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 100a100 100 0 0 1 200 0M34 100a66 66 0 0 1 132 0M67 100a33 33 0 0 1 66 0"/>
+            <path class="radar-sweep" d="M100 100L0 100A100 100 0 0 1 4.9 69z"/>
+          </svg>
+          <ol>
+            <li style="--i:0;--x:2.7%;--y:21.8%;--acc:#00dfff"><a href="#project-1"><b>01</b><span>Agent platform</span></a></li>
+            <li style="--i:1;--x:21.8%;--y:38.0%;--acc:#ff554c"><a href="#project-2"><b>02</b><span>Autonomous agents</span></a></li>
+            <li style="--i:2;--x:21.9%;--y:80.3%;--acc:#af6cff"><a href="#project-3"><b>03</b><span>AI Inbox</span></a></li>
+            <li style="--i:3;--x:42.6%;--y:64.3%;--acc:#ffd32a"><a href="#project-4"><b>04</b><span>Marketing mix</span></a></li>
+            <li style="--i:4;--x:60.7%;--y:92.6%;--acc:#a7f328"><a href="#project-5"><b>05</b><span>Content categories</span></a></li>
+            <li style="--i:5;--x:68.4%;--y:52.4%;--acc:#20f4af"><a href="#project-6"><b>06</b><span>Backend &amp; SDKs</span></a></li>
+            <li style="--i:6;--x:90.6%;--y:54.8%;--acc:#ff9036"><a href="#project-7"><b>07</b><span>Video analytics</span></a></li>
+            <li style="--i:7;--x:85.1%;--y:16.2%;--acc:#448fff"><a href="#project-8"><b>08</b><span>Process monitoring</span></a></li>
+          </ol>
+        </nav>
+        <div class="tx-channel" aria-hidden="true">
+          <span class="tx-state">
+            <span data-at="0.225" data-until="0.56">On air</span>
+            <span class="tx-sent" data-at="0.56" data-until="0.625" data-sound="radioClose">Course locked</span>
+          </span>
+          <svg class="tx-wave" viewBox="0 0 160 24" preserveAspectRatio="none">
               <defs>
                 <path id="tx-trace" pathLength="100" vector-effect="non-scaling-stroke" d="M0 12h8l3-4 4 9 4-14 4 18 4-12 3 3h9l3-6 3 12 4-8 2 2h9l2-4 4 8 4-15 4 22 4-18 3 10 3-3h11l2-3 4 7 4-11 4 13 4-8 2 2h8l3-6 4 13 4-16 4 17 3-11 3 3h16"/>
               </defs>
               <use href="#tx-trace" opacity=".45"/>
               <use href="#tx-trace" class="tx-pulse"/>
-            </svg>
-            <span class="tx-target">To HQ</span>
-          </div>
-          <p>I’m flying to the <strong>Sun</strong>. The closer I get, the further back in time I go.</p>
-          <p>I’ve got <strong>eight past missions</strong> on radar. First up, the AI agents and backend systems I build today. Then it’s back to my early work in computer vision and applied machine learning.</p>
-          <p>I’ll radio back with what I built, how it works, and why I built it that way. <strong>Over.</strong></p>
+          </svg>
+          <span class="tx-target">HQ</span>
         </div>
       </article>
-      <p class="launch-countdown" data-at="0.68" data-until="0.86">
+      <p class="launch-countdown" data-at="0.635" data-until="0.86">
         <span>Hyperdrive in</span> <span class="sr">3, 2, 1.</span>
         <span class="launch-digits" aria-hidden="true">
-          <b data-at="0.68" data-until="0.74">3</b>
-          <b data-at="0.74" data-until="0.80">2</b>
-          <b data-at="0.80" data-until="0.86">1</b>
+          <b data-at="0.635" data-until="0.71">3</b>
+          <b data-at="0.71" data-until="0.785">2</b>
+          <b data-at="0.785" data-until="0.86">1</b>
         </span>
       </p>
       <p class="sfx sfx-r" data-at="0.86" data-until="0.99" aria-hidden="true">Whoooosh!</p>
@@ -855,8 +865,8 @@
 <script src="assets/js/audio.js?v=54" defer></script>
 <script src="assets/vendor/three.js" defer></script>
 <script src="assets/js/encounters.js" defer></script>
-<script src="assets/js/pilot.js?v=3" defer></script>
-<script src="assets/js/orbit.js?v=5" defer></script>
+<script src="assets/js/pilot.js?v=4" defer></script>
+<script src="assets/js/orbit.js?v=6" defer></script>
 <script src="assets/js/space.js?v=63" defer></script>
 <script src="assets/js/pilot-log.js?v=1" defer></script>
 <script src="assets/js/mission-scenes.js?v=8" defer></script>
