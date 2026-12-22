@@ -55,10 +55,10 @@ work where I learned to make models work on the factory floor.
 | 07 | Video Analytics for Automotive Assembly Lines | The watcher | −50% per-frame latency after moving inference to TensorRT |
 | 08 | Process Monitoring for Chemical Manufacturing | Blue giant | Exact phase-change timing (liquid to powder), live at <100ms across three streams |
 
-**How it works** plays automatically as each mission opens. Follow the numbered
-steps or pick one to pause on that part of the animation. Press **Play** to
-continue or **Replay** to start over. Drag the model or use the cube button to
-turn it. With reduced motion enabled, the animation waits for you to press Play.
+**How it works** plays as you scroll. The page holds still until the animation has
+finished, then the flight carries on. Scroll back to rewind, pick a numbered step to
+jump to it, or press **Replay** to start over. Drag the model or use the cube button to
+turn it. With reduced motion enabled, nothing is held and the steps show still frames.
 
 The story and result are on the same page. Expand **Under the hood** for the
 original animated diagram and technical details. Without WebGL, the diagram

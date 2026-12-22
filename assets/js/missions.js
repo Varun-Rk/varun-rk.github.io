@@ -2,9 +2,9 @@
 (() => {
   'use strict';
   const pages = [...document.querySelectorAll('[data-type="meteor"] .page')];
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const reduced = motion.matches;
-  const stepSeconds = 3.5;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The scenes were drawn as loops. Trim the ends, where props enter and reset.
+  const firstPhase = .2, trimEnd = .25;
   const exhibits = [
     'chat terminal', 'scout formation', 'AI Inbox scene', 'ad budget model',
     'newsroom scene', 'event tracking scene', 'assembly line scene', 'process monitoring scene'
@@ -29,8 +29,8 @@
     const specs=grid.querySelector('.c-specs');
     const art=document.querySelector('#mission-player').content.firstElementChild.cloneNode(true);
     art.dataset.number=String(i+1).padStart(2,'0');
-    art.append(grid.querySelector('.c-result'));
     grid.before(art);
+    grid.append(grid.querySelector('.c-result'));
     grid.append(page.querySelector('.tags'));
 
     // Keep the full technical drawing and the original, unabbreviated steps together.
@@ -50,12 +50,11 @@
     flow.classList.add('on');
 
     const mount=art.querySelector('.model');
-    const play=art.querySelector('.play-model');
     const rotate=art.querySelector('.rotate-model');
     const caption=art.querySelector('.step-caption');
     const label=art.querySelector('.model-label');
     const steps=[...flow.querySelectorAll('.flow li')];
-    let phase=0, turn=0, running=!reduced, beat=-1, dirty=true, focus;
+    let phase=-1, turn=0, beat=-1, dirty=true, focus;
     function focusDiagram() {
       if(!focus) return;
       const [left,right,top=4,bottom=166]=diagramSteps[i][beat];
@@ -83,7 +82,10 @@
       button.append(number,step.dataset.step);
       button.setAttribute('aria-label','Step '+(j+1)+' · '+step.dataset.step+' · '+step.textContent);
       button.setAttribute('aria-describedby',lines[j].id);
-      button.addEventListener('click',()=>seek(j+.56,false));
+      button.addEventListener('click',()=>{
+        if(reduced) seek(j+.56);
+        else window.scrubMission(i,(j+.56-firstPhase)/(steps.length-trimEnd-firstPhase));
+      });
       item.append(button);
       art.querySelector('.steps').append(item);
       return button;
@@ -98,37 +100,33 @@
       }
       buttons[j].style.setProperty('--progress',String(phase-j));
     }
-    function setPlaying(value) {
-      running=value;
-      page.classList.toggle('paused',!running);
-      play.querySelector('span').textContent=running?'Pause':'Play';
-      play.setAttribute('aria-label',running?'Pause animation':'Play animation');
-      caption.setAttribute('aria-live',running?'off':'polite');
-    }
-    function seek(value,run) {
-      phase=value;
-      turn=0;
-      dirty=true;
-      setPlaying(run);
-      sync();
-      if(focus || details.open) {
-        for(const anim of diagram.getAnimations({subtree:true})) {
-          anim.currentTime=anim.effect.getTiming().duration*phase/steps.length;
-        }
+    function seekDiagram() {
+      for(const anim of diagram.getAnimations({subtree:true})) {
+        anim.currentTime=anim.effect.getTiming().duration*phase/steps.length;
       }
     }
-    play.addEventListener('click',()=>setPlaying(!running));
-    art.querySelector('.replay-model').addEventListener('click',()=>seek(0,true));
+    function seek(value) {
+      if(value===phase) return;
+      phase=value;
+      dirty=true;
+      sync();
+      if(focus) seekDiagram();
+    }
+    art.querySelector('.replay-model').addEventListener('click',()=>window.scrubMission(i,0));
     rotate.title='Rotate '+exhibits[i];
     rotate.setAttribute('aria-label',rotate.title);
     rotate.addEventListener('click',()=>{turn+=Math.PI/4; dirty=true;});
-    motion.addEventListener('change',()=>{if(motion.matches) setPlaying(false);});
-    seek(reduced ? .56 : 0,running);
+    if(reduced) {
+      page.classList.add('paused');
+      art.querySelectorAll('.scroll-cue,.replay-model').forEach(node=>node.remove());
+    }
+    caption.setAttribute('aria-live','polite');
+    seek(reduced ? .56 : firstPhase);
     return {
       mount,
       get turn() { return turn; },
       rotate(value) { turn=value; dirty=true; },
-      reset() { if(running) seek(0,true); },
+      reset() { turn=0; dirty=true; },
       diagram(show) {
         if(show===(diagram.parentElement===mount)) return;
         if(show) {
@@ -138,6 +136,7 @@
           focus.setAttribute('rx',7);
           diagram.append(focus);
           focusDiagram();
+          seekDiagram();
         } else {
           focus.remove();
           focus=null;
@@ -146,12 +145,9 @@
         mount.classList.toggle('c-flow',show);
         mount.classList.toggle('on',show);
       },
-      tick(dt) {
-        if(running && dt>0) {
-          phase=(phase+dt/stepSeconds)%steps.length;
-          sync();
-          dirty=true;
-        }
+      scrub(play) {
+        seek(firstPhase+play*(steps.length-trimEnd-firstPhase));
+        art.classList.toggle('played',play>.98);
       },
       label(text,x,y,k,type='') {
         if(label.textContent!==text) label.textContent=text;
@@ -169,18 +165,16 @@
     };
   }
   const players=pages.map(createPlayer);
-  let current, lastTime, drag;
+  let current, drag;
   let display;
-  window.drawMission=(stage,now)=>{
+  window.drawMission=(stage)=>{
     if(stage.p<.415 || stage.p>=1) return;
     const player=players[stage.idx];
     if(player!==current || stage.prev<.415 || stage.prev>=1) {
       current=player;
       player.reset();
-      lastTime=now;
     }
-    if(stage.live && !drag) player.tick(Math.min(.1,(now-lastTime)*.001));
-    lastTime=now;
+    if(!reduced) player.scrub(stage.play);
     if(display) {
       try {
         if(display(stage,player)) return;

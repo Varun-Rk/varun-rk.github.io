@@ -31,7 +31,8 @@
   grid-area: art; isolation: isolate; min-width: 0;
   position: relative; overflow: hidden;
   display: grid;
-  grid-template-rows: auto minmax(clamp(244px,34vh,368px),1fr) auto auto;
+  grid-template-rows: auto minmax(clamp(244px,34vh,368px),1fr) auto;
+  padding-bottom: 24px;
   border-right: 5px solid var(--ink);
   background:
     radial-gradient(circle at 50% 39%, transparent 17%, #090827aa 95%),
@@ -64,13 +65,15 @@
   padding: 0; height: 40px; min-width: 40px; border-radius: 22px;
   font: 600 13px/1 system-ui, sans-serif; cursor: pointer;
 }
-.mission .playbar .play-model { min-width: 88px; gap: 4px; }
+.mission .scroll-cue {
+  margin: 0 4px 0 0; color: var(--paper); text-shadow: 1px 2px var(--ink);
+  font: 600 14px/1 system-ui, sans-serif; transition: opacity .3s;
+}
+.mission .played .scroll-cue { opacity: 0; }
 .mission .playbar svg {
   width: 21px; height: 21px; fill: none; stroke: currentColor;
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
-.mission .play-model svg { width: 16px; stroke: none; fill: currentColor; }
-.mission:not(.paused) .play-icon, .mission.paused .pause-icon,
 .mission .exhibit:not(:has(.show-model)) .rotate-model { display: none; }
 .mission .playbar button:is(:hover,:focus-visible) { color: var(--ink); background: var(--paper); }
 .mission .model {
@@ -137,17 +140,17 @@
 .mission .cell { background: none; padding: 0; border: 0; }
 .mission .c-result {
   grid-area: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
-  margin: 22px 5% 24px; padding: 10px 20px; color: var(--ink);
+  margin: 4px 6px 8px 0; padding: 10px 20px; color: var(--ink);
   background: var(--paper); border: 4px solid var(--ink); box-shadow: 6px 6px var(--ink);
   text-align: left; transform: rotate(-1.65deg);
 }
 .mission .pow { width: auto; aspect-ratio: auto; }
 .mission .pow::before, .mission .pow::after { content: none; }
 .mission .pow b { font-size: clamp(43px,4vw,64px); text-shadow: 3px 3px var(--acc); }
-.mission .c-result p:not(.pow) { flex: 1 1 130px; font: 400 clamp(19px,1.65vw,25px)/1.1 var(--hand); }
+.mission .m-grid .c-result p:not(.pow) { color: var(--ink); flex: 1 1 130px; font: 400 clamp(19px,1.65vw,25px)/1.1 var(--hand); }
 .mission .skills { flex-basis: 100%; }
 .mission .skills li { height: 8px; flex: 1; }
-.mission.paused .skills li, .mission.paused .mscene *,
+.mission.paused .skills li, .mission.paused .mscene *, .mission .model .mscene *,
 .stage:not(.live) .mission .mscene * { animation-play-state: paused !important; }
 
 /* The story and the next destination stay in view alongside the action. */
@@ -157,7 +160,7 @@
 }
 .mission .cell h3 { color: var(--tint); font-size: 22px; margin-bottom: 7px; }
 .mission .m-grid p, .mission .specs, .mission .flow {
-  font: 400 clamp(15px,1.15vw,17px)/1.5 system-ui, sans-serif;
+  font: 400 clamp(15px,1.25vw,18px)/1.5 system-ui, sans-serif;
   color: #e3dff1;
 }
 .mission .cell strong { background: none; font-weight: 650; color: white; }
@@ -217,9 +220,9 @@ body:has([data-type="meteor"].live) .odo { visibility: hidden; }
 @media (min-width: 861px) and (max-height: 840px) {
   .mission .m-head { padding-block: 9px 13px; }
   .mission .m-title { margin-top: 8px; font-size: clamp(34px,min(3.7vw,5.4vh),45px); }
-  .mission .exhibit { grid-template-rows: auto minmax(clamp(200px,32vh,265px),1fr) auto auto; }
+  .mission .exhibit { grid-template-rows: auto minmax(clamp(200px,32vh,265px),1fr) auto; }
   .mission .playbar { padding-top: 8px; }
-  .mission .c-result { margin-block: 16px 18px; padding-block: 7px; gap: 4px 14px; }
+  .mission .c-result { margin-block: 0 4px; padding-block: 7px; gap: 4px 14px; }
   .mission .pow b { font-size: 44px; }
   .mission .m-grid { margin-top: 16px; gap: 13px; }
   .mission .m-grid p { font-size: 15px; line-height: 1.4; }
@@ -238,14 +241,14 @@ body:has([data-type="meteor"].live) .odo { visibility: hidden; }
   .mission .m-title { font-size: clamp(28px,7.7vw,40px); }
   .mission .caption { font-size: clamp(11px,2.9vw,14px); }
   .mission .exhibit {
-    grid-template-rows: auto clamp(186px,63vw,319px) auto auto;
+    grid-template-rows: auto clamp(186px,63vw,319px) auto;
     border: 0; border-bottom: 3px solid var(--ink);
   }
   .mission .playbar { gap: 5px; padding: 9px 3% 0; }
   .mission .playbar h3 { font-size: clamp(17px,5vw,24px); }
-  .mission .playbar .play-model { min-width: 75px; }
-  .mission .c-result { margin: 15px 5% 17px; padding: 7px 12px; gap: 5px 12px; }
-  .mission .c-result p:not(.pow) { font-size: 18px; flex-basis: 108px; }
+  .mission .scroll-cue { font-size: 12px; }
+  .mission .c-result { margin: 4px 6px 10px 0; padding: 7px 12px; gap: 5px 12px; }
+  .mission .m-grid .c-result p:not(.pow) { font-size: 18px; flex-basis: 108px; }
   .mission .skills li { height: 6px; }
   .mission .m-grid { margin-block: 18px; }
   .mission .cell h3 { font-size: 20px; }
@@ -271,8 +274,6 @@ body:has([data-type="meteor"].live) .odo { visibility: hidden; }
 }
 @media (max-width: 390px) {
   .mission .playbar { gap: 4px; }
-  .mission .playbar .play-model { min-width: 40px; }
-  .mission .playbar .play-model span { display: none; }
   .mission .pow b { font-size: 37px; }
 }
 @media (max-width: 350px) {

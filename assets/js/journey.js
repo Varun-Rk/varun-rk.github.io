@@ -42,12 +42,14 @@
       tilt: i % 2 ? 0.6 : -0.6,
       side: i % 2 ? 1 : -1,
       top: 0, h: 0, p: -1, prev: -1, overflow: 0, R: 0,
-      key: '', live: false
+      key: '', live: false,
+      hold: 0, play: 0, watched: false
     };
     if (type === 'meteor') {
       st.idx = meteorCount++;
       st.code = String(st.idx + 1).padStart(2, '0');
       st.arrival = el.dataset.arrival || 'meteor';
+      st.steps = el.querySelectorAll('.flow li').length;
     }
     return st;
   });
@@ -67,6 +69,8 @@
   // Everything on screen is pinned and driven from this eased copy of scrollY, so uneven wheel and
   // trackpad deltas turn into steady motion.
   const SCROLL_EASE_MS = 110;
+  const STEP_SCROLL = 0.5; // screens of scrolling per animation step
+  const MIN_STEP_MS = 1100;
   let smoothY = window.scrollY;
   let snap = true;
   let replay = null;
@@ -98,8 +102,10 @@
       st.visibleHeight = fh - st.overflow;
       if (st.type === 'cargo') st.tilt = fw <= 620 ? 0 : st.side * .6;
       st.R = 0.58 * Math.max(fw, Math.min(fh, avail));
-      st.h = Math.round((st.len / 100) * vh + st.overflow * 1.6);
-      if (st === last) st.h += vh;
+      st.base = Math.round((st.len / 100) * vh + st.overflow * 1.6);
+      if (st === last) st.base += vh;
+      if (st.steps && !reduce) st.hold = Math.round(st.steps * vh * STEP_SCROLL);
+      st.h = st.base + st.hold;
       st.el.style.height = st.h + 'px';
       // Keep native fragment alignment in sync with readPoint on initial load.
       if (st.type === 'chapter' || st.type === 'meteor' || st.type === 'belt' || st.type === 'cargo' || st.id === 'about') st.el.style.scrollMarginTop = (st.top - readPoint(st)) + 'px';
@@ -348,9 +354,30 @@
 
   /* ---------- per-stage choreography ---------- */
 
+  // A mission's scroll range has a held stretch at its reading point: the card stays still
+  // while scrolling plays the animation, then the rest of the range carries on.
+  const holdStart = st => st.top + st.base * timing(st.type).r0;
+
+  function scrollAt(st, p, afterHold = p > timing(st.type).r0) {
+    return st.top + st.base * p + (afterHold ? st.hold : 0);
+  }
+
   function progressOf(st, y) {
-    const span = st === last ? Math.max(1, st.h - vh) : st.h;
-    return clamp((y - st.top) / span, -1, 2);
+    const span = st === last ? Math.max(1, st.base - vh) : st.base;
+    const held = st.hold ? clamp(y - holdStart(st), 0, st.hold) : 0;
+    return clamp((y - held - st.top) / span, -1, 2);
+  }
+
+  // Returns the furthest point the flight may reach this frame. Scrolling can't outrun
+  // an animation that hasn't been watched; jumps from links and buttons can.
+  function scrollLimit(dt) {
+    for (const st of stages) {
+      if (!st.hold || st.watched) continue;
+      const start = holdStart(st), end = start + st.hold;
+      if (smoothY >= end) continue;
+      return Math.min(end, Math.max(smoothY, start) + st.hold * dt / (st.steps * MIN_STEP_MS));
+    }
+    return Infinity;
   }
 
   const ENTER = {
@@ -627,6 +654,7 @@
 
   function readPoint(st) {
     if (st.i === 0) return 0;
+    if (st.hold) return holdStart(st);
     if (st.type === 'chapter') return st.top + st.h * .5;
     if (st === last) return maxScroll;
     // A tall mission must open at the title, before the pan down the page starts.
@@ -639,7 +667,8 @@
   function panTo(st,offset) {
     const {r0,r1}=timing(st.type);
     const fraction=st.overflow ? clamp(offset/st.overflow) : 0;
-    window.scrollTo({top:st.top+st.h*lerp(r0,r1,fraction),behavior:'instant'});
+    if(fraction>0) st.watched=true;
+    window.scrollTo({top:scrollAt(st,lerp(r0,r1,fraction),st.watched),behavior:'instant'});
   }
   for(const st of stages) {
     const details=st.frame.querySelector('.technical');
@@ -656,6 +685,12 @@
     snap = true;
     window.scrollTo({ top: readPoint(st), behavior: 'instant' });
   }
+
+  window.scrubMission = (idx, play) => {
+    const st = stages.find(o => o.idx === idx);
+    snap = true;
+    window.scrollTo({ top: holdStart(st) + st.hold * play, behavior: 'instant' });
+  };
 
   const byId = id => stages.find(st => st.id === id);
 
@@ -943,7 +978,13 @@
       window.scrollTo({top:destination,behavior:'instant'});
       if (progress===1) stopReplay();
     }
-    const scrollY = window.scrollY;
+    let scrollY = window.scrollY;
+    const limit = snap || reduce ? Infinity : scrollLimit(dt);
+    // Keep a little unspent scroll, so one flick plays on smoothly but can't bank a skip.
+    if (scrollY > limit + vh * STEP_SCROLL) {
+      scrollY = limit + vh * STEP_SCROLL;
+      window.scrollTo({ top: scrollY, behavior: 'instant' });
+    }
     // A jump of several screens snaps instead of sweeping, so it doesn't fire every encounter on the way.
     if (snap || reduce || Math.abs(scrollY - smoothY) > vh * 3) {
       smoothY = scrollY;
@@ -952,6 +993,7 @@
       smoothY += (scrollY - smoothY) * (1 - Math.exp(-dt / SCROLL_EASE_MS));
       if (Math.abs(scrollY - smoothY) < 0.05) smoothY = scrollY;
     }
+    smoothY = Math.min(smoothY, limit);
     const y = smoothY;
     const rawV = (y - lastY) / dt;
     lastY = y;
@@ -973,6 +1015,10 @@
     for (const st of stages) {
       st.prev = st.p;
       st.p = progressOf(st, y);
+      if (st.hold) {
+        st.play = clamp((y - holdStart(st)) / st.hold);
+        if (st.play > .999 && st.p < 1) st.watched = true;
+      }
       events(st);
       if (st.p > -0.2 && st.p < 1.2) focus = Math.max(focus, apply(st, sx, sy));
       else if (st.key !== '0') apply(st, 0, 0);
@@ -1002,7 +1048,7 @@
     } else logTime = 0;
     if (active?.type === 'meteor' && window.drawMission) {
       try {
-        window.drawMission(active, now);
+        window.drawMission(active);
       } catch (error) {
         console.warn('Using illustrated mission pages', error);
         document.querySelector('.show-model')?.classList.remove('show-model');
@@ -1042,6 +1088,11 @@
     for (const st of stages) st.p = st.prev = progressOf(st, lastY);
     requestAnimationFrame(tick);
   }
+
+  window.addEventListener('hashchange', () => {
+    const st = byId(location.hash.slice(1));
+    if (st) jumpTo(st, true);
+  });
 
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
