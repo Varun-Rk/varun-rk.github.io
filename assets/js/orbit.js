@@ -303,19 +303,7 @@
     Object.assign(camera,{left:-w/2,right:w/2,top:h/2,bottom:-h/2});
     camera.updateProjectionMatrix();
   }
-  // Renders just the ship, so its tinted copies don't pick up whatever is behind it.
-  const portrait=document.createElement('canvas'), portraitCtx=portrait.getContext('2d');
-  function shipAlone(fight,pose){
-    const hidden=scene.children.filter(node=>node!==ship && !node.isLight && node.visible);
-    for(const node of hidden) node.visible=false;
-    renderer.render(scene,camera);
-    for(const node of hidden) node.visible=true;
-    const hw=pose.s*1.45, hh=pose.s*1.45, k=canvas.width/w;
-    portrait.width=Math.max(1,Math.round(hw*2*k));
-    portrait.height=Math.max(1,Math.round(hh*2*k));
-    portraitCtx.drawImage(canvas,(pose.x-hw)*k,(pose.y-hh)*k,portrait.width,portrait.height,0,0,portrait.width,portrait.height);
-    fight.sprite={image:portrait,hw,hh};
-  }
+  const effects=window.createBattleEffects({T,scene,ship,part,box,smooth,mix,white,iron,black,red});
   function draw(s,pose,bank,thrust){
     if(context.isContextLost()) return false;
     const time=reduce?0:s.time*.001;
@@ -364,8 +352,8 @@
       ship.scale.x*=s.fight.pose.sx;
       ship.scale.y*=s.fight.pose.sy;
       if(s.fight.pose.hide) ship.visible=false;
-      if(s.fight.attack.copies && !s.fight.over) shipAlone(s.fight,pose);
     }
+    effects(s.fight,pose,w,h,window.VMBattle?.effects);
     renderer.render(scene,camera);
     return true;
   }

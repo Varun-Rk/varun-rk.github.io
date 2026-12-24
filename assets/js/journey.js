@@ -70,7 +70,7 @@
   // Everything on screen is pinned and driven from this eased copy of scrollY, so uneven wheel and
   // trackpad deltas turn into steady motion.
   const SCROLL_EASE_MS = 110;
-  const STEP_SCROLL = 0.5; // screens of scrolling per animation step
+  const STEP_SCROLL = 0.42; // screens of scrolling per animation step
   const MIN_STEP_MS = 1100;
   let smoothY = window.scrollY;
   let snap = true;

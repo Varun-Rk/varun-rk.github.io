@@ -1,0 +1,653 @@
+// World-space versions of the comic attacks. The flight scene owns the only
+// WebGL context. Combat passes in positions and timers and keeps all the rules.
+window.createBattleEffects = kit => {
+  'use strict';
+  const {T,scene,ship,part,box,smooth,mix,white,iron,black,red} = kit;
+  const tau=Math.PI*2, gold=0xffb339, cyan=0x73faff;
+  const root=new T.Group();
+  const list=(n,build)=>Array.from({length:n},(_,i)=>build(i));
+  const vec=(x=0,y=0,z=0)=>root.position.clone().set(x,y,z);
+  function node(parent,x=0,y=0,z=0) {
+    const g=new T.Group();
+    parent.add(g);
+    g.position.set(x,y,z);
+    return g;
+  }
+  function cylinder(g,c,x,y,z,r,h,end=r,lit=false,sides=12) {
+    return part(g,new T.CylinderGeometry(r,end,h,sides),c,x,y,z,lit);
+  }
+  function disc(g,c,x,y,z,r,h,lit=false,n=16) {
+    const m=cylinder(g,c,x,y,z,r,h,r,lit,n);
+    m.rotation.x=Math.PI/2;
+    return m;
+  }
+  function rim(g,c,r,width,z=0,lit=false) {
+    return part(g,new T.TorusGeometry(r,width,6,64),c,0,0,z,lit);
+  }
+  function geometry(points,indices) {
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    if (indices) geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  function facet(g,c,a,b,d,lit=false) {
+    return part(g,geometry([...a,...b,...d]),c,0,0,0,lit);
+  }
+  function glass(mesh,opacity) {
+    mesh.material=mesh.material.clone();
+    Object.assign(mesh.material,{transparent:true,opacity,depthWrite:false,forceSinglePass:true});
+    return mesh;
+  }
+  // Rotate a unit cylinder to bridge two moving points, in all three axes.
+  const up=vec(0,1,0), delta=vec();
+  function span(mesh,from,to,width) {
+    delta.subVectors(to,from);
+    const length=delta.length();
+    mesh.position.lerpVectors(from,to,.5);
+    mesh.quaternion.setFromUnitVectors(up,delta.normalize());
+    mesh.scale.set(width,length,width);
+    return mesh;
+  }
+  function rod(g,c,from,to,width,lit=false) {
+    return span(cylinder(g,c,0,0,0,1,1,1,lit,6),vec(...from),vec(...to),width);
+  }
+
+  // Merge rigid parts once, retaining the ink lines and the lit and unlit
+  // colors. A whole ship echo then takes just three draw calls.
+  const metal=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,roughness:.66});
+  const light=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
+  const ink=new T.LineBasicMaterial({color:0x0a0b1c});
+  function bake(group) {
+    const layers=[metal,light,ink].map(material=>({material,points:[],colors:[]}));
+    group.updateWorldMatrix(true,true);
+    const inv=group.matrixWorld.clone().invert(), local=inv.clone(), v=vec();
+    group.traverse(obj=>{
+      if (!obj.geometry) return;
+      const {index,attributes:{position}}=obj.geometry;
+      const layer=obj.isLineSegments ? 2 : obj.material.isMeshBasicMaterial ? 1 : 0;
+      const {points,colors}=layers[layer];
+      local.multiplyMatrices(inv,obj.matrixWorld);
+      const c=obj.material.color;
+      for (let i=0;i<(index || position).count;i++) {
+        const k=index ? index.getX(i) : i;
+        v.fromBufferAttribute(position,k).applyMatrix4(local);
+        points.push(v.x,v.y,v.z);
+        if (!obj.isLineSegments) colors.push(c.r,c.g,c.b);
+      }
+    });
+    group.clear();
+    for (const {material,points,colors} of layers) {
+      if (!points.length) continue;
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+      if (colors.length) {
+        geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+        geo.computeVertexNormals();
+      }
+      group.add(material===ink ? new T.LineSegments(geo,ink) : new T.Mesh(geo,material));
+    }
+    return group;
+  }
+  const bright=0xfffbe8, lemon=0xffd23f, mint=0x20f4af, violet=0xaf6cff;
+  const start=vec(), end=vec(), cast=vec(), player=vec();
+  const thin=(g,c)=>cylinder(g,c,0,0,0,1,1,1,true,6);
+  function size(obj,k) {
+    obj.visible=k>.001;
+    obj.scale.setScalar(Math.max(.001,k));
+  }
+
+  // A small emissive falloff at an energy source, without a postprocessing pass.
+  function glow(g,c) {
+    const mat=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      uniforms:{tint:{value:new T.Color(c)},power:{value:.68}},
+      vertexShader:`varying vec2 p;
+        void main(){
+          p=uv*2.-1.;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`varying vec2 p; uniform vec3 tint; uniform float power;
+        void main(){
+          float l=max(0.,1.-length(p));
+          gl_FragColor=vec4(mix(tint,vec3(1.),l*l*l*l),power*l*l);
+        }`
+    });
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,2),mat);
+    g.add(mesh);
+    return mesh;
+  }
+
+  function beam(g,c) {
+    const sheath=glass(thin(g,c),.18), core=filament(g,1,c);
+    return (a,b,width)=>{
+      sheath.visible=width>.1;
+      if (sheath.visible) span(sheath,a,b,width*2.4);
+      core(width,(p,u)=>p.lerpVectors(a,b,u));
+    };
+  }
+
+  // All afterimages share one copy of the ship's geometry. No canvas readback.
+  let prototype;
+  function echo(g,c) {
+    if (!prototype) {
+      prototype=ship.clone();
+      prototype.position.set(0,0,0);
+      prototype.rotation.set(0,0,0);
+      prototype.scale.setScalar(1);
+      bake(prototype);
+    }
+    const copy=prototype.clone();
+    copy.traverse(m=>{
+      if (!m.isMesh && !m.isLineSegments) return;
+      m.material=m.material.clone();
+      m.material.transparent=true;
+      m.material.forceSinglePass=true;
+      if (m.isMesh) {
+        m.material.color.set(c);
+        if (m.material.emissive) m.material.emissive.set(c).multiplyScalar(.32);
+      }
+    });
+    g.add(copy);
+    return (at,r,opacity,roll)=>{
+      size(copy,r/4.2);
+      copy.position.copy(at);
+      copy.rotation.copy(ship.rotation);
+      copy.rotation.z+=roll;
+      copy.rotation.y-=roll*.79;
+      for (const m of copy.children) m.material.opacity=opacity;
+    };
+  }
+
+  function split(g) {
+    const rays=[0xff3d9a,0x28e9ff,0x8a5cff,lemon].map((c,i)=>({
+      n:[-2,-1,1,2][i],copy:echo(g,c),at:vec(),ray:beam(g,c)
+    }));
+    const laser=beam(g,cyan);
+    const spark=glow(g,cyan);
+    return ({e,s,t,w})=>{
+      laser(start,cast,s*.064*(1-e));
+      spark.position.copy(start);
+      spark.position.z+=s;
+      size(spark,s*(.4+.064*Math.cos(t*10)));
+      for (const {n,at,ray,copy} of rays) {
+        const j=Math.abs(n);
+        const spread=Math.min(s*1.42,w*.181)*(1+.097*Math.sin(t*4));
+        at.copy(player);
+        at.x+=n*spread*e;
+        at.y+=e*s*(.42*j+.12*Math.sin(t*5+n));
+        at.z=-110*j;
+        const r=Math.min(s*.8,w*.103)*(j===2?.79:1);
+        copy(at,r*e,.85,n*.14);
+        ray(start,at,s*.027*e);
+      }
+    };
+  }
+
+  // Sweep a beveled profile along moving points. Keep a continuous highlight
+  // on the front of the curve even when a bolt runs steeply into the distance.
+  function filament(g,n,c,highlight=bright) {
+    const path=list(n+1,()=>vec()), tris=[], colors=[];
+    const profile=[[-1,0],[-.83,.5],[-.31,.92],[.31,.92],[.83,.5],[1,0],[0,-1]];
+    const m=profile.length, edge=new T.Color(c), core=new T.Color(highlight);
+    const geo=new T.BufferGeometry();
+    const coords=new T.Float32BufferAttribute(new Float32Array((n+1)*m*3),3);
+    for(let i=0;i<=n;i++) {
+      for(let j=0;j<m;j++) {
+        const k=i*m+j, next=i*m+(j+1)%m;
+        if (i) tris.push(k-m,k,next,k-m,next,next-m);
+        const color=j===2 || j===3 ? core : edge;
+        const shade=j===0 || j>4 ? .15 : 1;
+        colors.push(color.r*shade,color.g*shade,color.b*shade);
+      }
+    }
+    geo.setIndex(tris);
+    geo.setAttribute('position',coords);
+    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    const tube=new T.Mesh(geo,light);
+    tube.frustumCulled=false;
+    g.add(tube);
+    return (radius,position,taper=0)=>{
+      tube.visible=radius>.05;
+      if (!tube.visible) return;
+      for(let i=0;i<=n;i++) position(path[i],i/n,i);
+      for(let i=0;i<=n;i++) {
+        const p=path[i], a=path[Math.max(0,i-1)], b=path[Math.min(n,i+1)];
+        const dx=b.x-a.x, dy=b.y-a.y;
+        const r=radius*(1-taper*i/n), s=r/Math.max(.01,Math.hypot(dx,dy));
+        for(let j=0;j<m;j++) {
+          const [u,v]=profile[j];
+          coords.setXYZ(i*m+j,p.x-u*dy*s,p.y+u*dx*s,p.z+v*r);
+        }
+      }
+      coords.needsUpdate=true;
+    };
+  }
+
+  function shock(g) {
+    function arc(c,n) {
+      const bolt=filament(g,n,c);
+      return (a,b,r,seed)=>{
+        const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(1,Math.hypot(dx,dy));
+        const amplitude=Math.min(len*.17,r*7.6);
+        bolt(r,(p,u,i)=>{
+          p.lerpVectors(a,b,u);
+          if (i===0 || i===n) return;
+          const d=amplitude*(.64*Math.sin(seed*16.19+i*2.57)+.36*Math.sin(i*4.76+seed))/len;
+          p.x-=dy*d;
+          p.y+=dx*d;
+          p.z+=Math.sin(i*1.56+seed)*amplitude;
+        },.28);
+      };
+    }
+    const link=arc(0xff554c,13);
+    const forks=list(6,i=>({arc:arc(i%2?0xff554c:cyan,5),a:vec(),b:vec()}));
+    const flash=glow(g,cyan);
+    return ({e,s,t})=>{
+      const beat=Math.floor(t*13);
+      link(start,cast,s*.061*(1+.16*Math.sin(t*15)),beat);
+      flash.position.copy(cast);
+      flash.position.z+=s*1.23;
+      size(flash,s*(.99+.28*Math.sin(16*t)));
+      forks.forEach(({arc,a,b},i)=>{
+        const angle=i*tau/6+t*.89+.21*Math.cos(i*4+beat);
+        const r=(1.26+.28*Math.sin(beat*1.87+i))*s;
+        a.set(Math.cos(angle)*s*.32,Math.sin(angle)*s*.32,.64*s).add(cast);
+        b.set(Math.cos(angle)*r,Math.sin(angle)*r,1.18*s).add(cast);
+        arc(a,b,s*.038*e,i+beat);
+      });
+    };
+  }
+
+  function stopTime(g) {
+    const watch=node(g), dial=node(watch);
+    rim(dial,black,1.23,.105,-.11);
+    rim(dial,gold,1.23,.096,-.077);
+    rim(dial,lemon,1.23,.052,.052,true);
+    rim(dial,violet,1.31,.022,.055,true);
+    for(let i=0;i<24;i++) {
+      const tick=node(dial);
+      tick.rotation.z=i*tau/24;
+      box(tick,i%2?violet:bright,0,1.104,.053,.035,i%2?.06:.123,.036,true);
+    }
+    bake(dial);
+    glass(disc(watch,violet,0,0,-.09,1.19,.031,true,48),.29);
+    const hands=[1,.69].map((len,i)=>{
+      const hand=node(watch,0,0,.017+i*.044);
+      box(hand,black,0,.38*len,0,.112,len*1.19,.077);
+      box(hand,i?lemon:white,0,.38*len,.057,.057,len*1.13,.053,true);
+      return bake(hand);
+    });
+    disc(watch,gold,0,0,.147,.095,.077,true);
+    const copies=list(4,()=>echo(g,violet));
+    const pulse=rim(g,violet,1,.021,0,true);
+    const ghost=vec();
+    return ({f,e,s,t,w,charge})=>{
+      const tick=f.tick || 0;
+      watch.position.copy(player);
+      // The hands need clearance in front of both engines at maximum tilt.
+      watch.position.z+=s*1.94;
+      watch.rotation.set(.46+.12*Math.sin(t),.32*Math.sin(t*2),-.12);
+      size(watch,charge===1 ? s*(1+.53*(1-e)) : 0);
+      hands[0].rotation.z=-tick*tau/12;
+      hands[1].rotation.z=1.11+tick*tau/40;
+      pulse.position.copy(start);
+      pulse.rotation.x=.23;
+      size(pulse,charge<1 ? charge*Math.hypot(player.x-start.x,player.y-start.y) : 0);
+      copies.forEach((copy,i)=>{
+        const x=f.ghosts[i];
+        ghost.set((x || 0)-w/2,player.y,-110-i);
+        const show=x!==undefined && Math.abs(ghost.x-player.x)>s*.39;
+        copy(ghost,show?s*.88:0,.16+i*.085,0);
+      });
+    };
+  }
+
+  function gravity(g) {
+    // The front of the funnel crosses the hull. The far side disappears
+    // behind it, with each trail tapering towards the horizon.
+    const paths=list(12,i=>filament(g,18,i%3?0xff942b:gold,i%3?lemon:bright));
+    return ({s,t,charge})=>{
+      end.copy(player);
+      end.y-=s*.79;
+      end.z+=s*.8;
+      paths.forEach((trace,i)=>{
+        const phase=(t*.91+i/12)%1;
+        const a=i*2.4-t*1.36;
+        trace(s*.051*Math.sin(phase*Math.PI)**.55,(p,k)=>{
+          const u=(1-phase)*(.59+.41*k)*charge;
+          const angle=a+u*4.76;
+          p.lerpVectors(start,end,u);
+          const radius=s*(.11+1.24*u);
+          p.x+=Math.cos(angle)*radius;
+          p.y+=Math.sin(angle)*radius*.25;
+          p.z+=Math.sin(angle)*radius*1.26;
+        },.73);
+      });
+    };
+  }
+
+  function fold(g) {
+    const plane=node(g), lime=0xa7f328;
+    const wings=[-1,1].map(sign=>{
+      const wing=node(plane);
+      wing.scale.x=sign;
+      const nose=[0,1.14,.14],tip=[1.19,-.62,.24],flap=[.286,-.47,.36],keel=[0,-.74,-.18];
+      facet(wing,sign<0?bright:white,nose,flap,tip);
+      facet(wing,sign<0?lime:0x62b32d,nose,keel,flap);
+      facet(wing,0xd7c698,tip,keel,flap);
+      rod(wing,black,nose,tip,.016);
+      rod(wing,black,flap,nose,.016);
+      rod(wing,black,flap,tip,.016);
+      rod(wing,black,flap,keel,.016);
+      for(let j=0;j<4;j++) {
+        const x=.214+.067*j,y=.052-.125*j;
+        rod(wing,j?iron:0x328756,[x,y,.305+.01*j],[x+.19+.065*j,y-.067,.286],j?.018:.033,true);
+      }
+      return bake(wing);
+    });
+    const pages=list(11,i=>{
+      const sheet=node(g);
+      box(sheet,i%3?white:lime,0,0,0,.181,.238,.013);
+      for(let j=0;j<3;j++) box(sheet,iron,0,.063-.047*j,.012,.122,.019,.013,true);
+      return bake(sheet);
+    });
+    return ({f,e,s,t,charge})=>{
+      plane.position.copy(player);
+      size(plane,s*smooth(e*2));
+      plane.rotation.set(.16+.17*Math.sin(t*2.5),.33*Math.sin(t*1.94),-.24*Math.sin(t*2.6)-f.v*.33);
+      wings.forEach((wing,i)=>wing.rotation.y=(i?1:-1)*(.94*(1-e)+.16*Math.cos(t*3.1)));
+      pages.forEach((m,i)=>{
+        const k=charge*(1-e)+e*((i/11+t*.75)%1),a=i*2.44+t*4;
+        m.position.lerpVectors(start,player,k);
+        m.position.x+=Math.cos(a)*s*(2.4*(1-charge)+.6+.49*k);
+        m.position.y+=Math.sin(a)*s*.44;
+        m.position.z+=Math.sin(a)*s*1.17;
+        m.rotation.set(i+3*t,1.78*t+i,a);
+        size(m,s*(1.6*(1-e)+.77*e*Math.sin(Math.PI*k)));
+      });
+    };
+  }
+
+  function rails(g) {
+    const track=node(g),bed=node(track),cart=node(g),chassis=node(cart);
+    for (const z of [-.43,.43]) {
+      box(bed,iron,0,0,z,1,.102,.115);
+      box(bed,mint,0,.051,z,.999,.04,.101,true);
+    }
+    bake(bed);
+    const ties=node(track);
+    for (let i=-19;i<=19;i++) {
+      const tie=node(ties,i);
+      tie.rotation.y=-.36;
+      box(tie,0x754132,0,-.091,0,.37,.089,1.38);
+      for(const z of [-.59,.59]) box(tie,gold,0,-.04,z,.16,.042,.09,true);
+    }
+    bake(ties);
+    box(chassis,0x198e91,0,0,0,2.43,.22,1.05);
+    box(chassis,0x146169,0,.09,0,2.51,.065,1.11);
+    box(chassis,mint,0,.11,.563,2.54,.042,.032,true);
+    for(let j=0;j<8;j++)
+      box(chassis,j%2?mint:0x12868a,-1.04+j*.29,-.009,.54,.224,.124,.038,true);
+    box(chassis,red,1.29,-.074,0,.155,.48,1.19).rotation.z=.58;
+    for(let i=0;i<3;i++)
+      box(chassis,i%2?gold:mint,-1.94-.27*i,.35+.21*i,0,1.02+.46*i,.035,.04,true);
+    bake(chassis);
+    const wheels=list(4,i=>{
+      const wheel=node(cart,i*.609-.93,-.189,.48);
+      disc(wheel,black,0,0,0,.191,.142);
+      disc(wheel,gold,0,0,.088,.145,.033,true,12);
+      box(wheel,iron,0,0,.11,.29,.045,.035);
+      disc(wheel,black,0,0,.14,.05,.024,true,8);
+      return bake(wheel);
+    });
+    return ({e,s,w,t,charge})=>{
+      const k=smooth(charge);
+      const y=player.y-s*.925;
+      track.position.set(-w*.5*(1-k),y,-s*.17);
+      track.rotation.x=.34;
+      track.scale.set(s*k,s,s);
+      const length=w/s+1.4;
+      bed.scale.x=length;
+      ties.scale.x=length/36;
+      ties.position.x=-(t*3.6%1)*ties.scale.x;
+      size(cart,s*smooth(e*1.75));
+      cart.position.set(player.x,y+.394*s,-s*.17);
+      cart.rotation.set(.34,-.12,0);
+      wheels.forEach(m=>m.rotation.z=-t*14);
+    };
+  }
+
+  function tractor(g) {
+    // Offset the cone's cross sections so the beam can lean while the
+    // pickup rings remain horizontal.
+    const segments=32;
+    const indices=[];
+    for(let j=0;j<segments;j++) {
+      const k=(j+1)%segments;
+      indices.push(j,k,j+segments,j+segments,k,k+segments);
+    }
+    const cone=glass(part(g,geometry(new Float32Array(segments*6),indices),cyan,0,0,0,true),.22);
+    cone.frustumCulled=false;
+    const points=cone.geometry.attributes.position;
+    const hoops=list(6,i=>rim(g,i%3?cyan:0xff9036,1,.022,0,true));
+    const scan=node(g),corners=node(scan);
+    for(const x of [-1,1]) for (const y of [-1,1]) {
+      box(corners,cyan,x*1.14,y*.84,0,.31,.041,.039,true);
+      box(corners,cyan,x*1.265,y*.71,0,.041,.31,.039,true);
+    }
+    bake(corners);
+    const stripe=box(scan,0xe6ffff,0,0,0,2.54,.033,.056,true);
+    return ({e,s,t,charge})=>{
+      start.z=-s*3.4;
+      end.copy(player);
+      end.y-=s*.79;
+      end.z+=s*.94;
+      end.lerpVectors(start,end,charge);
+      const width=s*(.22+1.28*charge);
+      for(let i=0;i<segments;i++) {
+        const a=i*tau/segments, u=Math.cos(a), v=Math.sin(a);
+        points.setXYZ(i,start.x+.22*s*u,start.y+.04*s*v,start.z-.22*s*v);
+        points.setXYZ(i+segments,end.x+width*u,end.y+width*.22*v,end.z-width*v);
+      }
+      points.needsUpdate=true;
+      hoops.forEach((ring,i)=>{
+        const k=1-(t*.71+i/hoops.length)%1;
+        ring.position.lerpVectors(start,end,k);
+        size(ring,mix(s*.22,width,k));
+        ring.rotation.x=1.35;
+      });
+      scan.position.copy(player);
+      scan.position.z+=s*1.54;
+      size(scan,s*e);
+      stripe.position.y=.78*Math.sin(t*5);
+    };
+  }
+
+  function freeze(g) {
+    const ice=node(g),shell=node(ice),cracks=node(ice);
+    const outline=[[-1.31,.37],[-.72,.91],[.06,.82],[.84,.99],[1.36,.31],[1.19,-.51],[.57,-.78],[-.51,-.79],[-1.16,-.52]];
+    const front=outline.map(([x,y])=>[x*.83,y*.85,.88]);
+    const back=outline.map(([x,y])=>[x*.9,y*.9,-.67]);
+    const border=outline.map(([x,y])=>[x,y,0]);
+    const faces=[];
+    for(let i=0;i<outline.length;i++) {
+      const j=(i+1)%outline.length;
+      const a=front[i],b=front[j],p=border[i],q=border[j],r=back[i],v=back[j];
+      facet(shell,i%2?0x2e8df5:0x1955ce,p,r,q);
+      facet(shell,0x4edaff,r,q,v);
+      facet(shell,i%2?0x85ebff:0xcbffff,p,q,a);
+      facet(shell,0x4eabf5,a,b,q);
+      rod(shell,bright,a,b,.015,true);
+      rod(shell,cyan,p,q,.025,true);
+      faces.push(...a,...b,.04,.01,1.06);
+    }
+    bake(shell);
+    glass(part(ice,geometry(faces),0x84eaff,0,0,0,true),.34);
+    glass(facet(ice,bright,front[0],front[1],[.12,-.48,1.06],true),.31);
+    glass(facet(ice,bright,front[3],front[4],[.1,-.39,1.06],true),.34);
+    const teeth=list(6,i=>cylinder(ice,i%2?cyan:0x99deff,-.85+i*.36,-.79,.17,.133,.49,0,false,5));
+    for (const chain of [
+      [[-.24,.69],[.06,.17],[-.21,-.05],[.09,-.63]],
+      [[.06,.17],[.5,.016],[.59,.125],[1.08,.05]],
+      [[-.21,-.05],[-.63,-.11],[-1.02,.16]]
+    ]) {
+      for(let i=1;i<chain.length;i++) {
+        const seg=(c,z,w)=>rod(cracks,c,[...chain[i-1],z],[...chain[i],z],w,true);
+        seg(black,1.09,.036);
+        seg(0xdfffff,1.14,.017);
+      }
+    }
+    bake(cracks);
+    const flakes=list(18,i=>{
+      const piece=node(g);
+      for (const side of [-1,1])
+        cylinder(piece,i%2?cyan:white,0,side*.108,0,0,.216,.084,false,4).rotation.z=side<0?Math.PI:0;
+      return bake(piece);
+    });
+    return ({f,e,s,t,charge})=>{
+      size(ice,e*Math.max(s,ship.scale.x*4.2*1.13));
+      ice.position.copy(player);
+      ice.position.z+=s*.36;
+      ice.rotation.set(.093+.063*Math.sin(t*1.87),.17*Math.sin(t*1.68),.083);
+      cracks.visible=f.hp===1;
+      teeth.forEach((m,i)=>m.scale.y=.65+.59*Math.cos(i*5.5)**2);
+      flakes.forEach((m,i)=>{
+        const k=(i/18+t*.86)%1*charge, a=t*3+i*2.4;
+        m.position.lerpVectors(start,player,k);
+        m.position.x+=Math.cos(a)*s*(.26+1.18*k);
+        m.position.y+=Math.sin(a)*s*.32;
+        m.position.z+=Math.sin(a)*s*1.21;
+        m.rotation.set(t+i,i*3,-a);
+        size(m,s*(.7+.22*Math.sin(t+i)));
+      });
+    };
+  }
+
+  // A cream fuselage and a red nose, with the same profile as the drawn shot.
+  function rocket() {
+    const g=node(root), hull=node(g);
+    cylinder(hull,white,0,-3,0,6.3,23);
+    cylinder(hull,red,0,14,0,0,12,6.3);
+    cylinder(hull,black,0,-13,0,6.6,4);
+    for(const s of [-1,1])
+      facet(hull,red,[s*5,-4,0],[s*11,-17,0],[s*4,-14,0]);
+    bake(hull);
+    const jet=node(g,0,-15,0);
+    cylinder(jet,0xff8526,0,-13,0,5.5,26,0,true,7);
+    cylinder(jet,bright,0,-7,3,3.1,14,0,true,7);
+    return {g,hull,jet};
+  }
+
+  // One dynamic mesh for all of the tumbling comic-book chips. Their centers
+  // still follow the original particle simulation in battle.js.
+  function chips() {
+    const max=260, coords=new T.Float32BufferAttribute(new Float32Array(max*36),3);
+    const colors=new T.Float32BufferAttribute(new Float32Array(max*36),3);
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',coords);
+    geo.setAttribute('color',colors);
+    const batch=new T.Mesh(geo,light);
+    batch.frustumCulled=false;
+    root.add(batch);
+    const tint=new T.Color(), points=list(4,()=>vec());
+    const tri=[0,1,3,1,2,3,2,0,3,2,1,0];
+    return (sparks,w,h)=>{
+      let n=0;
+      for(const p of sparks) {
+        const u=p.age/p.life, r=p.r*(1-u);
+        const a=p.spin+p.age*5, pitch=p.age*9+p.spin;
+        const cs=Math.cos(a), sn=Math.sin(a), cp=Math.cos(pitch), sp=Math.sin(pitch);
+        const x=p.x-w/2, y=h/2-p.y, z=140+Math.sin(p.spin*7)*u*420;
+        points[0].set(1,0,0);
+        points[1].set(-.7,.8,0);
+        points[2].set(-.5,-.9,0);
+        points[3].set(-.25,.1,.77);
+        for(const q of points) {
+          const v=q.y*cp-q.z*sp;
+          q.set(x+r*(cs*q.x-sn*v),y+r*(sn*q.x+cs*v),z+r*(q.y*sp+q.z*cp));
+        }
+        tint.set(p.color);
+        for(let j=0;j<tri.length;j++) {
+          const q=points[tri[j]], shade=j<3 ? 1.33 : j<6 ? .47 : .94;
+          coords.setXYZ(n,q.x,q.y,q.z);
+          colors.setXYZ(n++,tint.r*shade,tint.g*shade,tint.b*shade);
+        }
+      }
+      geo.setDrawRange(0,n);
+      batch.visible=n>0;
+      if (n) coords.needsUpdate=colors.needsUpdate=true;
+    };
+  }
+
+  function shockwave() {
+    const g=node(root);
+    const rings=[1,.72,.45].map((scale,i)=>{
+      const m=rim(g,[cyan,white,lemon][i],1,[.044,.034,.029][i],0,true);
+      glass(m,1);
+      m.rotation.set(.24+i*.27,0,.33*i);
+      return {m,scale};
+    });
+    return (f,w,h)=>{
+      g.visible=!!f?.over;
+      if (!g.visible) return;
+      g.position.set(f.boss.x-w/2,h/2-f.boss.y,-180);
+      rings[0].m.material.color.set(f.view.accent);
+      const radius=Math.sqrt(1-f.k)*h*.75;
+      rings.forEach(({m,scale},i)=>{
+        size(m,radius*scale);
+        m.material.opacity=f.k*f.k;
+        m.rotation.y=(1-f.k)*.36*i;
+      });
+    };
+  }
+
+  const builders=[split,shock,stopTime,gravity,fold,rails,tractor,freeze];
+  const cache=[], missiles=[];
+  let current, debris, wave;
+  return (f,pose,w,h,fx)=>{
+    // Detach the effect tree between battles so normal flight never traverses it.
+    if (!fx) {
+      if (root.parent) scene.remove(root);
+      return;
+    }
+    if (!root.parent) scene.add(root);
+    if (!debris) {
+      debris=chips();
+      wave=shockwave();
+    }
+    const {unit,bolts,sparks,charge}=fx;
+    debris(sparks,w,h);
+    wave(f,w,h);
+    while(missiles.length<bolts.length) missiles.push(rocket());
+    missiles.forEach(({g,hull,jet},i)=>{
+      const b=bolts[i];
+      g.visible=!!b;
+      if (!b) return;
+      g.position.set(b.x-w/2,h/2-b.y,unit*245);
+      g.rotation.z=-b.a-Math.PI/2;
+      g.scale.setScalar(unit);
+      hull.rotation.y=f.t*10;
+      jet.scale.y=1+.22*Math.sin(f.t*39);
+    });
+    if (current && (current.index!==f?.st.idx || f.over)) {
+      root.remove(current.g);
+      current=null;
+    }
+    if (!f || f.over) return;
+    const i=f.st.idx;
+    if (!cache[i]) {
+      const g=node(root);
+      cache[i]={g,index:i,draw:builders[i](g)};
+    }
+    current=cache[i];
+    if (!current.g.parent) root.add(current.g);
+    const boss=f.view.boss || f.boss;
+    start.set(boss.x-w/2,h/2-boss.y,-960);
+    player.copy(ship.position);
+    cast.lerpVectors(start,player,charge);
+    const s=i===0 ? pose.s : 100*unit;
+    current.draw({f,s,w,charge,t:f.t,e:f.e});
+  };
+};
