@@ -160,27 +160,84 @@ window.createBattleEffects = kit => {
     };
   }
 
-  function split(g) {
-    const rays=[0xff3d9a,0x28e9ff,0x8a5cff,lemon].map((c,i)=>({
-      n:[-2,-1,1,2][i],copy:echo(g,c),at:vec(),ray:beam(g,c)
+  // Six flat bands of colour, spreading from a point.
+  function rainbow(g) {
+    const uniforms={from:{value:vec()},to:{value:vec()},wide:{value:0},reach:{value:0},fade:{value:0},clock:{value:0}};
+    const mesh=new T.Mesh(new T.PlaneGeometry(1,1,1,28),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,side:T.DoubleSide,uniforms,
+      vertexShader:`varying vec3 p; uniform vec3 from,to; uniform float wide,reach;
+        void main(){
+          float along=(position.y+.5)*reach, spread=mix(.03,1.,along);
+          p=vec3((position.x+.5)*spread,spread,along);
+          vec2 way=normalize(to.xy-from.xy);
+          vec3 at=mix(from,to,along);
+          at.xy+=vec2(-way.y,way.x)*position.x*spread*wide;
+          gl_Position=projectionMatrix*viewMatrix*vec4(at,1.);
+        }`,
+      fragmentShader:`varying vec3 p; uniform float fade,clock;
+        void main(){
+          float x=p.x/p.y, n=floor(x*6.), along=p.z;
+          vec3 c=n<1.?vec3(1.,.16,.3):n<2.?vec3(1.,.5,.1):n<3.?vec3(1.,.85,.2):
+            n<4.?vec3(.12,.95,.55):n<5.?vec3(.1,.78,1.):vec3(.6,.3,1.);
+          // Darts of light run down each band.
+          float lane=abs(fract(x*6.)-.5), dart=fract(along*1.6-clock*2.6+n*.37);
+          c=mix(c,vec3(1.),.75*step(lane,.34*smoothstep(.62,.95,dart))*step(dart,.95));
+          c=mix(c,vec3(1.),.8*exp(-along*9.));
+          float edge=min(x,1.-x);
+          c=mix(vec3(.05,.03,.12),c,smoothstep(.01,.022,edge));
+          // Thins out from the edges as it ends.
+          if(edge<.5*(1.-fade)) discard;
+          gl_FragColor=vec4(c,.9);
+        }`
     }));
-    const laser=beam(g,cyan);
-    const spark=glow(g,cyan);
-    return ({e,s,t,w})=>{
-      laser(start,cast,s*.064*(1-e));
-      spark.position.copy(start);
-      spark.position.z+=s;
-      size(spark,s*(.4+.064*Math.cos(t*10)));
-      for (const {n,at,ray,copy} of rays) {
-        const j=Math.abs(n);
-        const spread=Math.min(s*1.42,w*.181)*(1+.097*Math.sin(t*4));
-        at.copy(player);
-        at.x+=n*spread*e;
-        at.y+=e*s*(.42*j+.12*Math.sin(t*5+n));
-        at.z=-110*j;
-        const r=Math.min(s*.8,w*.103)*(j===2?.79:1);
-        copy(at,r*e,.85,n*.14);
-        ray(start,at,s*.027*e);
+    mesh.frustumCulled=false;
+    g.add(mesh);
+    return {mesh,uniforms};
+  }
+
+  function split(g) {
+    const ghosts=[0xff3d9a,0x28e9ff,0x8a5cff,lemon].map((c,i)=>({n:[-1,1,-2,2][i],copy:echo(g,c)}));
+    const laser=beam(g,0xffffff), fan=rainbow(g), flare=glow(g,cyan), spark=glow(g,0xffffff);
+    const wedge=node(g);
+    glass(disc(wedge,0xa8f2ff,0,0,0,1,.4,false,3),.42);
+    const frame=(c,width,z)=>{ part(wedge,new T.TorusGeometry(1,width,6,3),c,0,0,z,true).rotation.z=-Math.PI/2; };
+    frame(0x0a0b1c,.17,-.1);
+    frame(0xf2ffff,.085,.2);
+    const at=vec(), hit=vec(), far=vec();
+    return ({f,s,t,w,h})=>{
+      const {u,side,wash=0}=f.ray, seen=smooth(u/.16)*(1-smooth((u-.86)/.12));
+      const reach=Math.min(w*.33,h*.5);
+      at.set(Math.max(-w*.42,Math.min(w*.36,start.x+side*reach)),mix(start.y,player.y,.36),-500);
+      wedge.position.copy(at);
+      wedge.rotation.set(0,.5*Math.sin(t*2),Math.PI+side*(1-smooth(u/.2))*6+.1*Math.sin(t*3));
+      size(wedge,s*.62*seen*(1+.14*wash));
+      hit.lerpVectors(start,at,smooth((u-.18)/.07));
+      const shine=u>.18 ? smooth((.9-u)/.12) : 0;
+      laser(start,hit,s*.075*shine);
+      size(spark,s*1.5*shine*smooth((u-.24)/.03));
+      spark.position.copy(at).z+=40;
+      flare.position.copy(start).z+=300;
+      size(flare,s*(1.6*smooth(u/.2)*(1-smooth((u-.3)/.2))));
+      // Drifts across the ship while it burns.
+      far.copy(player);
+      far.x+=side*w*.07*(1-2*smooth((u-.3)/.6));
+      far.sub(at).multiplyScalar(1.9).add(at);
+      far.z=-420;
+      const {mesh,uniforms}=fan;
+      mesh.visible=u>.26 && u<1;
+      uniforms.from.value.copy(at).z=-440;
+      uniforms.to.value.copy(far);
+      uniforms.wide.value=Math.min(w*.52,h*.56);
+      uniforms.reach.value=smooth((u-.26)/.09);
+      uniforms.fade.value=1-smooth((u-.72)/.24);
+      uniforms.clock.value=t;
+      for (const {n,copy} of ghosts) {
+        const kick=wash*(1+.12*Math.sin(t*37+n*5));
+        hit.copy(player);
+        hit.x+=n*s*.72*kick;
+        hit.y+=Math.abs(n)*s*.2*kick;
+        hit.z=-90*Math.abs(n);
+        copy(hit,wash>.02 ? s : 0,.82,n*.1*kick);
       }
     };
   }
@@ -780,7 +837,7 @@ window.createBattleEffects = kit => {
     player.copy(ship.position);
     cast.lerpVectors(start,player,charge);
     const s=i===0 ? pose.s : 100*unit;
-    current.draw({f,s,w,charge,t:f.t,e:f.e});
+    current.draw({f,s,w,h,charge,t:f.t,e:f.e});
   };
   return Object.assign(draw,{prepare,prepareArms});
 };

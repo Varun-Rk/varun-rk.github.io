@@ -551,6 +551,11 @@
     if (st.type === 'meteor') {
       if (crossed(0.04) && st.arrival === 'meteor' && !Battle) hint();
       if (crossed(IMPACT) && !state.stages[st.i].blast && !state.stages[st.i].dead) arrive(st.arrival);
+      if (st.idx === 0 && !reduce && Battle) {
+        // The prism's blades slam together as it assembles.
+        [.31, .39, .47, .55].forEach((x, i) => { if (crossed(IMPACT * x)) Audio.clink(i); });
+        if (crossed(IMPACT * .645)) { Audio.clink(6); Audio.engage(); state.shake = Math.max(state.shake, .4); }
+      }
       if (crossed(IMPACT + 0.03)) Audio.reveal();
     } else if (st.type === 'cockpit') {
       if (reduce) return;

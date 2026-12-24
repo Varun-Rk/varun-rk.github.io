@@ -29,102 +29,145 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     geo.computeVertexNormals();
     return part(g,geo,color,0,0,0,lit);
   }
+  // A crown of crystal blades around a single eye.
   function prism(root) {
-    // Stagger the cuts so each triangular face catches a different reflection.
-    const vertices=[];
-    const cuts=[[0,-1],[.49,-.29],[.57,.09],[.36,.48],[0,1]];
-    function corner(row,i){
-      const [r,y]=cuts[row], angle=(i+row*.35)*tau/7;
-      return [r*Math.cos(angle),y,r*Math.sin(angle)];
+    function crystal(cuts,sides,twist,flat=1){
+      const vertices=[];
+      const corner=(row,i)=>{
+        const [r,y]=cuts[row], angle=(i+row*twist)*tau/sides;
+        return [r*Math.cos(angle),y,r*Math.sin(angle)*flat];
+      };
+      for(let j=0;j<cuts.length-1;j++) for(let i=0;i<sides;i++){
+        const a=corner(j,i),b=corner(j,i+1),c=corner(j+1,i),d=corner(j+1,i+1);
+        if(j) vertices.push(...a,...c,...b);
+        if(j<cuts.length-2) vertices.push(...b,...c,...d);
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      geo.computeVertexNormals();
+      return geo;
     }
-    for(let j=0;j<cuts.length-1;j++) for(let i=0;i<7;i++){
-      const a=corner(j,i),b=corner(j,i+1),c=corner(j+1,i),d=corner(j+1,i+1);
-      if(j) vertices.push(...a,...c,...b);
-      if(j<cuts.length-2) vertices.push(...b,...c,...d);
-    }
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geo.computeVertexNormals();
-    const glass=new T.ShaderMaterial({
-      vertexShader:`varying vec3 n,p;
+    const live={clock:{value:0},heat:{value:0},hurt:{value:0}};
+    const facets=tone=>new T.ShaderMaterial({
+      uniforms:{...live,tone:{value:new T.Color(tone)}},
+      vertexShader:`varying vec3 n,p; varying float sheen;
         void main(){
-          n=normalize(normalMatrix*normal);
-          p=position;
+          n=normalize(normalMatrix*normal); p=position;
           gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          sheen=gl_Position.x*3.+gl_Position.y*2.;
         }`,
-      fragmentShader:`varying vec3 n,p;
+      fragmentShader:`varying vec3 n,p; varying float sheen; uniform float clock,heat,hurt; uniform vec3 tone;
         void main(){
-          float f=dot(n,vec3(-.48,.72,.5));
-          vec3 violet=vec3(.32,.08,.85),cyan=vec3(.04,.94,1.);
-          vec3 color=mix(violet,cyan,smoothstep(-.5,.9,f+.62*p.y));
-          color*=.49+.5*abs(sin(f*7.+p.y*3.));
-          color+=vec3(.82,.16,.55)*pow(max(0.,-n.y),2.);
-          color+=vec3(.4,.86,1.)*pow(1.-abs(n.z),3.);
-          color+=vec3(.84,1.,1.)*pow(max(0.,f),9.);
-          color+=vec3(.35,.82,1.)*exp(-6.*abs(p.y+.12*n.x));
-          gl_FragColor=vec4(color,1.);
+          float f=dot(normalize(n),normalize(vec3(-.5,.7,.52)))+.12*sin(p.y*5.+n.x*4.);
+          vec3 color=mix(vec3(.09,.04,.26),vec3(.26,.1,.72),step(-.1,f));
+          color=mix(color,vec3(.03,.62,1.),step(.42,f));
+          color=mix(color,vec3(.75,1.,1.),step(.8,f));
+          color*=tone;
+          color+=vec3(1.,.2,.62)*heat*exp(-3.*abs(p.y));
+          float glint=fract(sheen*.35-clock*.32);
+          color+=vec3(.45,.5,.5)*tone*step(.93,glint);
+          gl_FragColor=vec4(mix(color,vec3(1.),hurt*.75),1.);
         }`
     });
-    const edges=new T.EdgesGeometry(geo,12);
-    const gleam=new T.LineBasicMaterial({color:0xabffff,transparent:true,opacity:.66});
-    function gem(parent){
-      const mesh=new T.Mesh(geo,glass);
-      mesh.add(new T.LineSegments(edges,gleam));
-      parent.add(mesh);
-      return mesh;
-    }
-    const core=gem(root);
-    const halo=new T.Mesh(new T.PlaneGeometry(3.7,3.7),new T.ShaderMaterial({
-      transparent:true,depthWrite:false,
-      vertexShader:`varying vec2 p;
-        void main(){
-          p=uv*2.-1.;
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    const outline=new T.ShaderMaterial({
+      side:1, // THREE.BackSide
+      vertexShader:`void main(){
+          vec3 out_=normalize(position-vec3(0.,.35,0.)+vec3(1e-4));
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position+out_*.035,1.);
         }`,
-      fragmentShader:`varying vec2 p;
+      fragmentShader:`void main(){gl_FragColor=vec4(.04,.03,.1,1.);}`
+    });
+    const near=facets(0xffffff), far=facets(0xb06ae0);
+    const blade=crystal([[0,-.1],[.17,.16],[.11,.62],[0,1.2]],4,.35,.7);
+    const heart=crystal([[0,-.8],[.52,-.52],[.76,0],[.52,.52],[0,.8]],8,.5);
+    function gem(parent,geo,material){
+      const g=node(parent);
+      g.add(new T.Mesh(geo,material),new T.Mesh(geo,outline));
+      return g;
+    }
+    const halo=new T.Mesh(new T.PlaneGeometry(5.6,5.6),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:live,
+      vertexShader:`varying vec2 p;
+        void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p; uniform float clock,heat;
         void main(){
-          float r=length(p);
-          float beam=exp(-abs(p.y)*75.)*.58;
-          float glow=pow(max(0.,1.-r),2.);
-          gl_FragColor=vec4(mix(vec3(.32,.08,1.),vec3(.1,.93,1.),glow+beam),
-            glow+beam*max(0.,1.-r));
+          float r=length(p), rays=.5+.5*sin(atan(p.y,p.x)*14.+clock*.7);
+          float glow=pow(max(0.,1.-r),2.2)*(.75+.35*rays+heat*.6);
+          gl_FragColor=vec4(mix(vec3(.3,.1,1.),vec3(.95,.25,.85),heat),min(1.,glow));
         }`
     }));
-    halo.position.z=-.85;
+    halo.position.z=-1.6;
     root.add(halo);
-    const shards=Array.from({length:22},()=>gem(root));
-    // Two broken arcs of electricity track the larger fragments.
-    const arcs=[0x89ffff,0xff98fa].map(color=>{
-      const path=new T.BufferGeometry();
-      path.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(32*6),3));
-      const arc=new T.LineSegments(path,new T.LineBasicMaterial({color}));
-      arc.frustumCulled=false;
-      root.add(arc);
-      return path.attributes.position;
+    const core=gem(root,heart,near);
+    const lens={open:{value:0},look:{value:null},...live};
+    lens.look.value=halo.position.clone().set(0,0,0);
+    const eye=new T.Mesh(new T.PlaneGeometry(1.72,1.72),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:lens,
+      vertexShader:`varying vec2 p;
+        void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p; uniform float open,heat; uniform vec3 look;
+        void main(){
+          float arch=1.-p.x*p.x/.81;
+          float top=min(.6*arch,.1+.42*abs(p.x))*open, low=.5*arch*open;
+          float d=arch<0.?1.:max(p.y-top,-p.y-low);
+          float ink=1.-smoothstep(.07,.085,d);
+          vec2 q=p-look.xy;
+          float r=length(q);
+          vec3 color=mix(vec3(.5,.04,.42),vec3(.13,.03,.26),smoothstep(.3,.62,r));
+          color=mix(vec3(1.,.1,.42),color,smoothstep(.355,.37,r));
+          color=mix(mix(vec3(1.,.86,.25),vec3(1.),heat),color,smoothstep(.235,.25,r));
+          float slit=.075*(1.-q.y*q.y/.13)*(1.+heat);
+          color=mix(color,vec3(.04,.02,.1),(1.-smoothstep(slit-.01,slit+.01,abs(q.x)))*step(q.y*q.y,.13));
+          color+=vec3(.5,.95,1.)*smoothstep(-.05,-.035,d);
+          color=mix(color,vec3(.04,.03,.1),smoothstep(-.012,.0,d));
+          gl_FragColor=vec4(color,ink);
+        }`
+    }));
+    eye.position.z=1.6;
+    eye.renderOrder=2;
+    root.add(eye);
+    // Every other front blade is a long spike. Shorter ones fill the gaps behind.
+    const blades=Array.from({length:16},(_,i)=>{
+      const front=i%2===0, spoke=node(root);
+      const g=gem(spoke,blade,front?near:far);
+      return {g,spoke,front,i,angle:i*tau/16,long:(i%4===0?1.62:front?.86:1.02)+.16*Math.sin(i*2.4)};
     });
-    return ({a,t})=>{
-      const spin=t*.52+a*2, burst=smooth((a-.8)/.2);
-      core.rotation.set(.14*Math.sin(t),spin*1.7,-.19+.15*Math.sin(t*.84),'ZXY');
-      halo.scale.setScalar(1+.06*Math.sin(t*4));
-      shards.forEach((s,i)=>{
-        const angle=spin+i*tau/10+(i>=10?t*.42:0);
-        const r=(i<10?.94:1.23)+.09*Math.sin(i*5+t*2)+burst*.6;
-        const size=i<10?.15+.095*Math.cos(i*3.1):.038+.028*Math.sin(i*7);
-        s.position.set(Math.cos(angle)*r,Math.sin(angle)*r*.84,.46*Math.sin(angle+i*3));
-        s.rotation.set(.25*Math.sin(i+t),spin*3+i,angle-.88);
-        s.scale.set(size*.73,size,size*.73);
-      });
-      arcs.forEach((points,j)=>{
-        for(let k=0;k<32;k++){
-          const i=Math.floor(k/8)+j*5;
-          const from=shards[i].position,to=shards[i+1].position;
-          for(let end=0;end<2;end++){
-            const u=(k%8+end)/8;
-            const jitter=.047*Math.sin(u*Math.PI)*Math.sin((k+end)*37+Math.floor(t*12)*9);
-            points.setXYZ(k*2+end,mix(from.x,to.x,u)+jitter,mix(from.y,to.y,u)-jitter,mix(from.z,to.z,u));
-          }
-        }
-        points.needsUpdate=true;
+    const dust=Array.from({length:12},()=>gem(root,blade,near));
+    let cracked=null;
+    return ({a,t,fight,shatter=0})=>{
+      const u=fight?.ray?.u ?? 0;
+      const heat=fight && !shatter ? smooth(u/.18)*(1-smooth((u-.3)/.2)) : 0;
+      const flare=fight ? smooth((u-.18)/.06)*(1-smooth((u-.3)/.4)) : 0;
+      live.clock.value=t;
+      live.heat.value=heat;
+      live.hurt.value=fight?.hit || 0;
+      if(!fight?.finisher) cracked=null;
+      else cracked??=t;
+      const lost=cracked===null ? 0 : Math.min(1,(t-cracked)/1.1);
+      const grown=smooth((a-.06)/.2)*(1-smooth(shatter/.3));
+      core.scale.setScalar(Math.max(.001,grown*(1+.05*Math.sin(t*3)+.1*heat)));
+      core.rotation.set(.2*Math.sin(t*.8),t*.5,0);
+      halo.scale.setScalar(Math.max(.001,grown*(1+.25*flare)+shatter));
+      const blink=1-Math.max(0,1-Math.abs((t%3.4)-1.7)*9);
+      lens.open.value=fight ? smooth(fight.t/.22)*blink*(1-.8*fight.hit)*(1-.2*heat) : 0;
+      if(fight) lens.look.value.set(
+        Math.max(-.3,Math.min(.3,(fight.x-fight.boss.x)/innerWidth*.9)),-.13+.03*Math.sin(t*2),0);
+      eye.scale.setScalar(Math.max(.001,grown*(1+.12*heat)));
+      for(const {g,spoke,front,i,angle,long} of blades){
+        const x=Math.max(0,Math.min(1,(a-.12-i*.023)/.17)), landed=x*x*x;
+        const breaks=i%5===1 ? lost : 0;
+        const away=Math.max(shatter,breaks);
+        spoke.rotation.z=angle+(front?1:-1)*t*.16+(1-landed)*1.7+away*(i%2?.7:-.7);
+        g.position.set(0,.5+(1-landed)*9-.13*heat+.26*flare+away*(2.4+1.3*Math.sin(i*7)),front?.1:-.5);
+        g.rotation.set(front?.22:-.1,.5*Math.sin(t*.9+i*2)+away*9,(front?-.2:.2)+away*4*Math.sin(i*3));
+        const s=Math.max(.001,x>0 ? 1-away : 0);
+        g.scale.set(s,s*long,s);
+      }
+      dust.forEach((g,i)=>{
+        const angle=i*tau/12-t*(.35+.05*(i%3)), r=1.95+.22*Math.sin(i*5+t)+shatter*3;
+        g.position.set(Math.cos(angle)*r,Math.sin(angle)*r*.8,.6*Math.sin(angle*2+i));
+        g.rotation.set(t+i,t*1.4,angle);
+        g.scale.setScalar(Math.max(.001,(.1+.07*Math.sin(i*4))*smooth((a-.4)/.25)*(1-shatter)));
       });
     };
   }
@@ -332,7 +375,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     };
   }
   // Half-width and half-height of each boss, in its own units.
-  const extents=[[1.15,1.15],[2.7,1.25],[1.35,1.9],[2.1,1.5],[2.6,1.5],[6.4,1.1],[1.8,2.1],[2.5,1.8]];
+  const extents=[[1.3,1.3],[2.7,1.25],[1.35,1.9],[2.1,1.5],[2.6,1.5],[6.4,1.1],[1.8,2.1],[2.5,1.8]];
   // During a fight the visitor flies the ship, so the scripted pass gives way.
   function steer(ship,pose,fight){
     const k=smooth(fight.k);
@@ -355,12 +398,17 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
   function draw(frame,ship,pose,t,w,h,fight){
     if(!frame){
       if(fight) steer(ship,pose,fight);
+      if(fight?.over && current && current===cache[0]){
+        card.hidden=true;
+        current.animate({a:1,t,fight,shatter:1-fight.k});
+        return;
+      }
       if(current) current.root.visible=false;
       current=null;
       card.hidden=true;
       return;
     }
-    const {st,a,x,y,r}=frame, i=st.idx;
+    const {st,a}=frame, i=st.idx;
     if(current!==cache[i] || !current){
       if(current)current.root.visible=false;
       prepare(i);
@@ -379,13 +427,13 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     const fly=smooth(a/.6);
     const sway=Math.sin(a*Math.PI)*fade;
     const side=i%2?1:-1;
-    const size=[0,.119,.146,.157,.126,.117,.136,.178][i];
+    const size=[.15,.119,.146,.157,.126,.117,.136,.178][i];
     const px=[0,.36-.55*a,.17*Math.cos(a*4),-.26+.39*a,.32-.52*a,0,-.3+.53*a,.38-.46*a][i];
-    const py=[0,.07+.31*pass,.09,.07,.02+.23*pass,.08,.18-.09*fly,.09][i];
+    const py=[.06,.07+.31*pass,.09,.07,.02+.23*pass,.08,.18-.09*fly,.09][i];
     card.style.opacity=String(smooth(a/.11)*smooth((.95-a)/.19));
-    root.position.set(i?w*px:x-w/2,i?h*py:h/2-y,-1450);
-    root.scale.setScalar(i?u*size*(.28+.72*fly+pass*.52)*fade:r*.87*fade);
-    animate({a,t});
+    root.position.set(w*px,h*py,-1450);
+    root.scale.setScalar(u*size*(.28+.72*fly+pass*.52)*fade);
+    animate({a,t,fight});
     if(fight){
       root.position.x+=fight.dx;
       root.position.y+=fight.dy;

@@ -70,10 +70,10 @@ strong, b { font-weight: 400; }
   .js body {
     cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cg stroke='%230e0a16' stroke-width='6'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 2v6M16 24v6M2 16h6M24 16h6'/%3E%3C/g%3E%3Cg stroke='%23ffd23f' stroke-width='2.5'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 2v6M16 24v6M2 16h6M24 16h6'/%3E%3C/g%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2' fill='%23ff4b3e'/%3E%3C/svg%3E") 16 16, crosshair;
   }
-  .js .page, .js .panel, .js .bubble, .js .cover > *, .js .caption, .js .hud, .js .route, .js .odo { cursor: auto; }
+  .js .page, .js .panel, .js .cover > *, .js .caption, .js .hud, .js .route, .js .odo { cursor: auto; }
 }
 
-/* ---------- buttons, captions, bubbles ---------- */
+/* ---------- buttons, captions ---------- */
 
 .btn {
   display: inline-flex; align-items: center; gap: .4em;
@@ -88,7 +88,6 @@ strong, b { font-weight: 400; }
 .btn:hover { transform: translate(-1px, -2px) rotate(-1deg); box-shadow: 6px 6px 0 var(--ink); }
 .btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
 .btn-sm { font-size: 16px; padding: .4em .7em .34em; box-shadow: 3px 3px 0 var(--ink); }
-.btn-lg { font-size: 26px; padding: .4em 1em .34em; box-shadow: 6px 6px 0 var(--ink); }
 .btn-hot { background: var(--yellow); }
 
 .caption {
@@ -100,24 +99,6 @@ strong, b { font-weight: 400; }
   font: 400 16px/1.15 var(--hand); letter-spacing: .07em; text-transform: uppercase;
   transform: rotate(-1deg);
 }
-
-.bubble {
-  position: relative; z-index: 2;
-  display: grid; place-items: center;
-  width: 100%; aspect-ratio: 3 / 2;
-  padding: var(--pad);
-  background: var(--cloud) center / 100% 100% no-repeat;
-  filter: drop-shadow(7px 7px 0 var(--ink));
-  color: var(--ink); text-align: center;
-  font: 400 clamp(16px, 1.45vw, 21px)/1.22 var(--hand);
-  min-width: 0;
-}
-.bubble b { color: #056556; }
-.tail-bl { --cloud: url(../img/bubble-bl.svg); --pad: 9% 13% 15% 15%; --tip: 7% 97%; }
-.tail-br { --cloud: url(../img/bubble-br.svg); --pad: 9% 15% 15% 13%; --tip: 93% 97%; }
-.tail-tl { --cloud: url(../img/bubble-tl.svg); --pad: 15% 13% 9% 15%; --tip: 7% 3%; }
-.tail-tr { --cloud: url(../img/bubble-tr.svg); --pad: 15% 15% 9% 13%; --tip: 93% 3%; }
-.bubble-hey { font-family: var(--display); font-size: clamp(26px, 2.6vw, 38px); letter-spacing: .03em; }
 
 .sfx {
   position: absolute; z-index: 3;
@@ -394,10 +375,6 @@ html.lite .menu::backdrop { background: #050311f2; backdrop-filter: none; }
 /* Hidden layers share the panel's grid cell, so they must not catch clicks meant for what is showing. */
 .js [data-at]:not(.on) { pointer-events: none; }
 .js [data-at].on { opacity: 1; }
-.js .bubble[data-at] { transform: scale(.3) rotate(-4deg); }
-.js .bubble[data-at] { transform-origin: var(--tip); }
-.js .bubble[data-at]:not(.on) { transition-duration: .15s; }
-.js .bubble[data-at].on { transform: none; }
 .js .sfx[data-at] { transform: rotate(-12deg) scale(.15); transition: opacity .15s, transform .5s cubic-bezier(.2, 1.7, .35, 1); }
 .js .sfx[data-at].on { transform: rotate(-12deg) scale(1); }
 .js .sfx-r[data-at] { transform: rotate(9deg) scale(.15); }
@@ -831,16 +808,7 @@ html:not(.js) :is(.finale-glare, .finale-ring, .finale-white, .finale-line, .fin
 .c-flow.on .cz-key { animation: cz-key 9s var(--d) infinite; }
 .c-flow.on .cz-lens { animation: cz-lens 3s infinite; }
 
-.c-flow.on .ms-cursor { animation: cursor 3s ease-in-out infinite; }
-.c-flow.on .ms-press { animation: press 3s infinite; }
-.ms-spark, .ms-note { opacity: 0; }
-.c-flow.on .ms-spark { animation: spark 3s infinite; }
-.c-flow.on .ms-note { animation: note 3s infinite; }
 
-@keyframes cursor { 0% { transform: translate(40px, 30px); } 40%, 60% { transform: translate(0, 0); } 45% { transform: translate(0, 0) scale(.85); } 100% { transform: translate(40px, 30px); } }
-@keyframes press { 0%, 42%, 50%, 100% { transform: none; } 45% { transform: scale(.94); } }
-@keyframes spark { 0%, 44% { transform: scale(0); opacity: 0; } 50% { transform: scale(1.25); opacity: 1; } 62% { transform: scale(1); opacity: 1; } 75%, 100% { opacity: 0; } }
-@keyframes note { 0%, 48% { transform: translateY(12px); opacity: 0; } 56%, 88% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 @keyframes dash { to { stroke-dashoffset: -26; } }
 @keyframes load { 0% { transform: none; opacity: 1; } 45% { transform: translateY(74px) scale(.6); opacity: 0; } 100% { transform: translateY(74px) scale(.6); opacity: 0; } }
 @keyframes stream { 0% { transform: scaleX(0); } 30%, 85% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
@@ -1146,12 +1114,6 @@ html:not(.js) .flight-path, html:not(.js) .flight-ship,
   .js .pin { padding-left: 14px; padding-right: 30px; }
   .odo span { display: none; }
   .js .odo { bottom: 10px; left: 10px; padding: 4px 10px; gap: 8px; }
-
-
-  .bubble:nth-child(odd) { --cloud: url(../img/bubble-tr.svg); --pad: 15% 15% 9% 13%; --tip: 93% 3%; justify-self: start; }
-  .bubble:nth-child(even) { --cloud: url(../img/bubble-tl.svg); --pad: 15% 13% 9% 15%; --tip: 7% 3%; justify-self: end; }
-  .bubble:nth-child(2) { width: 92%; --pad: 17% 14% 12%; }
-  .bubble-hey:nth-child(n) { width: 58%; font-size: 26px; }
 
   .flow { grid-auto-flow: row; gap: 8px; }
   .flow li { flex-direction: row; text-align: left; gap: 10px; }

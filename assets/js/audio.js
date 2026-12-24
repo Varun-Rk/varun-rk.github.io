@@ -215,7 +215,7 @@
   }
 
   const attacks = [
-    () => { play('glass',.43,.86); play('scan',.20,1.3,.12); }, // Prism storm
+    () => refract(),
     () => { play('pass',.7,1.4); play('shot',.36,1.32,.15); },
     () => { play('lock',.64,.72); play('charge',.29,.79,.09); },
     () => play('thrust',.85,.68),
@@ -241,6 +241,13 @@
     source.onended = () => voices.delete(source);
     source.start(time);
     source.stop(end);
+  }
+
+  // White light, then one note for each colour.
+  function refract() {
+    play('charge',.3,1.3);
+    play('glass',.34,.9,.42);
+    [523,587,659,784,880,1047].forEach((pitch,i) => tone(pitch,.055,.5,.45+i*.05));
   }
 
   // A two-note horn that drops in pitch as the train goes by.
@@ -438,7 +445,8 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
-    express,
+    express, refract,
+    clink: n => play('glass',.2+.03*n,1.5-.12*n),
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {
       if (to<from) {

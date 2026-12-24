@@ -530,9 +530,7 @@
       ctx.fill();
     }
 
-    if (flat <= 0) return;
-    ctx.save();
-    ctx.globalAlpha = flat;
+    if (!flat) return;
     if (r > 10) {
       ctx.save();
       ctx.translate(x, y);
@@ -549,7 +547,6 @@
       ctx.arc(x, y, r, 0, TAU);
       ink(Math.max(1.5, r * 0.02));
     }
-    ctx.restore();
   }
 
   /* ---------- planets ---------- */
@@ -1870,6 +1867,19 @@
     if (!stars.length || Math.abs(stars.length - (W * H) / 2300) > 120) initStars();
   }
 
+  function lightSky() {
+    const flash = window.VMBattle?.glare;
+    if (!flash) return;
+    const reach = Math.max(W, H) * .6, glow = ctx.createRadialGradient(flash.x, flash.y, 0, flash.x, flash.y, reach);
+    glow.addColorStop(0, flash.color);
+    glow.addColorStop(1, 'transparent');
+    ctx.save();
+    ctx.globalAlpha = .42 * flash.power;
+    ctx.fillStyle = glow;
+    ctx.fillRect(-40, -40, W + 80, H + 80);
+    ctx.restore();
+  }
+
   function render(s) {
     boil = reduce ? 0 : Math.floor(s.time / 125);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1885,6 +1895,8 @@
     const nw = nebula.w * zoom, nh = nebula.h * zoom;
     ctx.drawImage(nebula.image, (W - nw) / 2 - s.pointer.x * W * 0.05, (H - nh) / 2 - s.pointer.y * H * 0.04, nw, nh);
 
+    lightSky();
+
     let sunNear = 0;
     const planets = [];
     let sunStage = null;
@@ -1899,31 +1911,26 @@
     const approachSun = chapter?.id === 'ch-sun' ? easeInOut(chapter.p) : chapter?.id === 'contact' ? 1 : 0;
     const sunR = lerp(lerp(rFar, Math.min(W,H)*.49, approachSun), Math.max(W,H)*.56, sunNear);
     const sunX = lerp(vp.x, W / 2, sunNear), sunY = lerp(vp.y, H * 0.48, sunNear);
-    // The engine room and aperture are painted on this canvas, below the 3D layer,
-    // so the Sun has to drop back to the illustration to stay behind them.
-    const painted = ['ch-engine', 'ch-vision', 'ch-road'].includes(chapter?.id);
-    const solid = !orbit?.available() || s.stages[0].p <= window.VMLaunch.HIT ? 0
-      : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * 16) : 1;
-    const flat = clamp(2 - solid * 2);
-    const sun = solid ? { x: sunX, y: sunY, r: sunR, approach: approachSun, alpha: clamp(solid * 2) } : null;
+    const solid = orbit?.available() && s.stages[0].p > window.VMLaunch.HIT;
+    const sun = solid ? { x: sunX, y: sunY, r: sunR, approach: approachSun } : null;
     if (approachSun) {
       ctx.fillStyle = `rgba(21,4,22,${approachSun*.94})`;
       ctx.fillRect(0,0,W,H);
-      prominences(sunX,sunY,sunR,s.time,approachSun*(1-sunNear)*flat);
+      if (!solid) prominences(sunX,sunY,sunR,s.time,approachSun*(1-sunNear));
     }
-    if (!orbit || s.stages[0].p > window.VMLaunch.HIT) drawSun(sunX, sunY, sunR, sunNear, s.time, flat);
+    if (!orbit || s.stages[0].p > window.VMLaunch.HIT) drawSun(sunX, sunY, sunR, sunNear, s.time, !solid);
 
     // No stars streak across the inside of the ship.
     const { ENTER, LEAVE } = window.VMEngineRoom;
-    const engine = chapter?.id === 'ch-engine', built = engine && orbit?.available();
+    const engine = chapter?.id === 'ch-engine', built = engine && orbit?.available(), lens = chapter?.id === 'ch-vision';
     const sky = built ? clamp(Math.max(ENTER - chapter.p, chapter.p - LEAVE) * 30 + .3)
-      : painted && chapter.id !== 'ch-road' ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * (engine ? 9 : 16)) : 1;
+      : engine || lens ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * (engine ? 9 : 16)) : 1;
     s.sky = sky;
     s.horizon = vp.y / H;
     const starlight = !engine ? 1 - approachSun : built && chapter.p > .5 ? 1 : sky;
     if (starlight) drawStars(s.speed, s.dt, starlight, s.time, reduce ? 0 : 1 - s.underway);
     if (engine && !built) engineRoom(chapter.p,s.time);
-    if (chapter?.id === 'ch-vision' && !orbit?.available()) aperture(chapter.p);
+    if (lens && !orbit?.available()) aperture(chapter.p);
 
     const worlds = planets.map(st => drawPlanet(st.type, st.p, orbit?.available())).filter(Boolean);
     for (const st of s.stages) if (st.type === 'belt') drawBelt(st.p);
@@ -1946,11 +1953,8 @@
       if (st.blast && st.p < st.blast.p - 0.04) st.blast = null;
       if (st.blast) { drawBlast(st, s.time, useScenes); continue; }
       if (st.p <= 0 || st.p >= 0.9) continue;
-      if (useScenes && st.p < .5) {
-        const pose=approach(st.p,st.side);
-        const r=st.R*pose.k;
-        s.encounter={st,a:st.p/IMPACT,x:W/2+pose.x,y:H/2+pose.y,r};
-      } else if (!useScenes) drawMeteor(st, s.time);
+      if (useScenes && st.p < .5) s.encounter={st,a:st.p/IMPACT};
+      else if (!useScenes) drawMeteor(st, s.time);
       const a = inbound(st.p);
       dodge += -st.side * easeInOut(clamp((a - 0.45) / 0.55)) * (1 - clamp((st.p - IMPACT) / 0.2));
       if (st.p < IMPACT - 0.01 && !reduce && !window.VMBattle) {

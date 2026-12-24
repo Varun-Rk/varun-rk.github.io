@@ -24,7 +24,7 @@
     at: progress => (progress - CUT) / SPAN
   };
 
-  window.createLaunch = ({ T, renderer, scene, camera, ship, flames, heatExhaust, earth, atmosphere }) => {
+  window.createLaunch = ({ T, renderer, scene, heavens, camera, ship, flames, heatExhaust, earth, atmosphere }) => {
     const set = new T.Group();
     scene.add(set);
 
@@ -257,6 +257,9 @@
         atmosphere.uniforms.fade.value = 1;
       }
       ship.visible = set.visible = false;
+      renderer.render(heavens, camera);
+      renderer.autoClear = false;
+      renderer.clearDepth();
       renderer.render(scene, camera);
 
       hidden.length = 0;
@@ -298,7 +301,6 @@
       flare.uniforms.heat.value = engine.heat || 0;
       flare.uniforms.power.value = engine.bloom;
       warp.uniforms.aspect.value = w / h;
-      renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(scene, lens);
       renderer.autoClear = true;

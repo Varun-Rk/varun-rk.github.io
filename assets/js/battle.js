@@ -50,7 +50,23 @@
   // The 3D renderer reads the poses below. Input, damage and timing live here.
   const ATTACKS = [
     { name: 'Refraction', word: 'Split!', win: 'Shattered!',
-      move(f, e) { f.pose.roll = Math.sin(f.t * 5) * .12 * e; }
+      // White light crosses to a floating prism, which throws a rainbow over the ship from alternate sides.
+      lead(f) {
+        const EVERY = 2, RUN = 1.7, HIT = RUN * .34;
+        const at = f.landed ? f.held + HIT : HIT * clamp(f.t / CAST), n = Math.floor(at / EVERY);
+        if (f.ray?.n !== n) {
+          f.ray = { n, side: f.x < W * .3 ? 1 : f.x > W * .7 ? -1 : n % 2 ? -1 : 1 };
+          if (n) Audio.refract();
+        }
+        f.ray.u = (at - n * EVERY) / RUN;
+      },
+      move(f, e, dt) {
+        const { u, side } = f.ray, wash = clamp((u - .3) / .05) * clamp((.95 - u) / .25);
+        f.ray.wash = wash * e;
+        f.x = clamp(f.x - side * W * .22 * wash * dt, 60 * U, W - 60 * U);
+        f.pose.roll = -side * .3 * wash + Math.sin(f.t * 41) * .05 * wash;
+        f.pose.y = Math.sin(f.t * 53) * 5 * U * wash;
+      }
     },
     { name: 'Stinger shock', word: 'Zapped!', win: 'Grounded!',
       move(f, e) { f.pose.roll = f.held * 9 * e; f.pose.y = Math.sin(f.t * 31) * 7 * U * e; }
@@ -436,6 +452,15 @@
       if (!fight && !sparks.length && !booms.length) return null;
       return { bolts, sparks, booms, unit: U, charge: fight ? clamp(fight.t / CAST) : 0 };
     },
+    // The brightest explosion right now, for whatever it should light up.
+    get glare() {
+      let best = null;
+      for (const { x, y, r, color, life, age } of booms) {
+        const power = age < 0 || age > life ? 0 : (1 - age / life) ** 2 * Math.min(1, r / (130 * U));
+        if (power > (best?.power || .02)) best = { x, y, color, power };
+      }
+      return best;
+    },
     // The click that ends a fight must not also fire a free-flight shot.
     get justEnded() { return performance.now() - endedAt < 500; },
     start, cancel,
@@ -459,7 +484,10 @@
       idle = false;
     },
     draw(ms) {
-      if (fight || sparks.length || words.length || booms.length) { draw(seconds(ms)); idle = false; }
+      const quiet = !fight && !sparks.length && !words.length && !booms.length;
+      // Even an empty layer this size costs the browser time to blend.
+      canvas.hidden = quiet && idle;
+      if (!quiet) { draw(seconds(ms)); idle = false; }
       else if (!idle) { ctx.clearRect(0, 0, W, H); idle = true; }
     }
   };

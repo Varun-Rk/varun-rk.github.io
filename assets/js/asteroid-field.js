@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const START = .17, LEAVE = .84, LENGTH = 300;
-  const { clamp, smooth, eye } = window.VMFlythrough;
+  const { smooth, eye } = window.VMFlythrough;
   const pace = (LENGTH - 4) / (LEAVE - START);
   const ahead = p => (START - p) * pace;
   // The clear channel through the rocks.

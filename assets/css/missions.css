@@ -348,7 +348,7 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
 
 #battle { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 /* The fight draws its own crosshair, so hide the page's cursor everywhere but on controls. */
-.js body.fighting, .js .fighting :is(.page, .panel, .bubble, .caption, .hud, .route, .odo) { cursor: none; }
+.js body.fighting, .js .fighting :is(.page, .panel, .caption, .hud, .route, .odo) { cursor: none; }
 .fighting { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .fighting :is(a, button) { cursor: pointer; }
 .fighting :is(.odo, .encounter-title small) { visibility: hidden; }

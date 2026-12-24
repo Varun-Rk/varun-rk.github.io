@@ -13,18 +13,41 @@
     return;
   }
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias });
-  const scene = new T.Scene();
+  // The Sun and the planets sit in their own scene, drawn first so everything else passes in front.
+  const scene = new T.Scene(), heavens = new T.Scene();
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
   camera.position.z = 5000;
   const ship = new T.Group();
   scene.add(ship, new T.HemisphereLight(0xfffaff, 0x6772bb, 1.7));
   function light(color, intensity, x, y, z) {
-    const sun = new T.DirectionalLight(color, intensity);
-    sun.position.set(x, y, z);
-    scene.add(sun);
+    const lamp = new T.DirectionalLight(color, intensity);
+    lamp.position.set(x, y, z);
+    scene.add(lamp);
+    return lamp;
   }
   light(0xffe4bf, 2.4, 4, 7, 3);
   light(0x63dfff, 3, -5, 1, -4);
+  // Swings to face whatever just went off.
+  const flash = light(0xffffff, 0, 0, 1, 1);
+  // Explosions, the cannons and the boss's attack compete, and the strongest one lights the ship.
+  function setFlash(s, pose) {
+    const f = s.fight, boom = window.VMBattle?.glare;
+    let power = 0;
+    const shine = (strength, color, x, y, z) => {
+      if (strength <= power) return;
+      power = strength;
+      flash.color.set(color);
+      flash.position.set(x, y, z).normalize();
+    };
+    shine(s.flash * 2.5, 0xfff4dc, 0, .8, .6);
+    if (f && !f.over) {
+      const x = f.boss.x - pose.x, y = pose.y - f.boss.y;
+      shine(f.e * (1.5 + .5 * Math.sin(f.t * 9)), f.view.accent, x, y, h * .3);
+      shine(f.muzzle * 2.6, f.finisher ? 0xffd23f : f.view.accent, 0, .5, 1);
+    }
+    if (boom) shine(boom.power * 7, boom.color, boom.x - pose.x, pose.y - boom.y, h * .3);
+    flash.intensity = power;
+  }
 
   const white = 0xfff2d8, red = 0xff4821, iron = 0x45516d, black = 0x11152b;
   const ink = new T.LineBasicMaterial({ color: 0x0a0b1c });
@@ -179,9 +202,9 @@
 
   // Bend two UV grids into an oblate globe and an annulus in the same local space.
   const saturn = new T.Group();
-  scene.add(saturn);
+  heavens.add(saturn);
   const saturnUniforms = { phase:{value:0}, fade:{value:1}, ice:{value:0} };
-  const sunlight = `
+  const saturnLight = `
     varying vec3 point,viewDir;
     uniform float phase, fade, ice;
     const vec3 sun = vec3(.48,.64,.60);
@@ -204,7 +227,7 @@
           viewDir=normalize(vec3(0.,0.,1.)*normalMatrix);
           gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
         }`,
-      fragmentShader:sunlight+shader
+      fragmentShader:saturnLight+shader
     });
     const mesh=new T.Mesh(new T.PlaneGeometry(2,2,160,rings?1:80),material);
     mesh.frustumCulled=false;
@@ -275,13 +298,13 @@
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`;
   const star=new T.Group();
-  scene.add(star);
-  const solarTime={value:0}, solarFade={value:1};
+  heavens.add(star);
+  const solarTime={value:0};
   const photosphere=new T.Mesh(globe(),new T.ShaderMaterial({
-    transparent:true,uniforms:{clock:solarTime,fade:solarFade},vertexShader:bodyVertex,
+    transparent:true,uniforms:{clock:solarTime},vertexShader:bodyVertex,
     fragmentShader:terrain+`
       varying vec3 local,view;
-      uniform float clock,fade;
+      uniform float clock;
       void main(){
         vec3 p=normalize(local);
         float mu=max(0.,normalize(view).z);
@@ -294,18 +317,18 @@
         vec3 color=mix(vec3(.67,.064,.016),vec3(1.,.46,.025),smoothstep(.16,.52,fire));
         color=mix(color,vec3(1.,.97,.62),smoothstep(.42,.86,fire));
         color+=vec3(1.,.85,.31)*pow(1.-mu,9.);
-        gl_FragColor=vec4(color,fade);
+        gl_FragColor=vec4(color,1.);
       }`
   }));
   star.add(photosphere);
   // The translucent corona sits behind the globe. Its rays stretch radially.
   const corona=new T.Mesh(new T.PlaneGeometry(3.8,3.8),new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{clock:solarTime,fade:solarFade},
+    transparent:true,depthWrite:false,uniforms:{clock:solarTime},
     vertexShader:`varying vec2 p;
       void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader:terrain+`
       varying vec2 p;
-      uniform float clock,fade;
+      uniform float clock;
       void main(){
         float r=length(p);
         if(r<.995 || r>1.9) discard;
@@ -315,7 +338,7 @@
         float flare=exp(-d*(32.-17.*rays));
         float halo=exp(-d*4.8)*(.3+.42*rays);
         vec3 color=mix(vec3(1.,.21,.03),vec3(1.,.91,.36),flare);
-        gl_FragColor=vec4(color,min(1.,halo+flare)*(1.-smoothstep(1.6,1.9,r))*fade);
+        gl_FragColor=vec4(color,min(1.,halo+flare)*(1.-smoothstep(1.6,1.9,r)));
       }`
   }));
   corona.position.z=-.02;
@@ -341,12 +364,10 @@
       star.position.set(sun.x-w/2,h/2-sun.y,-4200);
       star.scale.setScalar(sun.r);
       solarTime.value=time;
-      solarFade.value=sun.alpha;
       photosphere.rotation.set(.16,time*.027+sun.approach*.78,-.24,'ZXY');
       eruptions.forEach((arc,i)=>{
         arc.rotation.x=.72+.36*Math.sin(time*.31+i);
-        arc.scale.setScalar(Math.max(.001,sun.alpha));
-        arc.scale.x*=1.16+.32*Math.sin(time*.56+i*4);
+        arc.scale.x=1.16+.32*Math.sin(time*.56+i*4);
       });
     }
     boulder.visible=saturn.visible=false;
@@ -472,14 +493,14 @@
     camera.zoom=zoom;
     camera.updateProjectionMatrix();
   }
-  const launchFilm=window.createLaunch({T,renderer,scene,camera,ship,flames,heatExhaust,earth,atmosphere});
+  const launchFilm=window.createLaunch({T,renderer,scene,heavens,camera,ship,flames,heatExhaust,earth,atmosphere});
   const flythrough={
     'ch-engine':{leave:window.VMEngineRoom.LEAVE, ...window.createEngineRoom({T,renderer,scene})},
     'ch-vision':{leave:window.VMCameraLens.LEAVE, ...window.createCameraLens({T,renderer,scene})},
     'ch-road':{leave:window.VMAsteroidField.LEAVE, ...window.createAsteroidField({T,renderer,scene})}
   };
   const boulder=flythrough['ch-road'].straggler;
-  scene.add(boulder);
+  heavens.add(boulder);
   let w,h;
   function resize(width,height){
     w=width;h=height;
@@ -547,6 +568,7 @@
       ship.scale.multiplyScalar(1+.1*s.roll.swell);
     }
     effects(s.fight,pose,w,h,window.VMBattle?.effects);
+    setFlash(s,pose);
     const film=window.VMLaunch.at(progress);
     if(!reduce && film>=0 && film<1){
       aim(1);
@@ -562,11 +584,13 @@
       : s.sky*Math.max(s.roll?.swell || 0,s.cruise,s.boost,smooth(s.warp*1.5-.2));
     if(rush>.01) launchFilm.tunnel(rush,time,w,h);
     renderer.autoClear=rush<=.01;
+    renderer.clearDepth();
+    renderer.render(heavens,camera);
+    renderer.autoClear=false;
     const place=reduce ? null : flythrough[s.chapter?.id];
     if(place && s.chapter.p<place.leave){
       renderer.clearDepth();
       place.draw(s.chapter.p,time,w,h,s.horizon,s.pointer);
-      renderer.autoClear=false;
     }
     renderer.clearDepth();
     renderer.render(scene,camera);
@@ -574,14 +598,15 @@
     return true;
   }
   // Built and compiled between frames while the visitor reads the opening screen.
-  const warm=async object=>{
+  const warm=async (object,stage=scene)=>{
     if(!object || context.isContextLost()) return;
-    await quality.warm(renderer,scene,camera,object);
+    await quality.warm(renderer,stage,camera,object);
     renderer.setViewport(0,0,w,h);
   };
   const jobs=[
     ()=>warm(launchFilm.set),
     ()=>warm(effects.prepareArms()),
+    ...heavens.children.map(child=>()=>warm(child,heavens)),
     ...scene.children.filter(child=>!child.isLight && child!==ship && child!==earth && child!==launchFilm.set).map(child=>()=>warm(child)),
     ...window.encounterTitles.flatMap((_,i)=>[()=>warm(encounter?.prepare(i)),()=>warm(effects.prepare(i))])
   ];

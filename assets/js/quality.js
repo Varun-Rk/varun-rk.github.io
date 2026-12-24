@@ -3,14 +3,17 @@
 (() => {
   'use strict';
   const SHARE = [1, .55, .3, .16];
-  // HD draws up to 1.5 times per point on a 5K screen, and at full Retina on a laptop.
-  const HD_SHARE = 3.8, HD_SLOW_MS = 19;
+  // On a 5K screen these draw 1.5, 1.2 and 1 pixels per point. The first is full Retina on a laptop.
+  const HD_SHARES = [3.8, 2.5, 1.7], HD_SLOW_MS = 19, RETRY_AFTER = 18;
   const SLOW_MS = 23, WINDOW_MS = 1100;
   const listeners = [];
   let level = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4 ? 1 : 0;
-  try { level = Math.max(level, Math.min(3, Number(sessionStorage.getItem('quality')) || 0)); } catch {}
-  let hd = level === 0;
-  try { hd = hd && sessionStorage.getItem('hd') !== '0'; } catch {}
+  // The slowdown may have been another program, so each load tries one step sharper than the last ended.
+  try {
+    level = Math.max(level, Math.min(3, Number(sessionStorage.getItem('quality')) || 0) - 1);
+    sessionStorage.setItem('quality', level);
+  } catch {}
+  let step = level ? HD_SHARES.length : 0, slow = 0, smooth = 0, retries = 2;
   let frames = [], elapsed = 0, settle = 2500, previous = Infinity, capped = false;
 
   function mark() {
@@ -20,12 +23,12 @@
 
   window.VMQuality = {
     get level() { return level; },
-    get hd() { return hd; },
+    get hd() { return step < HD_SHARES.length; },
     onChange(fn) { listeners.push(fn); },
 
     // Device pixels per CSS pixel for a canvas of this size.
     ratio(w, h, budget) {
-      const fit = Math.sqrt(budget * (hd ? HD_SHARE : SHARE[level]) / (w * h));
+      const fit = Math.sqrt(budget * (HD_SHARES[step] || SHARE[level]) / (w * h));
       return Math.max(.4, Math.min(devicePixelRatio || 1, 2, fit));
     },
 
@@ -44,14 +47,30 @@
       frames.push(ms);
       elapsed += ms;
       if (elapsed < WINDOW_MS || frames.length < 8) return;
+      const { hd } = this;
       const median = frames.sort((a, b) => a - b)[frames.length >> 1];
       frames = [];
       elapsed = 0;
-      if (median < (hd ? HD_SLOW_MS : SLOW_MS)) return;
-      if (hd) {
-        hd = false;
+      if (median < (hd ? HD_SLOW_MS : SLOW_MS)) {
+        slow = 0;
+        smooth = median < HD_SLOW_MS ? smooth + 1 : 0;
+        if (!step || level || !retries || smooth < RETRY_AFTER) return;
+        retries--;
+        smooth = 0;
+        step--;
         settle = 500;
-        try { sessionStorage.setItem('hd', '0'); } catch {}
+        for (const fn of listeners) fn();
+        return;
+      }
+      smooth = 0;
+      if (hd) {
+        if (++slow < 2) return;
+        slow = 0;
+        // Skip steps that would not change anything on this screen.
+        const full = innerWidth * innerHeight * Math.min(devicePixelRatio || 1, 2) ** 2 / 2.2e6;
+        do step++; while (HD_SHARES[step] >= full);
+        if (median > 28) step = HD_SHARES.length;
+        settle = 500;
         for (const fn of listeners) fn();
         return;
       }
