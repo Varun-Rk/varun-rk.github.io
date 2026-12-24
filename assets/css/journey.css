@@ -411,14 +411,27 @@ html:not(.js) .sfx { display: none; }
 }
 .cover-cta { display: flex; align-items: center; gap: 1.3em; flex-wrap: wrap; }
 .cue {
-  color: var(--ink); background: var(--yellow); padding: .48em .95em;
-  border: 3px solid var(--ink); box-shadow: 4px 4px var(--ink);
-  font: 400 clamp(19px, 1.8vw, 28px)/1 var(--display);
-  text-decoration: none; letter-spacing: .045em; transform: rotate(-2deg);
+  display: inline-flex; align-items: center; gap: .6em;
+  color: var(--yellow); text-decoration: none;
+  font: 400 clamp(24px, 2.3vw, 36px)/1 var(--display); letter-spacing: .045em;
+  text-shadow: 2px 2px 0 var(--ink);
 }
-.cue:hover { background: var(--paper); }
-.cue i { margin-left: .45em; font-style: normal; }
-.fly-hint { margin-top: 2.4vh; font-size: 16px; text-transform: uppercase; letter-spacing: .14em; }
+.cue:hover { color: var(--paper); }
+.cue i {
+  position: relative; width: 1em; height: 1.6em;
+  border: 3px solid; border-radius: 1em; box-shadow: 2px 2px 0 var(--ink);
+}
+.cue i::before {
+  content: ''; position: absolute; left: calc(50% - 2px); top: .22em;
+  width: 4px; height: .36em; border-radius: 2px; background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cue i::before { animation: cue-wheel 1.6s ease-in-out infinite; }
+}
+@keyframes cue-wheel {
+  0% { transform: none; opacity: 1; }
+  60%, 100% { transform: translateY(.6em); opacity: 0; }
+}
 .panel {
   position: relative;
   background: var(--paper); color: var(--ink);
@@ -1201,14 +1214,13 @@ html:not(.js) .flight-path, html:not(.js) .flight-ship,
   .cover-title { font-size: min(17vw, 9vh); margin: 1.5vh 0; }
   .cover-sub { margin: 0 auto 1.5vh; font-size: min(4.8vw, 2.45vh); }
   .cover-cta { justify-content: center; gap: 12px; }
-  .cover .caption, .fly-hint { font-size: 13px; }
-  .fly-hint { margin-top: 1vh; }
+  .cover .caption { font-size: 13px; }
 }
 @media (max-height: 550px) {
-  .cover .caption, .fly-hint { display: none; }
+  .cover .caption { display: none; }
   .cover-sub { font-size: 16px; }
   .cover-cta { gap: 8px; }
-  .cue { font-size: 15px; }
+  .cue { font-size: 18px; }
 }
 
 /* Keep the receding crawl legible over the bright chapters. */

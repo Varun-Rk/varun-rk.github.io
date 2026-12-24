@@ -961,6 +961,10 @@
     const st = byId(a.getAttribute('href').slice(1));
     if (!st) return;
     e.preventDefault();
+    if (a.id === 'fly') {
+      window.scrollTo({ top: scrollAt(st, .26), behavior: reduce ? 'instant' : 'smooth' });
+      return;
+    }
     jumpTo(st);
   });
 

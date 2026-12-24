@@ -22,7 +22,7 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
   to mute the flight. Your browser remembers the choice on your next visit.
   The cockpit is calm. Holst's *Jupiter* takes over at launch and *Mars* plays in boss fights,
   both from [public domain recordings](https://commons.wikimedia.org/wiki/File:Holst_The_Planets_Jupiter.ogg) by a United States Air Force band.
-- **Jump anywhere** with the dots on the right, or use **Explore work** to go straight to the first flashback.
+- **Jump anywhere** with the dots on the right.
 - **Move the mouse** to steer the ship a little.
 
 ## The route
