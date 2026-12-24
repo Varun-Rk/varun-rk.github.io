@@ -406,6 +406,8 @@
     impact: () => play('boom',.82),
     reveal: () => play('charge',.23,1.25),
     boost: () => { play('thrust',.75,.82); play('boom',.3,.7,.06); tone(58,.25,.9,0,'sine',.6); },
+    dive: () => { play('charge',.6,.5); play('thrust',.9,.6,.1); play('thrust',.7,.95,.7); tone(38,.5,2.2,0,'sine',1.9); },
+    whiteout: () => { play('boom',1,.5); play('boom',.4,.8,.05); tone(31,.5,1.8,0,'sine',.5); },
     roll: () => { play('pass',.6,1.12); play('thrust',.3,1.2); },
     deploy: () => { play('lock',.6,.6); play('charge',.3,1.2,.12); },
     engage: () => { play('lock',.75,.8); play('charge',.4,.8,.08); },

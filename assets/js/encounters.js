@@ -368,7 +368,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       current.root.visible=true;
       card.hidden=false;
       card.innerHTML='<small></small><b></b>';
-      card.firstChild.textContent=st.num+'  /  '+st.label;
+      card.firstChild.textContent=i ? st.num+'  /  '+st.label : 'Incoming: blast from the past';
       card.lastChild.textContent=window.encounterTitles[i];
       card.style.setProperty('--accent',st.accent);
     }

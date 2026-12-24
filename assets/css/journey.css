@@ -131,7 +131,6 @@ strong, b { font-weight: 400; }
   pointer-events: none;
 }
 .sfx-r { left: auto; right: 6vw; }
-.sfx-sun { top: auto; bottom: 14vh; left: 50%; color: var(--paper); text-shadow: 5px 5px 0 var(--ink), 9px 9px 0 var(--orange); }
 
 /* ---------- HUD ---------- */
 
@@ -403,8 +402,6 @@ html.lite .menu::backdrop { background: #050311f2; backdrop-filter: none; }
 .js .sfx[data-at].on { transform: rotate(-12deg) scale(1); }
 .js .sfx-r[data-at] { transform: rotate(9deg) scale(.15); }
 .js .sfx-r[data-at].on { transform: rotate(9deg) scale(1); }
-.js .sfx-sun[data-at] { transform: translateX(-50%) rotate(-4deg) scale(.15); }
-.js .sfx-sun[data-at].on { transform: translateX(-50%) rotate(-4deg) scale(1); }
 
 /* ---------- cockpit ---------- */
 
@@ -543,6 +540,46 @@ html:not(.js) :is(.film-cut, .film-flash, .title-card) { display: none; }
 @keyframes caption { from { transform: translateY(1em); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .js :is(.film-cut, .film-flash, .title-card) { display: none; }
+}
+
+/* ---------- finale ---------- */
+
+html:not(.js) :is(.finale-glare, .finale-ring, .finale-white, .finale-line, .finale-credits) { display: none; }
+.js :is(.finale-glare, .finale-ring, .finale-white) { position: fixed; opacity: 0; pointer-events: none; }
+.js .finale-white { inset: 0; background: #fffaf0; }
+.js .finale-glare {
+  left: 50%; top: 48%; width: 60vmax; height: 60vmax; margin: -30vmax; will-change: transform;
+  background: radial-gradient(circle, #fffdf2 0 12%, #fff3c4e6 24%, #ffd86a80 42%, transparent 70%);
+}
+.js .finale-ring {
+  left: 50%; top: 48%; width: 40vmin; height: 40vmin; margin: -20vmin; border-radius: 50%;
+  border: 1.1vmin solid #fffdf2; will-change: transform;
+}
+.js .finale-line {
+  position: fixed; left: 50%; bottom: 14.5vh; width: max-content; margin: 0; padding: .3em .9em; color: var(--paper); background: var(--ink);
+  font: 400 clamp(16px, 1.7vw, 30px)/1.2 var(--hand); letter-spacing: .12em; pointer-events: none;
+}
+.js .finale-line[data-at] { transform: translateX(-50%); transition: opacity .7s; }
+/* Rolled from the script, between the cinema bars. */
+.js .finale-credits { position: fixed; inset: 0; overflow: hidden; color: var(--ink); pointer-events: none; visibility: hidden; }
+.js .finale-credits.on { visibility: visible; }
+.credits-roll { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.credits-roll dl {
+  display: grid; grid-template-columns: 1fr 1fr; column-gap: clamp(18px, 2.4vw, 44px); row-gap: .5vh; margin: 0; align-items: baseline;
+}
+.credits-roll dt {
+  grid-column: 1; justify-self: end; max-width: 11em; text-align: right; font: 400 clamp(16px, 1.55vw, 28px)/1.15 var(--hand); opacity: .72;
+}
+.credits-roll .tall { grid-row: span 3; }
+.credits-roll dd { grid-column: 2; margin: 0; font: 400 clamp(23px, 2.7vw, 50px)/1.1 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.credits-roll dt:not(:first-child), .credits-roll dt:not(:first-child) + dd { margin-top: 4.5vh; }
+.credits-roll small { display: block; margin: .1em 0 .5em; font: 400 clamp(16px, 1.55vw, 28px)/1.15 var(--hand); letter-spacing: 0; text-transform: none; opacity: .72; }
+.credits-notice { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 2.6vh; padding: 0 6vw; text-align: center; }
+.credits-notice p { margin: 0; font: 400 clamp(18px, 2vw, 38px)/1.25 var(--hand); text-wrap: balance; }
+.credits-notice p:first-child { max-width: 17em; margin-bottom: 1.4vh; font-size: clamp(25px, 3.3vw, 62px); }
+.js .credits-notice [data-at] { transform: none; transition: opacity .35s; }
+@media (prefers-reduced-motion: reduce) {
+  .js :is(.finale-glare, .finale-ring, .finale-white, .finale-line, .finale-credits) { display: none; }
 }
 
 /* ---------- chapter crawls ---------- */
@@ -1214,6 +1251,11 @@ html:not(.js) .flight-path, html:not(.js) .flight-ship,
 }
 
 /* Keep the receding crawl legible over the bright chapters. */
+#ch-engine .crawl-text {
+  padding: .5em 1.2em .7em; margin-inline: -1.2em;
+  background: radial-gradient(closest-side, #100c22d9 55%, transparent);
+  text-shadow: 0 0 .3em var(--ink), 0 .06em .1em var(--ink);
+}
 #ch-vision .crawl-num { color: var(--mint); }
 #ch-road .crawl-num { color: var(--orange); }
 #ch-sun .crawl-num { color: var(--paper); }
@@ -1236,7 +1278,43 @@ html:not(.js) .flight-path, html:not(.js) .flight-ship,
   text-shadow: .045em .05em var(--ink), .072em .08em #19679e;
 }
 .tx-line .tx-hot { color: var(--yellow); }
+.tx-from {
+  padding: .3em .8em .22em; background: var(--signal); color: var(--ink); border: 3px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
+  font: 400 clamp(17px, 1.5vw, 28px)/1 var(--display); letter-spacing: .1em; -webkit-text-stroke: 0; text-shadow: none;
+}
+.js .tx-from { opacity: 0; transition: opacity .12s; }
+.js .on > .tx-from { opacity: 1; }
+.js .tx-line::before, .js .tx-line i { content: ''; flex-basis: 100%; }
+.js .tx-line::before { order: -1; }
+.js .tx-from { order: -2; margin-bottom: .7em; }
 .js .tx-line { position: absolute; inset: 0 14%; bottom: 46%; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 0 .26em; }
+.js .tx-long { font-size: min(4.9vw, 8.6vh); }
+.tx-answer {
+  padding: .42em .8em .34em; background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: 1.1em;
+  box-shadow: 6px 6px 0 var(--ink); font: 400 clamp(27px, 3.1vw, 60px)/1 var(--display); letter-spacing: .03em; text-transform: uppercase;
+}
+.js .tx-answer {
+  position: absolute; left: 50%; bottom: 28vh; margin: 0; white-space: nowrap; transform-origin: 50% calc(100% + 40px);
+  transform: translateX(-50%) scale(.2) rotate(-6deg);
+}
+.js .tx-answer.on { transform: translateX(-50%) rotate(-1.5deg); }
+.tx-answer::before, .tx-answer::after {
+  content: ''; position: absolute; left: 50%; top: 100%; width: 34px; height: 30px; margin-left: -17px;
+  background: var(--ink); clip-path: polygon(0 0, 100% 0, 35% 100%);
+}
+.tx-answer::after { top: calc(100% - 5px); width: 22px; height: 22px; margin-left: -12px; background: var(--paper); }
+/* HQ's voice, spreading up from Earth. */
+.tx-rings { position: absolute; inset: 0 0 24vh; overflow: hidden; opacity: 0; transition: opacity .3s; }
+.flight-view:has(.tx-line.on:not(.tx-last)):not(:has(.tx-answer.on)) .tx-rings { opacity: 1; }
+.js .tx-rings i {
+  position: absolute; left: calc(50% - 46vh); top: 28vh; width: 92vh; height: 92vh; border: 3px solid var(--signal); border-radius: 50%; opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flight-view.on .tx-rings i { animation: tx-ring 2.7s linear infinite; }
+  .flight-view.on .tx-rings i:nth-child(2) { animation-delay: -.9s; }
+  .flight-view.on .tx-rings i:nth-child(3) { animation-delay: -1.8s; }
+}
+@keyframes tx-ring { from { transform: scale(.12); opacity: .75; } to { transform: none; opacity: 0; } }
 .js .tx-last { font-size: min(3.9vw, 6.4vh); top: var(--top); bottom: auto; padding-top: 1.5vh; }
 .js .tx-line span { opacity: 0; transform: translateY(.35em) rotate(-3deg); transition: opacity .15s, transform .35s cubic-bezier(.2, 1.5, .4, 1); }
 .js .tx-line.on span { opacity: 1; transform: none; transition-delay: calc(var(--w) * 65ms); }
@@ -1334,6 +1412,7 @@ html:not(.js) .sunrise { display: none; }
 }
 @media (max-width: 760px) {
   .js .tx-line { inset-inline: 7% 11%; font-size: min(12vw, 8vh); }
+  .js .tx-long { font-size: min(8.7vw, 6vh); }
   .js .tx-last { font-size: min(8.6vw, 5.4vh); }
   .js .radar { width: 76vw; margin-left: -40vw; height: 27vh; }
   .radar a { width: 44px; height: 44px; }

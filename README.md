@@ -3,7 +3,7 @@
 **Fly through my work, all the way to the Sun.**
 
 This is my portfolio, built as a comic-book space journey. You pilot a small ship from the
-cockpit to the Sun. Along the way, every project I've built turns up as an encounter in
+cockpit to the Sun. Along the way, every project I've built turns up as a flashback in
 deep space, and each one opens a comic page about the work.
 
 I'm an AI engineer in Pune, India. I build AI agents, computer vision and applied ML systems.
@@ -13,44 +13,45 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 - **Scroll** to fly forward. Scroll back to rewind.
 - **Pull the lever** in the cockpit to launch. It turns the sound on, then the launch plays itself like a short
   film. Click to skip it, or scroll back to stop it.
-- **Fight your way in.** A boss guards each mission, and its special attack does something to your
+- **Fight your way in.** A boss guards each flashback, and its special attack does something to your
   ship: splits it, freezes it, folds it into a paper plane. Click or tap the boss twice to break
   free, or press Space. You can't lose.
-- In **Missions**, pick a project to read about it or switch to **Play encounters** and choose a boss. Use the arrow keys to move between cards.
+- In **Projects**, pick a project to read about it or switch to **Play encounters** and choose a boss. Use the arrow keys to move between cards.
 - **Click empty space** between fights to fire the twin lasers.
 - **Sound** starts on your first click, tap, Enter or Space. Use the speaker in the top bar
   to mute the flight. Your browser remembers the choice on your next visit.
   The cockpit is calm. Holst's *Jupiter* takes over at launch and *Mars* plays in boss fights,
   both from [public domain recordings](https://commons.wikimedia.org/wiki/File:Holst_The_Planets_Jupiter.ogg) by a United States Air Force band.
-- **Jump anywhere** with the dots on the right, or use **Explore work** to go straight to the first mission.
+- **Jump anywhere** with the dots on the right, or use **Explore work** to go straight to the first flashback.
 - **Move the mouse** to steer the ship a little.
 
 ## The route
 
-1. **The cockpit** — a short radio call to HQ as the Sun rises over Earth. Eight missions
+1. **The cockpit** — a short radio call from HQ as the Sun rises over Earth. Eight projects
    light up on the radar. Pick one to jump to it, or scroll on to the countdown.
 2. **Pilot's log** — follow a package through three animated panels, flip my pilot ID,
    or use **Pause** and **Replay** to control the comic. Flight hours shows my GitHub activity
    when the calendar is available.
-3. **Eight missions** — one project each (see below).
+3. **Eight flashbacks** — one past project each (see below).
 4. **Ports of call** — scroll to fly the rocket between five roles, or choose
    **Current role** to jump straight to LayerFive.
 5. **Armory** — explore 42 tools across four animated 3D racks. Pick a tool with
-   a colored tip to see the missions where I used it. **Pause** freezes the
+   a colored tip to see the flashbacks where I used it. **Pause** freezes the
    equipment and **Reload** runs the loading sequence again.
 6. **The Sun** — the end of the line, and how to reach me.
 
 Six chapters connect the acts. Fly through the launch gate, join nine scouts, cross
-the engine tunnel, pass a camera iris, dodge asteroids and approach the Sun.
+the engine room, pass a camera iris, dodge asteroids and approach the Sun.
 The diamonds on the route jump straight to the middle of each scene.
 
-## The missions
+## The flashbacks
 
-The missions come in three acts. First the agents, which answer, act on their own, then learn
-whether their advice worked. Then the data and ML products underneath. Last, the computer vision
-work where I learned to make models work on the factory floor.
+The mission is the Sun. The flashbacks are past projects that get in the way, and they come in
+three acts. First the agents, which answer, act on their own, then learn whether their advice
+worked. Then the data and ML products underneath. Last, the computer vision work where I learned
+to make models work on the factory floor.
 
-| # | Mission | Encounter | Result |
+| # | Project | Encounter | Result |
 |---|---|---|---|
 | 01 | Conversational AI Agent for Marketing Analytics | Prism storm | ~90 tools across 13 skills, loaded only when a question needs them |
 | 02 | Autonomous Ad-Account Agents | The sky ray | 9 agents that never wait to be asked |

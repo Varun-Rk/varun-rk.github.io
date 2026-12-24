@@ -44,7 +44,7 @@
     page.append(details);
     const next=document.createElement('a');
     next.href=i===7 ? '#experience' : '#project-'+(i+2);
-    next.textContent=i===7 ? 'Experience →' : 'Mission 0'+(i+2)+' →';
+    next.textContent=i===7 ? 'Experience →' : 'Flashback 0'+(i+2)+' →';
     page.querySelector('.m-foot').append(next);
     page.classList.add('mission');
     flow.classList.add('on');

@@ -366,7 +366,7 @@
     eruptions.push(arc);
   }
 
-  function drawWorlds(planet,sun,time){
+  function drawWorlds(worlds,sun,time){
     star.visible=!!sun;
     if(sun){
       star.position.set(sun.x-w/2,h/2-sun.y,-4200);
@@ -380,14 +380,16 @@
         arc.scale.x*=1.16+.32*Math.sin(time*.56+i*4);
       });
     }
-    boulder.visible=planet?.type==='belt';
-    saturn.visible=!!planet && !boulder.visible;
-    if(!planet) return;
-    const {type,x,y,r,t,alpha}=planet;
-    const body=boulder.visible?boulder:saturn;
+    boulder.visible=saturn.visible=false;
+    for(const world of worlds) placeWorld(world,time);
+  }
+
+  function placeWorld({type,x,y,r,t,alpha},time){
+    const body=type==='belt'?boulder:saturn;
+    body.visible=true;
     body.position.set(x-w/2,h/2-y,-2600);
     body.scale.setScalar(r);
-    if(boulder.visible){
+    if(body===boulder){
       boulder.rotation.set(.32*t,.8*t+.36*Math.sin(time*.23),time*.055-.4);
       boulder.material.uniforms.fade.value=alpha;
     }else{
@@ -451,7 +453,6 @@
     return part(scene,geo,[0x955647,0x76556c,0x9d7059][seed%3],0,0,-800);
   }
   const debris = Array.from({length:18}, (_,i) => asteroid(i));
-  const scan = box(scene,0x74ffb3,0,0,900,1,1,1,true);
   const shadow = new T.MeshBasicMaterial({color:0x160e21,side:T.DoubleSide});
   const hull = ship.children.flatMap(node => node.isMesh ? [node] : node.children)
     .filter(mesh => mesh.isMesh && !mesh.material.isMeshBasicMaterial)
@@ -462,7 +463,7 @@
     const beat = smooth(p/.25)*smooth((1-p)/.25);
     gate.visible = id==='ch-pilot';
     if (gate.visible) {
-      gate.scale.setScalar(unit*(.09+.59*p)/(1.03-p));
+      gate.scale.setScalar(Math.max(.001,unit*.68*p/(1.03-p)));
       gate.position.set(0,h*.06,-1300);
       gate.rotation.set(.24,.38*Math.cos(p*3),time*.1);
     }
@@ -485,18 +486,9 @@
       ship.rotation.x += .11*beat;
     }
     if (id==='ch-engine') {
-      // Push through the hull into the pilot's view.
-      pose.y += h*.54*beat;
-      pose.s *= 1+beat*1.4;
-    }
-    scan.visible = id==='ch-vision' && p>.25 && p<.81;
-    if (id==='ch-vision') {
-      pose.s *= 1+.48*beat;
-      pose.y -= h*.13*beat;
-      ship.rotation.x += .43*beat;
-      ship.rotation.z += .22*beat;
-      scan.position.y = h*(.02-.51*smooth((p-.25)/.56));
-      scan.scale.set(.73*w*Math.sin(Math.PI*(p-.25)/.56),2.5,1);
+      const lean = window.VMEngineRoom.lean(p);
+      pose.x += lean*w*.16;
+      ship.rotation.z -= lean*1.3;
     }
     const turn = Math.sin(p*Math.PI*4)*beat;
     for (const [i,rock] of debris.entries()) {
@@ -516,9 +508,16 @@
       ship.rotation.z -= turn*.65;
       ship.rotation.y -= turn*.38;
     }
-    const eclipse = id==='ch-sun' ? smooth(p/.8) : id==='contact' ? smooth(1-p/.5) : 0;
-    pose.s *= 1-.72*eclipse;
-    pose.y -= h*.21*eclipse;
+    const closing = id==='contact' && window.VMFinale.shot(p).ship;
+    const eclipse = closing ? 1 : id==='ch-sun' ? smooth(p/.8) : 0;
+    if (closing) {
+      ship.visible = closing.visible;
+      ship.rotation.x += closing.pitch;
+      ship.rotation.z += closing.roll;
+    } else {
+      pose.s *= 1-.72*eclipse;
+      pose.y -= h*.21*eclipse;
+    }
     for (const [mesh,paint] of hull) mesh.material = eclipse>.45 ? shadow : paint;
   }
   canvas.id='orbit';
@@ -538,6 +537,10 @@
     camera.updateProjectionMatrix();
   }
   const launchFilm=window.createLaunch({T,renderer,scene,camera,ship,flames,heatExhaust,earth,atmosphere});
+  const flythrough={
+    'ch-engine':{leave:window.VMEngineRoom.LEAVE, ...window.createEngineRoom({T,renderer,scene})},
+    'ch-vision':{leave:window.VMCameraLens.LEAVE, ...window.createCameraLens({T,renderer,scene})}
+  };
   let w,h;
   function resize(width,height){
     w=width;h=height;
@@ -547,7 +550,7 @@
     camera.updateProjectionMatrix();
   }
   const effects=window.createBattleEffects({T,scene,ship,part,box,smooth,mix,white,iron,black,red});
-  function draw(s,pose,bank,thrust,planet,sun){
+  function draw(s,pose,bank,thrust,worlds,sun){
     if(context.isContextLost()) return false;
     const time=reduce?0:s.time*.001;
     const progress=s.stages[0].p;
@@ -573,12 +576,13 @@
       ship.rotation.y*=1-inside;
       ship.rotation.z*=1-inside;
     }
-    heatExhaust(s.boost);
+    // Red flames would vanish against the Sun.
+    heatExhaust(s.chapter?.type==='sun' ? 0 : s.boost);
     for(const {mesh,length} of flames){
       mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08);
       mesh.position.z=2.75+length*mesh.scale.y/2;
     }
-    drawWorlds(planet,sun,time);
+    drawWorlds(worlds,sun,time);
     earth.visible=launch<1;
     if(earth.visible){
       earth.scale.setScalar(Math.max(w,h)*(.86+.13*inside));
@@ -616,10 +620,15 @@
     aim(shot.zoom);
     camera.position.set(shot.x+Math.sin(time*67)*rattle,shot.y+Math.sin(time*83)*rattle,5000);
     const rush=reduce || inside || s.chapter?.type==='sun' ? 0
-      : s.chapter?.id==='ch-engine' ? s.boost
-      : Math.max(s.roll?.swell || 0,s.cruise,s.boost,smooth(s.warp*1.5-.2));
+      : s.sky*Math.max(s.roll?.swell || 0,s.cruise,s.boost,smooth(s.warp*1.5-.2));
     if(rush>.01) launchFilm.tunnel(rush,time,w,h);
     renderer.autoClear=rush<=.01;
+    const place=reduce ? null : flythrough[s.chapter?.id];
+    if(place && s.chapter.p<place.leave){
+      renderer.clearDepth();
+      place.draw(s.chapter.p,time,w,h,s.horizon,s.pointer);
+      renderer.autoClear=false;
+    }
     renderer.clearDepth();
     renderer.render(scene,camera);
     renderer.autoClear=true;

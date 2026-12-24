@@ -206,11 +206,11 @@
   }
 
   const PLANETS = {
-    planet: { base: '#7a56e6', bands: ['#9a7cf4', '#5537b8'], ring: C.yellow, shade: '#160d33',
+    planet: { lead: 0.48, base: '#7a56e6', bands: ['#9a7cf4', '#5537b8'], ring: C.yellow, shade: '#160d33',
       x0: 0.34, y0: 0.38, x1: -0.3, y1: 0.18, r0: 0.14, r1: 0.8, mirror: false },
-    belt: { base: '#ff9a3c', bands: ['#ffd08a', '#d4561c'], ring: null, shade: '#3a1208',
+    belt: { lead: 0.26, base: '#ff9a3c', bands: ['#ffd08a', '#d4561c'], ring: null, shade: '#3a1208',
       x0: 0.68, y0: 0.36, x1: 1.3, y1: 0.3, r0: 0.14, r1: 0.95, mirror: true },
-    cargo: { base: '#5fd6f2', bands: ['#bdf1ff', '#2c9cc4'], ring: C.mint, shade: '#082436',
+    cargo: { lead: 0.3, base: '#5fd6f2', bands: ['#bdf1ff', '#2c9cc4'], ring: C.mint, shade: '#082436',
       x0: 0.4, y0: 0.52, x1: -0.15, y1: 0.98, r0: 0.12, r1: 0.55, mirror: false }
   };
 
@@ -325,7 +325,7 @@
     for (let i = 0; i < n; i++) stars.push(newStar({}, Math.random()));
   }
 
-  function drawStars(speed, dt, opacity) {
+  function drawStars(speed, dt, opacity, time, twinkle) {
     const f = Math.max(W, H) * 0.5;
     const move = reduce ? 0 : speed * dt * 0.00032;
     const tail = reduce ? 0 : clamp(Math.abs(speed) * 0.03, 0, 0.3) * Math.sign(speed);
@@ -336,7 +336,7 @@
       else if (s.z > 1.05) newStar(s, 0.04 + Math.random() * 0.1);
       const x = vp.x + (s.x / s.z) * f, y = vp.y + (s.y / s.z) * f;
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) {
-        if (move >= 0) newStar(s, 1);
+        if (move >= 0) newStar(s, move ? 1 : 0.15 + Math.random() * 0.8);
         continue;
       }
       const near = 1 - s.z;
@@ -351,9 +351,9 @@
     ctx.lineCap = 'round';
     starPaths.forEach((path, k) => {
       const near = ((k % STAR_BANDS) + 0.5) / STAR_BANDS;
-      ctx.globalAlpha = opacity * clamp(near * 1.5);
+      ctx.globalAlpha = opacity * clamp(near * 1.5 + twinkle * .45) * (1 - twinkle * (.28 + .28 * Math.sin(time * .0016 + k * 2.4)));
       ctx.strokeStyle = STAR_COLORS[Math.floor(k / STAR_BANDS)];
-      ctx.lineWidth = 0.6 + near * 2.4;
+      ctx.lineWidth = (0.6 + near * 2.4) * (1 + twinkle * 1.1);
       ctx.stroke(path);
     });
     ctx.globalAlpha = 1;
@@ -464,25 +464,23 @@
     ctx.restore();
   }
 
+  // Closed while the text is read, then it opens and the ship flies through.
   function aperture(p) {
-    const r = Math.min(W,H)*(.44+.38*p) / (1-.9*p**4);
-    const opening = .04+.74*easeInOut(clamp((p-.08)/.69));
+    const near = clamp((p-.42)/.4);
+    if (near === 1) return;
+    const r = Math.min(W,H)*.46*Math.exp(-5*(1-clamp(p/.26))**2) / (1-.97*near*near);
+    const opening = .05+.75*easeInOut(clamp((p-.36)/.32));
     ctx.save();
-    ctx.globalAlpha = easeInOut(clamp(p*6))*easeInOut(clamp((1-p)*7));
-    ctx.translate(W/2,H*.45);
-    ctx.rotate(.7*opening);
+    ctx.translate(vp.x,vp.y);
+    ctx.rotate(.4*opening);
     ctx.scale(r,r);
     for(let i=0;i<12;i++){
       ctx.rotate(TAU/12);
       // Corresponding points on adjacent blades share the same rotating edge.
       const tip = a => [Math.cos(a)*opening,Math.sin(a)*opening];
-      shape([tip(0),tip(TAU/12),[.5,.866],[.866,.5]],i%2?'#39475c':'#556582',.008);
-      ctx.fillStyle='#111427';
-      ctx.fillRect(.83,-.04,.16,.08);
-      ctx.fillStyle=C.mint;
-      ctx.fillRect(.85,-.013,.11,.026);
+      shape([tip(0),tip(TAU/12),[.5,.866],[.866,.5]],i%2?'#23273f':'#2b304c',.008);
     }
-    for(const [size,width,color] of [[1,.115,C.ink],[1,.077,'#93aabc'],[.955,.009,C.mint],[opening,.009,C.mint]]){
+    for(const [size,width,color] of [[1,.1,C.ink],[1,.066,'#6d7896'],[opening,.012,C.mint]]){
       ctx.beginPath(); ctx.arc(0,0,size,0,TAU);
       ctx.strokeStyle=color; ctx.lineWidth=width; ctx.stroke();
     }
@@ -558,13 +556,16 @@
 
   function drawPlanet(type, p, use3D) {
     const spec = PLANETS[type];
-    if (!spec || p <= -0.15 || p >= 1) return;
+    if (!spec || p <= -spec.lead || p >= 1) return;
     const t = clamp((p + 0.15) / 1.15);
     const m = t ** 1.7, g = t ** 2.4;
-    const x = lerp(spec.x0, spec.x1, m) * W;
-    const y = lerp(spec.y0, spec.y1, m) * H;
-    const r = lerp(spec.r0, spec.r1, g) * Math.min(W, H);
-    const alpha = clamp((p + 0.15) * 8) * clamp((1 - p) * 25);
+    // It comes in from a speck at the vanishing point and slows as it draws level.
+    const arrive = clamp((p + spec.lead) / (spec.lead + 0.05));
+    const near = 1 / (1 + 16 * (1 - arrive) ** 2);
+    const x = lerp(vp.x, lerp(spec.x0, spec.x1, m) * W, near);
+    const y = lerp(vp.y, lerp(spec.y0, spec.y1, m) * H, near);
+    const r = lerp(spec.r0, spec.r1, g) * Math.min(W, H) * near;
+    const alpha = clamp(arrive * 8) * clamp((1 - p) * 25);
     if (use3D) return {type,x,y,r,t,alpha};
     if (!sprites[type]) sprites[type] = buildPlanet(spec);
     const size = sprites[type].width * (r / 200);
@@ -713,7 +714,7 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawTag(st, x, y, R, alpha, { top = `INCOMING · ${st.num.toUpperCase()}`, fill = C.yellow, text = C.ink } = {}) {
+  function drawTag(st, x, y, R, alpha, { top = `INCOMING · ${st.idx ? st.num.toUpperCase() : 'BLAST FROM THE PAST'}`, fill = C.yellow, text = C.ink } = {}) {
     if (!st.label || alpha <= 0) return null;
     const big = clamp(26 * U, 17, 30), small = big * 0.52;
     ctx.font = `${Math.round(big)}px Bangers, Impact, sans-serif`;
@@ -1885,13 +1886,14 @@
     ctx.drawImage(nebula.image, (W - nw) / 2 - s.pointer.x * W * 0.05, (H - nh) / 2 - s.pointer.y * H * 0.04, nw, nh);
 
     let sunNear = 0;
-    let planet = null;
+    const planets = [];
     let sunStage = null;
     for (const st of s.stages) {
       if (st.type === 'sun') sunStage = st;
-      if (PLANETS[st.type] && st.p > -0.15 && st.p < 1) planet = st;
+      if (PLANETS[st.type] && st.p > -PLANETS[st.type].lead && st.p < 1) planets.push(st);
     }
-    if (sunStage) sunNear = easeInOut(clamp(sunStage.p / 0.55));
+    const finale = window.VMFinale.shot(sunStage ? sunStage.p : 0);
+    sunNear = finale.near;
     const rFar = (5 + 34 * s.progress ** 2) * U * 1.6;
     const chapter = reduce ? null : s.chapter;
     const approachSun = chapter?.id === 'ch-sun' ? easeInOut(chapter.p) : chapter?.id === 'contact' ? 1 : 0;
@@ -1901,7 +1903,7 @@
     // so the Sun has to drop back to the illustration to stay behind them.
     const painted = chapter?.id === 'ch-engine' || chapter?.id === 'ch-vision';
     const solid = !orbit?.available() || s.stages[0].p <= window.VMLaunch.HIT ? 0
-      : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * 8) : 1;
+      : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * 16) : 1;
     const flat = clamp(2 - solid * 2);
     const sun = solid ? { x: sunX, y: sunY, r: sunR, approach: approachSun, alpha: clamp(solid * 2) } : null;
     if (approachSun) {
@@ -1911,11 +1913,19 @@
     }
     if (!orbit || s.stages[0].p > window.VMLaunch.HIT) drawSun(sunX, sunY, sunR, sunNear, s.time, flat);
 
-    if (approachSun<1) drawStars(s.speed, s.dt, 1-approachSun);
-    if (chapter?.id === 'ch-engine') engineRoom(chapter.p,s.time);
-    if (chapter?.id === 'ch-vision') aperture(chapter.p);
+    // No stars streak across the inside of the ship.
+    const { ENTER, LEAVE } = window.VMEngineRoom;
+    const engine = chapter?.id === 'ch-engine', built = engine && orbit?.available();
+    const sky = built ? clamp(Math.max(ENTER - chapter.p, chapter.p - LEAVE) * 30 + .3)
+      : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * (engine ? 9 : 16)) : 1;
+    s.sky = sky;
+    s.horizon = vp.y / H;
+    const starlight = !engine ? 1 - approachSun : built && chapter.p > .5 ? 1 : sky;
+    if (starlight) drawStars(s.speed, s.dt, starlight, s.time, reduce ? 0 : 1 - s.underway);
+    if (engine && !built) engineRoom(chapter.p,s.time);
+    if (chapter?.id === 'ch-vision' && !orbit?.available()) aperture(chapter.p);
 
-    const world = planet && drawPlanet(planet.type, planet.p, orbit?.available());
+    const worlds = planets.map(st => drawPlanet(st.type, st.p, orbit?.available())).filter(Boolean);
     for (const st of s.stages) if (st.type === 'belt') drawBelt(st.p);
 
     let dodge = 0;
@@ -1952,20 +1962,22 @@
     updateShots(s.time, targets);
     drawPops(s.time);
 
-    drawSpeedLines((1-approachSun)*(s.warp * (orbit ? .2 : 1) + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
+    drawSpeedLines(sky*(1-approachSun)*(s.warp * (orbit ? .2 : 1) + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
 
-    const shipS = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140) * lerp(1, 0.62, sunNear) * (1 - .42 * s.boost);
+    const closing = chapter?.id === 'contact' ? finale.ship : null;
+    const shipFull = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140);
+    const shipS = closing ? shipFull * closing.size : shipFull * (1 - .42 * s.boost);
     const bob = reduce ? 0 : Math.sin(s.time * 0.0021) * shipS * 0.04;
-    const shipX = W / 2 + s.pointer.x * W * 0.06 + dodge * W * 0.1;
-    const shipY = H * lerp(0.79, 0.9, s.focus) + bob + sunNear * H * 0.02 - s.boost * H * .16;
+    const shipX = W / 2 + s.pointer.x * W * 0.06 * (closing ? 1 - closing.boost : 1) + dodge * W * 0.1;
+    const shipY = closing ? H * closing.y + bob : H * lerp(0.79, 0.9, s.focus) + bob - s.boost * H * .16;
     const bank = s.pointer.x * 0.16 + dodge * 0.28 + (reduce ? 0 : Math.sin(s.time * 0.0013) * 0.025);
-    const thrust = clamp(0.55 + Math.abs(s.speed) * 0.14 + s.warp * 0.6, 0.4, 1.6) + s.boost * 3.6;
+    const thrust = s.underway * clamp(0.55 + Math.abs(s.speed) * 0.14 + s.warp * 0.6, 0.4, 1.6) + s.boost * 3.6;
     ship.x = shipX; ship.y = shipY; ship.s = shipS;
     drawShocks(s.kick, shipX, shipY, shipS);
     let rendered = false;
     if (orbit) {
       try {
-        rendered = orbit.draw(s, ship, bank, thrust, world, sun);
+        rendered = orbit.draw(s, ship, bank, thrust, worlds, sun);
       } catch (error) {
         console.warn('Switching to illustrated flight', error);
         document.getElementById('orbit')?.remove();

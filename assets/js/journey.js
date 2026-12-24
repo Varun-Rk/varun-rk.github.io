@@ -16,13 +16,15 @@
 
   const IMPACT = Space.IMPACT;
   const film = window.VMLaunch;
+  const finale = window.VMFinale;
+  const room = window.VMEngineRoom;
   // Open flight before each boss, in screens: longest where one mission follows another.
   const CRUISE = 1.44, CRUISE_AFTER_CHAPTER = .4;
   const TIMING = {
     cockpit: { in0: 0, in1: 0, r0: 0, r1: 0.63, out: 0.86 },
     meteor: { in0: IMPACT + 0.01, in1: IMPACT + 0.09, r0: IMPACT + 0.1, r1: 0.85, out: 0.87 },
     panel: { in0: 0.04, in1: 0.18, r0: 0.2, r1: 0.84, out: 0.87 },
-    sun: { in0: 0.38, in1: 0.54, r0: 0.56, r1: 0.95, out: 0 }
+    sun: { in0: window.VMFinale.CARD, in1: window.VMFinale.TO, r0: window.VMFinale.TO, r1: .99, out: 0 }
   };
   const timing = type => TIMING[type] || TIMING.panel;
 
@@ -61,12 +63,12 @@
   const last = stages[stages.length - 1];
 
   const state = {
-    lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null, cruise: 0, boost: 0, kick: 1,
+    lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null, cruise: 0, underway: 0, boost: 0, kick: 1,
     time: 0, dt: 16, speed: 0.8, slowmo: 0, warp: 0, shake: 0, flash: 0, focus: 0, progress: 0,
     pointer: { x: 0, y: 0 },
     stages: stages.map(st => ({
       accent: st.el.style.getPropertyValue('--acc'), type: st.type, p: -1, R: 0, side: st.side, idx: st.idx, arrival: st.arrival,
-      label: st.code && st.label.toUpperCase(), num: st.code && 'Mission ' + st.code
+      label: st.code && st.label.toUpperCase(), num: st.code && 'Flashback ' + st.code
     }))
   };
 
@@ -94,6 +96,8 @@
   /* ---------- layout ---------- */
 
   let routeStops = [];
+  const credits = $('.finale-credits'), roll = $('.credits-roll');
+  let rollHeight = 0;
 
   function offsetInFrame(node,frame) {
     let offset=0;
@@ -123,14 +127,14 @@
       st.visibleHeight = fh - st.overflow;
       if (st.type === 'cargo') st.tilt = fw <= 620 ? 0 : st.side * .6;
       st.R = 0.58 * Math.max(fw, Math.min(fh, avail));
-      st.base = Math.round((st.len / 100) * vh + st.overflow * 1.6);
-      if (st === last) st.base += vh;
+      st.base = Math.round((st.len / 100) * vh + (st === last ? 0 : st.overflow * 1.6));
       if (st.steps && !reduce) st.hold = Math.round(st.steps * vh * STEP_SCROLL);
       const T = timing(st.type), reading = st.base * (T.r1 - T.r0);
       // A card that fits the screen has nothing to pan, so scrolling on moves it out of the way.
-      st.read = reduce || !['meteor', 'planet', 'cargo'].includes(st.type) ? reading
+      st.read = st === last ? st.overflow * 1.3 : reduce || !['meteor', 'planet', 'cargo'].includes(st.type) ? reading
         : Math.min(reading, Math.max(st.overflow * 1.3, st.hold ? 0 : vh * .2));
       st.h = st.base + st.hold - reading + st.read;
+      if (st === last) st.h += vh;
       st.gap = 0;
       if (st.type === 'meteor' && !reduce) st.gap = Math.round(vh * (stages[st.i - 1].type === 'meteor' ? CRUISE : CRUISE_AFTER_CHAPTER));
       st.el.style.height = st.gap + st.h + 'px';
@@ -158,6 +162,7 @@
       }
     }
     maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+    rollHeight = roll.offsetHeight;
     routeStops = [...route.children].map(li => li.offsetTop + li.offsetHeight / 2);
     route.style.setProperty('--line-top', routeStops[0] + 'px');
     route.style.setProperty('--line-h', routeStops.at(-1) - routeStops[0] + 'px');
@@ -394,7 +399,6 @@
   }
 
   function progressOf(st, y) {
-    if (st === last) return clamp((y - st.top) / Math.max(1, st.base - vh), -1, 2);
     const { r0, r1 } = timing(st.type);
     const past = y - holdStart(st);
     if (past <= st.hold) return clamp((y - st.top - Math.max(0, past)) / st.base, -1, 2);
@@ -556,9 +560,19 @@
       if (crossed(film.BOOST)) { Audio.boost(); state.shake = Math.max(state.shake, .3); }
       if (crossed(film.HIT)) { Audio.drop(); state.warp = 1; }
     } else if (st.type === 'sun') {
-      if (crossed(0.4)) Audio.reveal();
-    } else if (!reduce && st.id !== 'ch-sun' && st.id !== 'ch-engine' && crossed(0.06)) {
-      Audio.whoosh(0.5);
+      if (reduce) return;
+      if (crossed(finale.DIVE)) Audio.dive();
+      if (crossed(finale.WHITE)) { Audio.whiteout(); state.shake = 1; }
+    } else if (st.id === 'ch-engine') {
+      if (reduce) return;
+      if (crossed(room.ENTER)) { Audio.airlock(); state.shake = Math.max(state.shake, .25); }
+    } else if (!reduce && st.id !== 'ch-sun') {
+      if (crossed(0.06)) Audio.whoosh(0.5);
+      if (st.id === 'ch-vision' && crossed(window.VMCameraLens.CLICK)) {
+        Audio.shutter();
+        state.flash = Math.max(state.flash, .8);
+        state.shake = Math.max(state.shake, .15);
+      }
     }
   }
 
@@ -584,7 +598,7 @@
     if (p < 0 || p > 1) return 0;
     if (st.type === 'meteor') return p > IMPACT - 0.03 && p < 0.87 ? 1 : 0;
     if (st.type === 'cockpit') return p < film.HIT ? 0.9 : 0;
-    if (st.type === 'sun') return p > 0.3 ? 0.9 : 0;
+    if (st.type === 'sun') return p > finale.FROM ? .9 : 0;
     return p > 0.15 && p < 0.86 ? 0.55 : 0;
   }
 
@@ -744,7 +758,7 @@
     if (st === current) return;
     current = st;
     glow.style.setProperty('--mission-glow', st.el.style.getPropertyValue('--acc') || 'transparent');
-    nowEl.textContent = st.code ? `Mission ${st.code}: ${st.label}` : st.label;
+    nowEl.textContent = st.code ? `Flashback ${st.code}: ${st.label}` : st.label;
     stages.forEach(o => {
       o.link.classList.toggle('passed', o.i < st.i);
       if (o === st) o.link.setAttribute('aria-current', 'step');
@@ -846,7 +860,7 @@
             link.href = '#' + project.id;
             link.textContent = project.code;
             link.dataset.project = project.label;
-            link.title = 'Mission ' + project.code + ' · ' + project.label;
+            link.title = 'Flashback ' + project.code + ' · ' + project.label;
             link.setAttribute('aria-label',link.title);
             footer.append(link);
           }
@@ -1104,7 +1118,7 @@
     side = -side;
     stunt = { t: -150, heard: false };
   }
-  // A mission card leaving kicks the engines; scrolling on through the open stretch keeps them lit.
+  // A mission card leaving, or the engine room's exit, kicks the engines; scrolling on through the open stretch keeps them lit.
   const KICK = 2200, CARD_GONE = .95;
   let kick = Infinity;
   function moveBoost(leaving, dt) {
@@ -1160,6 +1174,54 @@
     engaged = false;
     if (scrollY < end || scrollY > end + vh * .5) window.scrollTo({ top: end + 1, behavior: 'instant' });
     return end;
+  }
+  // The last scene plays itself once scrolling reaches it. Scrolling back stops it, a click skips it.
+  let closing = null, furthest = 0;
+  function playFinale(y, scrollY, from, jumped, dt) {
+    const start = scrollAt(last, finale.FROM), end = scrollAt(last, finale.TO);
+    if (closing === null) {
+      if (reduce || jumped || from >= start || y < start) return y;
+      closing = 0;
+      furthest = scrollY;
+    }
+    furthest = Math.max(furthest, scrollY);
+    if (jumped || scrollY < Math.max(start, furthest - 60)) {
+      closing = null;
+      return y;
+    }
+    closing += dt;
+    if (closing < finale.MS) return lerp(start, end, finale.share(closing));
+    closing = null;
+    window.scrollTo({ top: last.overflow ? end : maxScroll, behavior: 'instant' });
+    return end;
+  }
+  // Scrolling on hurries the credits along.
+  addEventListener('wheel', e => {
+    if (closing > finale.ROLL && e.deltaY > 0) closing += Math.min(e.deltaY, 160) * 4;
+  }, { passive: true });
+  const light = ['glare', 'ring', 'white'].map(name => $('.finale-' + name));
+  let lit = false;
+  function moveFinale() {
+    const shot = finale.shot(last.p), on = !reduce && shot.e > 0 && shot.e < 1;
+    if (!on && !lit) return shot;
+    lit = on;
+    const [glare, ring, white] = light, wave = clamp((shot.e - .43) / .13);
+    glare.style.opacity = on ? shot.glare : 0;
+    glare.style.transform = `scale(${(.08 + 2.6 * shot.glare ** 2).toFixed(3)})`;
+    ring.style.opacity = on && wave > 0 && wave < 1 ? 1 - wave * wave : 0;
+    ring.style.transform = `scale(${(.1 + 5 * easeOut(wave)).toFixed(3)})`;
+    white.style.opacity = on ? shot.white : 0;
+    const rolling = on && shot.roll > 0 && shot.credits > 0;
+    credits.classList.toggle('on', rolling);
+    if (rolling) {
+      roll.style.transform = `translateY(${lerp(vh * .9, -rollHeight, shot.roll).toFixed(1)}px)`;
+      credits.style.opacity = shot.credits;
+    }
+    if (on) {
+      state.boost = Math.max(state.boost, shot.ship.boost * Number(shot.ship.visible));
+      if (shot.ship.visible) state.shake = Math.max(state.shake, .35 * shot.ship.boost);
+    }
+    return shot;
   }
   let engaged = false; // the countdown was started by the visitor
   function engage(pulled = true) {
@@ -1217,6 +1279,9 @@
       e.stopPropagation();
     } else if (filming !== null && !control) {
       if (filming > film.COUNT + 500) filming = film.COUNT + film.MS;
+      e.stopPropagation();
+    } else if (closing !== null && !control) {
+      if (closing > 500) closing = finale.MS;
       e.stopPropagation();
     }
   }, true);
@@ -1290,6 +1355,7 @@
     smoothY = Math.min(smoothY, limit);
     runFight(atFight, dt);
     smoothY = playLaunch(smoothY, scrollY, jumped, dt);
+    smoothY = playFinale(smoothY, scrollY, lastY, jumped, dt);
     const y = smoothY;
     const rawV = (y - lastY) / dt;
     lastY = y;
@@ -1309,7 +1375,8 @@
     if (seated !== document.body.classList.contains('seated')) document.body.classList.toggle('seated', seated);
     const liftoff = progressOf(stages[0], y);
     if (!reduce && liftoff > .65 && liftoff < film.CUT) state.shake = Math.max(state.shake, .1 + .5 * ((liftoff - .65) / .15) ** 2);
-    const rolling = !reduce && !!window.VMOrbit?.available() && liftoff >= film.CUT && liftoff < .99;
+    const rolling = !reduce && !!window.VMOrbit?.available() && liftoff >= film.CUT && liftoff < .99 ||
+      !reduce && progressOf(last, y) > finale.FROM && progressOf(last, y) < finale.BARS;
     if (rolling !== wasRolling) {
       wasRolling = rolling;
       document.body.classList.toggle('filming', rolling);
@@ -1334,6 +1401,7 @@
       if (!active && (cruising || st.p >= 0 && (st.p < 1 || st === last))) active = st;
       if (cruising && st.gap > vh) stretch = Math.sin((st.top - y) / st.gap * Math.PI);
       if (st.type === 'meteor' && st.prev < CARD_GONE && st.prev > 0 && st.p >= CARD_GONE && st.p < 1.4) leaving = true;
+      if (st.id === 'ch-engine' && st.prev < room.LEAVE && st.prev > room.ENTER && st.p >= room.LEAVE) leaving = true;
       const s = state.stages[st.i];
       s.p = st.p;
       if (st.p < .02) s.dead = false;
@@ -1344,8 +1412,11 @@
     state.focus = lerp(state.focus, focus, follow(0.08, dt));
     state.cruise = lerp(state.cruise, stretch * clamp(Math.abs(vel) * 1.6), follow(0.05, dt));
     moveBoost(leaving, dt);
+    const ending = moveFinale();
     const cruise = 1.1 * (1 - state.slowmo * 0.92);
-    state.speed = reduce ? 0 : clamp(cruise + vel * 3.2 * (1 - state.slowmo * 0.6) + state.warp * 6, -5, 9);
+    // Parked above Earth until the lever is pulled, so scrolling only boards the ship.
+    state.underway = clamp((stages[0].p - film.READY) / (film.CUT - film.READY)) ** 2;
+    state.speed = reduce ? 0 : state.underway * clamp(cruise + vel * 3.2 * (1 - state.slowmo * 0.6) + state.warp * 6, -5, 9);
 
     state.chapter = active && (active.type === 'chapter' || active.type === 'sun') ? active : null;
     // Behind an open card the sky only shows at the edges, so slow machines draw it less often.
@@ -1395,13 +1466,13 @@
     const approach = active === last ? 1 : active?.id === 'ch-sun' ? easeInOut(clamp(active.p)) : 0;
     const reading = menu.open || (active?.type === 'meteor' && active.p >= .5 && active.p < .87);
     // No wind from inside the ship: before launch, or in the engine room.
-    const indoors = active?.type === 'cockpit' ? active.p < film.HIT : active?.id === 'ch-engine';
+    const indoors = active?.type === 'cockpit' ? active.p < film.HIT : active?.id === 'ch-engine' && room.inside(active.p);
     const inFlight = !reduce && !menu.open && !Battle?.active && !indoors &&
       (active?.type === 'cockpit' || active?.type === 'chapter' || focus < .55);
     const flying = Battle?.active || ['chapter','meteor'].includes(active?.type) || (active?.type === 'cockpit' && !indoors);
-    const adventure = reading || (active?.type === 'cockpit' && indoors) ? 0 : flying ? 1 : .4;
+    const adventure = reading || (active?.type === 'cockpit' && indoors) ? 0 : flying ? 1 : active === last && !reduce ? ending.music : .4;
     Audio.flight(state.speed, state.slowmo, approach, reading, inFlight ? vel : 0, adventure, !!Battle?.active,
-      !reduce && active?.type === 'cockpit' && active.p >= film.CUT && active.p < film.HIT);
+      !reduce && (active?.type === 'cockpit' && active.p >= film.CUT && active.p < film.HIT || active === last && ending.silent));
     if (!reduce && Audio.on) Audio.meter(bars,now);
 
     if (flight) flight.update(dt);
