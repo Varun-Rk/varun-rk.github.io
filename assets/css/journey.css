@@ -468,6 +468,83 @@ html:not(.js) .sfx { display: none; }
 .js .launch-digits b { grid-area: 1 / 1; visibility: hidden; }
 .js .launch-digits b.on { visibility: visible; }
 
+/* ---------- the launch film ---------- */
+
+.engage, .engage-focus { display: none; }
+.js :is(.engage-rig, .engage-focus) { position: absolute; inset: 0; pointer-events: none; }
+/* Everything but the lever falls into shadow. */
+.js .engage-focus {
+  display: block; opacity: 0; transition: opacity .25s;
+  background: radial-gradient(circle at calc(50% + var(--lever-at, 0px)) 80%, transparent 16vh, #04040fb0 44vh, #04040fe0 90vh);
+}
+.js .launch-ready .engage-focus { opacity: 1; transition: opacity 1.1s; }
+/* Sits over the lever drawn on the dashboard. */
+.js .engage {
+  position: absolute; left: calc(50% + var(--lever-at, 0px)); top: 70%; width: 17vh; height: 27%; display: block; padding: 0;
+  color: var(--paper); background: none; border: 0; border-radius: 16px; cursor: grab; touch-action: none;
+  font: 400 clamp(15px, 1.2vw, 20px)/1.1 var(--hand);
+  visibility: hidden; opacity: 0; transform: translateX(-50%);
+  transition: opacity .25s, visibility 0s .25s;
+}
+.js .launch-ready .engage { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 1.25s, .9s; }
+.launch-ready .engage-tag { animation: engage-in .5s 1.25s cubic-bezier(.2, 1.7, .4, 1) backwards, engage-nudge .7s 1.8s ease-in-out infinite alternate; }
+.engage:active { cursor: grabbing; }
+.engage:focus-visible { outline: 3px solid var(--yellow); }
+.engage-tag {
+  position: absolute; left: calc(50% - var(--lean, 0px)); bottom: calc(100% + 12px); display: grid; gap: .3em; justify-items: center;
+  width: max-content; padding: .6em 1em .65em; background: var(--ink); border: 2px solid var(--yellow); border-radius: 10px;
+  transform: translateX(-50%);
+}
+.engage-tag::after {
+  content: ''; position: absolute; left: calc(50% + var(--lean, 0px)); top: 100%; border: 10px solid transparent; border-top-color: var(--yellow);
+  transform: translateX(-50%);
+}
+.engage b { font: 400 clamp(20px, 1.9vw, 32px)/1 var(--display); letter-spacing: .04em; color: var(--yellow); text-transform: uppercase; }
+.engage i { font-style: normal; }
+body:not(.sound-off) .engage i { display: none; }
+@media (max-width: 760px) and (orientation: portrait) { .engage-tag { --lean: 26px; } }
+@keyframes engage-in { from { opacity: 0; transform: translate(-50%, -30px) scale(1.5); } }
+@keyframes engage-nudge { to { transform: translate(-50%, 7px); } }
+
+body::before, body::after {
+  content: ''; position: fixed; left: 0; right: 0; z-index: 60; height: 11vh;
+  background: #000; pointer-events: none; transition: transform .5s cubic-bezier(.3, 0, .2, 1);
+}
+body::before { top: 0; transform: translateY(-101%); }
+body::after { bottom: 0; transform: translateY(101%); }
+body.filming::before, body.filming::after { transform: none; transition-duration: .12s; }
+.hud, .route, .odo { transition: opacity .3s; }
+.filming :is(.hud, .route, .odo), .seated .odo { opacity: 0; pointer-events: none; }
+html:not(.js) :is(.film-cut, .film-flash, .title-card) { display: none; }
+.js :is(.film-cut, .film-flash)[data-at] { position: fixed; inset: 0; opacity: 0; transition: none; }
+.js .filming .film-cut.on { background: #000; opacity: 1; }
+.js .film-flash { background: #fffbe8; }
+.js .film-flash.on { animation: film-flash .55s ease-out both; }
+@keyframes film-flash { from { opacity: .95; } to { opacity: 0; } }
+.js .title-card {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.4vh;
+  padding-bottom: 24vh; text-align: center; pointer-events: none;
+}
+.js .title-card[data-at] { transition: opacity .35s, transform .7s cubic-bezier(.6, 0, .9, .4); transform: scale(1.5); }
+.js .title-card.on { transform: none; transition: none; }
+.title-card b {
+  font: 400 min(13.4vw, 25vh)/.9 var(--display); letter-spacing: .02em; text-transform: uppercase;
+  color: var(--yellow); -webkit-text-stroke: .045em var(--ink); paint-order: stroke fill;
+  text-shadow: .035em .035em var(--ink), .06em .06em var(--red, #ff4821);
+}
+.title-card span {
+  padding: .3em .9em; background: var(--ink); color: var(--paper);
+  font: 400 clamp(14px, 1.5vw, 26px)/1.2 var(--hand); text-transform: uppercase; letter-spacing: .3em;
+}
+.title-card.on b { animation: slam .32s cubic-bezier(.2, .9, .3, 1) both, drift 3s .32s linear forwards; }
+.title-card.on span { animation: caption .4s .5s ease-out both; }
+@keyframes slam { from { transform: scale(3.4) rotate(-5deg); opacity: 0; } to { transform: rotate(-2deg); opacity: 1; } }
+@keyframes drift { from { transform: rotate(-2deg); } to { transform: rotate(-2deg) scale(1.07); } }
+@keyframes caption { from { transform: translateY(1em); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .js :is(.film-cut, .film-flash, .title-card) { display: none; }
+}
+
 /* ---------- chapter crawls ---------- */
 
 .crawl-frame { width: min(780px, 100%); text-align: center; }
@@ -1272,3 +1349,12 @@ html:not(.js) .sunrise { display: none; }
   .radar b { width: 22px; height: 22px; font-size: 12px; border-width: 2px; }
   .radar a::before { inset: -2px; }
 }
+
+/* The radio trace plays inside the console's comms screen. */
+.js .seated .flight-view > .tx-channel {
+  left: calc(50% + var(--comms-left)); right: auto; top: 86.4%; bottom: auto; width: var(--console-width); height: 8%;
+  margin: 0; padding: 0 1.2vh; transform: none; display: grid; grid-template: auto 1fr / minmax(0, 1fr); gap: 0; align-items: center; justify-items: start;
+  font-size: clamp(8px, 1.45vh, 15px); white-space: nowrap;
+}
+.seated .tx-wave { width: 100%; height: 100%; }
+.seated .tx-target { display: none; }

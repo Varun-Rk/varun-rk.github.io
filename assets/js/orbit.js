@@ -523,6 +523,12 @@
   }
   const flightDeck=window.createFlightDeck({T,scene,part,box,smooth,mix});
   const encounter = window.createEncounters?.({T, scene, part, box, smooth, mix, white, iron, black, red});
+  function aim(zoom){
+    if(camera.zoom===zoom) return;
+    camera.zoom=zoom;
+    camera.updateProjectionMatrix();
+  }
+  const launchFilm=window.createLaunch({T,renderer,scene,camera,ship,flames,earth,atmosphere});
   let w,h;
   function resize(width,height){
     w=width;h=height;
@@ -537,7 +543,7 @@
     const time=reduce?0:s.time*.001;
     const progress=s.stages[0].p;
     const board=reduce?Number(progress>=.21):smooth((progress-.073)/.157);
-    const launch=reduce?Number(progress>=.68):smooth((progress-.61)/.09);
+    const launch=Number(progress>=window.VMLaunch.CUT);
     const inside=board*(1-launch);
     const portrait=w<760 && h>=w;
     const scale=portrait?Math.min(w*.089,h*.051):Math.min(w*.053,h*.095);
@@ -559,7 +565,7 @@
       ship.rotation.z*=1-inside;
     }
     for(const {mesh,length} of flames){
-      mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08)*(1+1.6*Math.sin(launch*Math.PI));
+      mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08);
       mesh.position.z=2.75+length*mesh.scale.y/2;
     }
     drawWorlds(planet,sun,time);
@@ -568,11 +574,11 @@
       earth.scale.setScalar(Math.max(w,h)*(.86+.13*inside));
       const horizon=mix(portrait ? .53 : .62,.56,inside);
       earth.position.set(w*.28*(1-inside)-(reduce?0:s.pointer.x)*inside*w*.035,
-        h/2-h*horizon-earth.scale.x-h*launch*.45+(reduce?0:s.pointer.y)*inside*h*.024,-2200);
+        h/2-h*horizon-earth.scale.x+(reduce?0:s.pointer.y)*inside*h*.024,-2200);
       atmosphere.uniforms.phase.value=time*.002;
       atmosphere.uniforms.fade.value=1-launch;
     }
-    flightDeck(progress,time,w,h,reduce);
+    flightDeck(progress,time,w,h,reduce,s.lever,s.leverReady,s.deploy);
     flyChapter(reduce ? null : s.chapter, pose, time);
     encounter?.(s.encounter, ship, pose, time, w, h, s.fight);
     ship.position.set(pose.x-w/2,h/2-pose.y,0);
@@ -582,8 +588,30 @@
       ship.scale.y*=s.fight.pose.sy;
       if(s.fight.pose.hide) ship.visible=false;
     }
+    if(s.roll){
+      ship.rotation.z-=s.roll.angle;
+      ship.position.y+=s.roll.lift*pose.s;
+      ship.scale.multiplyScalar(1+.1*s.roll.swell);
+    }
     effects(s.fight,pose,w,h,window.VMBattle?.effects);
+    const film=window.VMLaunch.at(progress);
+    if(!reduce && film>=0 && film<1){
+      aim(1);
+      launchFilm.draw(film,time,w,h,pose,bank);
+      return true;
+    }
+    // The cockpit rattles as the countdown runs.
+    const rattle=reduce || launch ? 0 : s.shake*h*.016;
+    const shot=reduce ? {zoom:1,x:0,y:0} : window.VMLaunch.push(s.lean,progress,w,h);
+    aim(shot.zoom);
+    camera.position.set(shot.x+Math.sin(time*67)*rattle,shot.y+Math.sin(time*83)*rattle,5000);
+    const rush=reduce || inside || s.chapter?.id==='ch-engine' || s.chapter?.type==='sun' ? 0
+      : Math.max(s.roll?.swell || 0,smooth(s.warp*1.5-.2));
+    if(rush>.01) launchFilm.tunnel(rush,time,w,h);
+    renderer.autoClear=rush<=.01;
+    renderer.clearDepth();
     renderer.render(scene,camera);
+    renderer.autoClear=true;
     return true;
   }
   // Built and compiled between frames while the visitor reads the opening screen.
@@ -593,8 +621,9 @@
     renderer.setViewport(0,0,w,h);
   };
   const jobs=[
+    ()=>warm(launchFilm.set),
     ()=>warm(effects.prepareArms()),
-    ...scene.children.filter(child=>!child.isLight && child!==ship && child!==earth).map(child=>()=>warm(child)),
+    ...scene.children.filter(child=>!child.isLight && child!==ship && child!==earth && child!==launchFilm.set).map(child=>()=>warm(child)),
     ...window.encounterTitles.flatMap((_,i)=>[()=>warm(encounter?.prepare(i)),()=>warm(effects.prepare(i))])
   ];
   window.VMOrbit={resize,draw,jobs, available: () => !context.isContextLost(), canEncounter: () => !!encounter && !context.isContextLost()};

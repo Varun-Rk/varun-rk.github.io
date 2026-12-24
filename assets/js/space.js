@@ -1875,7 +1875,7 @@
     // The engine room and aperture are painted on this canvas, below the 3D layer,
     // so the Sun has to drop back to the illustration to stay behind them.
     const painted = chapter?.id === 'ch-engine' || chapter?.id === 'ch-vision';
-    const solid = !orbit?.available() || s.stages[0].p <= .68 ? 0
+    const solid = !orbit?.available() || s.stages[0].p <= window.VMLaunch.HIT ? 0
       : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * 8) : 1;
     const flat = clamp(2 - solid * 2);
     const sun = solid ? { x: sunX, y: sunY, r: sunR, approach: approachSun, alpha: clamp(solid * 2) } : null;
@@ -1884,7 +1884,7 @@
       ctx.fillRect(0,0,W,H);
       prominences(sunX,sunY,sunR,s.time,approachSun*(1-sunNear)*flat);
     }
-    if (!orbit || s.stages[0].p > .68) drawSun(sunX, sunY, sunR, sunNear, s.time, flat);
+    if (!orbit || s.stages[0].p > window.VMLaunch.HIT) drawSun(sunX, sunY, sunR, sunNear, s.time, flat);
 
     if (approachSun<1) drawStars(s.speed, s.dt, 1-approachSun);
     if (chapter?.id === 'ch-engine') engineRoom(chapter.p,s.time);
@@ -1927,7 +1927,7 @@
     updateShots(s.time, targets);
     drawPops(s.time);
 
-    drawSpeedLines((1-approachSun)*(s.warp + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
+    drawSpeedLines((1-approachSun)*(s.warp * (orbit ? .2 : 1) + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
 
     const shipS = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140) * lerp(1, 0.62, sunNear);
     const bob = reduce ? 0 : Math.sin(s.time * 0.0021) * shipS * 0.04;
@@ -1946,7 +1946,8 @@
         orbit = null;
       }
     }
-    if (!rendered) drawShip(shipX,shipY,shipS,bank,thrust,clamp(sunNear*1.2),s.time);
+    const { angle = 0, lift = 0 } = s.roll || {};
+    if (!rendered) drawShip(shipX,shipY-lift*shipS,shipS,bank+angle,thrust,clamp(sunNear*1.2),s.time);
     ctx.fillStyle = vignette;
     ctx.globalAlpha = 0.55 + s.slowmo * 0.35 - sunNear * 0.4;
     ctx.fillRect(-40, -40, W + 80, H + 80);

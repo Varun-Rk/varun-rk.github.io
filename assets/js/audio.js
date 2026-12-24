@@ -114,8 +114,20 @@
     volume.gain.value = 0;
     volume.connect(master);
     load(file,small).then(clip => { buffer = clip; }).catch(() => console.warn('Cannot load '+file));
+    function halt() {
+      source?.stop();
+      source?.disconnect();
+      source = null;
+    }
     return {
       get ready() { return !!buffer; },
+      // Come in at full volume on an exact moment of the recording.
+      cue(at, time) {
+        halt();
+        offset = at;
+        volume.gain.cancelScheduledValues(time);
+        volume.gain.setValueAtTime(1,time);
+      },
       play(level, time) {
         if (level && buffer) {
           if (!source) {
@@ -130,9 +142,7 @@
           heard = time;
         } else if (source && time-heard>2.5) {
           offset = (time-started)%buffer.duration;
-          source.stop();
-          source.disconnect();
-          source = null;
+          halt();
         }
         volume.gain.setTargetAtTime(level,time,level ? .25 : .5);
       }
@@ -263,7 +273,17 @@
       [2.95,power],[3.35,paper],[3.65,done]]
   ];
 
+  let fetched = false;
   const api = window.VMAudio = {
+    // Fill the browser's cache so the orchestra is ready by the time the ship launches.
+    prefetch() {
+      if (fetched) return;
+      fetched = true;
+      for (const name of ['effects.mp3','cabin.mp3','sun.mp3','flight.m4a']) {
+        fetch('assets/audio/'+name+'?v=3').then(response => response.arrayBuffer()).catch(() => {});
+      }
+    },
+
     get on() { return enabled && !starting && !!effects && !document.hidden && ac?.state==='running'; },
     get loading() { return starting; },
     get failed() { return failed; },
@@ -314,8 +334,16 @@
     },
 
     // adventure is how much of the orchestra to play, 0 to 1.
-    flight(speed, slowmo, approach, reading, velocity, adventure, fighting) {
+    flight(speed, slowmo, approach, reading, velocity, adventure, fighting, silent) {
       if (!api.on) return;
+      if (silent) {
+        const now = ac.currentTime;
+        for (const bed of [cabin,solar,wind,score]) bed?.volume.setTargetAtTime(0,now,.04);
+        glow(0,now);
+        journey.play(0,now);
+        battle.play(0,now);
+        return;
+      }
       const rush = Math.min(1,Math.abs(speed)/6)*(1-slowmo*.65);
       const mix = approach*Math.PI/2;
       const volume = reading ? .21 : .34+.23*rush;
@@ -377,6 +405,20 @@
     },
     impact: () => play('boom',.82),
     reveal: () => play('charge',.23,1.25),
+    boost: () => { play('thrust',.75,.82); play('boom',.3,.7,.06); tone(58,.25,.9,0,'sine',.6); },
+    roll: () => { play('pass',.6,1.12); play('thrust',.3,1.2); },
+    deploy: () => { play('lock',.6,.6); play('charge',.3,1.2,.12); },
+    engage: () => { play('lock',.75,.8); play('charge',.4,.8,.08); },
+    count: () => { tone(330,.16,.3); tone(660,.05,.2); },
+    ignite: () => { play('charge',.5,.52); play('thrust',.5,.62,.25); tone(46,.4,2,0,'sine',1.9); },
+    flyby: () => { play('pass',1.15,.86); play('thrust',.6,1.1); },
+    // The orchestra's first big entrance is 22.3 seconds into the recording.
+    drop() {
+      if (!api.on) return;
+      journey.cue(22.24,ac.currentTime);
+      play('boom',.8,.7);
+      tone(70,.42,1.1,0,'sine',.4);
+    },
     fire: () => blaster(.94),
     shot: heavy => heavy ? cannon() : blaster(1.08+.1*Math.random()),
     hit: () => { play('glass',.36,1.2); play('snap',.34,.8); tone(190,.2,.16,0,'sine',.4); },

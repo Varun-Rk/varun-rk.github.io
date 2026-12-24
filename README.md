@@ -11,6 +11,8 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 ## How to fly
 
 - **Scroll** to fly forward. Scroll back to rewind.
+- **Pull the lever** in the cockpit to launch. It turns the sound on, then the launch plays itself like a short
+  film. Click to skip it, or scroll back to stop it.
 - **Fight your way in.** A boss guards each mission, and its special attack does something to your
   ship: splits it, freezes it, folds it into a paper plane. Click or tap the boss twice to break
   free, or press Space. You can't lose.

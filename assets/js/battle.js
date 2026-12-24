@@ -375,8 +375,10 @@
       ctx.globalAlpha = clamp((1.15 - w.age) * 4);
       ctx.font = `${Math.round(w.size)}px Bangers, Impact, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const half = ctx.measureText(w.text).width / 2 + 12;
-      ctx.translate(clamp(w.x, half, Math.max(half, W - half)), w.y); ctx.rotate(-.07); ctx.scale(pop, pop);
+      // Stay clear of the route dots on the right.
+      const right = W - (W <= 760 ? 52 : 80), width = ctx.measureText(w.text).width + 24;
+      const fit = Math.min(1, right / width), half = width * fit / 2;
+      ctx.translate(clamp(w.x, half, right - half), w.y); ctx.rotate(-.07); ctx.scale(pop * fit, pop * fit);
       ctx.lineJoin = 'round'; ctx.lineWidth = w.size * .16; ctx.strokeStyle = INK;
       ctx.strokeText(w.text, 0, 0); ctx.fillStyle = YELLOW; ctx.fillText(w.text, 0, 0);
       ctx.restore();

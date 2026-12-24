@@ -15,7 +15,7 @@
   const $ = s => document.querySelector(s);
 
   const IMPACT = Space.IMPACT;
-  const LAUNCH = .61; // when orbit.js starts the launch
+  const film = window.VMLaunch;
   const TIMING = {
     cockpit: { in0: 0, in1: 0, r0: 0, r1: 0.63, out: 0.86 },
     meteor: { in0: IMPACT + 0.01, in1: IMPACT + 0.09, r0: IMPACT + 0.1, r1: 0.85, out: 0.87 },
@@ -59,6 +59,7 @@
   const last = stages[stages.length - 1];
 
   const state = {
+    lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null,
     time: 0, dt: 16, speed: 0.8, slowmo: 0, warp: 0, shake: 0, flash: 0, focus: 0, progress: 0,
     pointer: { x: 0, y: 0 },
     stages: stages.map(st => ({
@@ -76,6 +77,8 @@
   let smoothY = window.scrollY;
   let snap = true;
   let replay = null;
+  let filming = null; // ms into the countdown and launch while they play themselves
+  let launched = false, waiting = 0;
   function stopReplay() { replay = null; }
   for (const event of ['wheel','touchstart','pointerdown','keydown','resize']) {
     window.addEventListener(event,stopReplay,{passive:true});
@@ -534,7 +537,12 @@
       if (crossed(IMPACT) && !state.stages[st.i].blast && !state.stages[st.i].dead) arrive(st.arrival);
       if (crossed(IMPACT + 0.03)) Audio.reveal();
     } else if (st.type === 'cockpit') {
-      if (crossed(0.86)) { if (!reduce) Audio.whoosh(1.2); state.warp = 1; }
+      if (reduce) return;
+      if (crossed(film.IGNITE)) Audio.ignite();
+      if (crossed(film.PASS)) Audio.flyby();
+      if (crossed(film.HIT + .008)) Audio.roll();
+      if (crossed(film.BOOST)) { Audio.boost(); state.shake = Math.max(state.shake, .3); }
+      if (crossed(film.HIT)) { Audio.drop(); state.warp = 1; }
     } else if (st.type === 'sun') {
       if (crossed(0.4)) Audio.reveal();
     } else if (!reduce && st.id !== 'ch-sun' && st.id !== 'ch-engine' && crossed(0.06)) {
@@ -563,7 +571,7 @@
     const p = st.p;
     if (p < 0 || p > 1) return 0;
     if (st.type === 'meteor') return p > IMPACT - 0.03 && p < 0.87 ? 1 : 0;
-    if (st.type === 'cockpit') return p < 0.84 ? 0.9 : 0;
+    if (st.type === 'cockpit') return p < film.HIT ? 0.9 : 0;
     if (st.type === 'sun') return p > 0.3 ? 0.9 : 0;
     return p > 0.15 && p < 0.86 ? 0.55 : 0;
   }
@@ -948,9 +956,11 @@
   function paintSound() {
     snd.setAttribute('aria-pressed',String(Audio.on));
     snd.setAttribute('aria-busy',String(Audio.loading));
+    document.body.classList.toggle('sound-off', !Audio.on && !Audio.loading);
     snd.title = Audio.loading ? 'Cancel sound' : Audio.on ? 'Mute sound' : 'Turn sound on';
   }
   Audio.onchange = paintSound;
+  paintSound();
   async function startSound() {
     if (await Audio.enable()) Audio.click();
     else if (Audio.failed) say('Sound unavailable. Tap the speaker to retry.');
@@ -1060,10 +1070,11 @@
         if (!won) return;
         state.flash = .9;
         state.shake = 1;
+        victoryRoll();
         setTimeout(() => {
           const y = readPoint(st);
           if (!replay && window.scrollY >= st.top && window.scrollY < y) window.scrollTo({ top: y, behavior: 'smooth' });
-        }, 900);
+        }, reduce ? 900 : 1700);
       });
     }
     const jolt = menu.open ? 0 : Battle.update(dt);
@@ -1074,11 +1085,120 @@
     state.fight = Battle.view;
   }
 
+  /* ---------- victory roll ---------- */
+
+  let stunt = null, side = 1;
+  function victoryRoll() {
+    if (reduce) return;
+    side = -side;
+    stunt = { t: -150, heard: false };
+  }
+  function moveRoll(dt) {
+    state.roll = null;
+    if (!stunt) return;
+    stunt.t += dt;
+    const t = stunt.t / 1700;
+    if (t < 0) return;
+    if (t >= 1) { stunt = null; return; }
+    if (!stunt.heard) { stunt.heard = true; Audio.roll(); }
+    const turn = film.ease(t) * Math.PI * 2;
+    state.roll = { angle: side * turn, lift: (1 - Math.cos(turn)) * .12, swell: Math.sin(t * Math.PI) };
+  }
+
   /* ---------- loop ---------- */
 
   const quality = window.VMQuality;
   let skyTime = 0, skyWait = 0;
   quality.onChange(() => { Space.resize(); skyWait = 0; });
+
+  // Scrolling leads up to the launch, which then plays at its own pace. Scrolling back stops it, a click skips it.
+  let wasRolling = false;
+  function playLaunch(y, scrollY, jumped, dt) {
+    const st = stages[0], at = p => st.top + p * st.base;
+    const ready = at(film.READY), start = at(film.CUT), end = at(1);
+    if (filming === null) {
+      if (jumped || !window.VMOrbit?.available() || st.p >= film.CUT || y < start) return y;
+      filming = film.COUNT;
+    }
+    if (snap || jumped && reduce || scrollY < (engaged ? ready : start) - 40) {
+      filming = null;
+      engaged = false;
+      return y;
+    }
+    filming += dt;
+    if (filming < film.COUNT) return lerp(ready, start, filming / film.COUNT);
+    launched = true;
+    if (filming < film.COUNT + film.MS) return lerp(start, end, film.share(filming - film.COUNT));
+    filming = null;
+    engaged = false;
+    if (scrollY < end || scrollY > end + vh * .5) window.scrollTo({ top: end + 1, behavior: 'instant' });
+    return end;
+  }
+  let engaged = false; // the countdown was started by the visitor
+  function engage(pulled = true) {
+    if (filming !== null) return;
+    filming = 0;
+    engaged = true;
+    document.activeElement?.blur?.();
+    if (Audio.on) Audio.engage();
+    else if (pulled && !Audio.loading) {
+      // The lever's label promises sound, so pulling it overrides an earlier mute.
+      try { localStorage.setItem('muted', '0'); } catch {}
+      startSound();
+    }
+  }
+  const lever = $('.engage'), rig = $('.engage-rig');
+  let rigged = false;
+  let grabbed = null, pull = 0;
+  lever.addEventListener('pointerdown', e => {
+    if (!isReady() || e.button !== 0) return;
+    grabbed = e.clientY;
+    pull = 0;
+    lever.setPointerCapture(e.pointerId);
+  });
+  lever.addEventListener('pointermove', e => {
+    if (grabbed !== null) pull = clamp((e.clientY - grabbed) / (innerHeight * .14), 0, 1);
+  });
+  lever.addEventListener('pointerup', () => {
+    if (grabbed !== null && pull > .4) engage();
+    grabbed = null;
+  });
+  lever.addEventListener('pointercancel', () => { grabbed = null; });
+  function moveLever(dt) {
+    const thrown = filming !== null || launched && stages[0].p > film.READY - .01;
+    const target = grabbed !== null ? pull : Number(thrown);
+    state.lever += (target - state.lever) * (1 - Math.exp(-dt / (grabbed !== null ? 25 : 90)));
+    const summoned = document.body.classList.contains('launch-ready');
+    const before = state.deploy;
+    state.deploy = clamp(before + (summoned || thrown ? dt / 1500 : -dt / 500), 0, 1);
+    if (before < .18 && state.deploy >= .18 && summoned) { state.shake = Math.max(state.shake, .35); Audio.deploy(); }
+    // Lean in slowly, then snap back when the lever is thrown.
+    state.lean += (Number(summoned) - state.lean) * (1 - Math.exp(-dt / (summoned ? 420 : 110)));
+    if (state.lean < .001) state.lean = 0;
+    state.leverReady = isReady() && state.deploy === 1;
+    if (state.lean || rigged) {
+      const { zoom, x, y } = film.push(state.lean, stages[0].p, innerWidth, innerHeight);
+      rig.style.transform = state.lean ? `scale(${zoom.toFixed(4)}) translate(${(-x).toFixed(1)}px, ${y.toFixed(1)}px)` : '';
+      rigged = state.lean > 0;
+    }
+  }
+  const isReady = () => document.body.classList.contains('launch-ready') && !menu.open;
+  addEventListener('click', e => {
+    const control = e.target.closest('a, button');
+    if (isReady() && control?.matches('.engage')) {
+      engage();
+      e.stopPropagation();
+    } else if (filming !== null && !control) {
+      if (filming > film.COUNT + 500) filming = film.COUNT + film.MS;
+      e.stopPropagation();
+    }
+  }, true);
+  addEventListener('keydown', e => {
+    if (!isReady() || ![' ', 'Enter'].includes(e.key) || e.repeat) return;
+    if (e.target.closest?.('a, button:not(.engage)')) return;
+    e.preventDefault();
+    engage();
+  });
 
   // Build upcoming scenes one at a time while nothing is moving, instead of on arrival.
   async function prepareScenes() {
@@ -1117,13 +1237,23 @@
     // Only an uncleared fight stops the flight. Animation scrubbing follows the full scroll input.
     const atFight = !snap && !reduce && Battle &&
       stages.find(st => st.hold && !st.cleared && smoothY <= fightPoint(st) + 1);
-    const limit = atFight ? fightPoint(atFight) : Infinity;
+    // The ship also waits in the cockpit for its first launch, so the music has a click to start on.
+    const gate = stages[0].top + film.READY * stages[0].base;
+    const atGate = !snap && !reduce && !launched && filming === null && window.VMOrbit?.available() && smoothY <= gate + 1;
+    const limit = atGate ? gate : atFight ? fightPoint(atFight) : Infinity;
+    if (atGate && smoothY > gate - vh * .8) Audio.prefetch();
+    const held = atGate && smoothY > gate - 2;
+    // Nobody gets stuck: scrolling on after a while launches without the button.
+    if (held && scrollY > limit + 1 && now - waiting > 6000) engage(false);
+    if (!held) waiting = now;
+    if (held !== document.body.classList.contains('launch-ready')) document.body.classList.toggle('launch-ready', held);
     if (scrollY > limit) {
       scrollY = limit;
       window.scrollTo({ top: scrollY, behavior: 'instant' });
     }
     // A jump of several screens snaps instead of sweeping, so it doesn't fire every encounter on the way.
-    if (snap || reduce || Math.abs(scrollY - smoothY) > vh * 3) {
+    const jumped = snap || reduce || Math.abs(scrollY - smoothY) > vh * 3;
+    if (jumped && filming === null || snap) {
       smoothY = scrollY;
       snap = false;
     } else {
@@ -1132,6 +1262,7 @@
     }
     smoothY = Math.min(smoothY, limit);
     runFight(atFight, dt);
+    smoothY = playLaunch(smoothY, scrollY, jumped, dt);
     const y = smoothY;
     const rawV = (y - lastY) / dt;
     lastY = y;
@@ -1144,6 +1275,18 @@
     state.shake *= Math.pow(0.0025, dt / 1000);
     state.flash *= Math.pow(0.0005, dt / 1000);
     state.warp *= Math.pow(0.08, dt / 1000);
+
+    moveLever(dt);
+    moveRoll(dt);
+    const seated = stages[0].p > .16 && stages[0].p < film.CUT && !!window.VMOrbit?.available();
+    if (seated !== document.body.classList.contains('seated')) document.body.classList.toggle('seated', seated);
+    const liftoff = progressOf(stages[0], y);
+    if (!reduce && liftoff > .65 && liftoff < film.CUT) state.shake = Math.max(state.shake, .1 + .5 * ((liftoff - .65) / .15) ** 2);
+    const rolling = !reduce && !!window.VMOrbit?.available() && liftoff >= film.CUT && liftoff < .99;
+    if (rolling !== wasRolling) {
+      wasRolling = rolling;
+      document.body.classList.toggle('filming', rolling);
+    }
 
     const sx = (Math.random() - 0.5) * 16 * state.shake;
     const sy = (Math.random() - 0.5) * 16 * state.shake;
@@ -1220,12 +1363,13 @@
     const approach = active === last ? 1 : active?.id === 'ch-sun' ? easeInOut(clamp(active.p)) : 0;
     const reading = menu.open || (active?.type === 'meteor' && active.p >= .5 && active.p < .87);
     // No wind from inside the ship: before launch, or in the engine room.
-    const indoors = active?.type === 'cockpit' ? active.p < LAUNCH : active?.id === 'ch-engine';
+    const indoors = active?.type === 'cockpit' ? active.p < film.HIT : active?.id === 'ch-engine';
     const inFlight = !reduce && !menu.open && !Battle?.active && !indoors &&
       (active?.type === 'cockpit' || active?.type === 'chapter' || focus < .55);
     const flying = Battle?.active || ['chapter','meteor'].includes(active?.type) || (active?.type === 'cockpit' && !indoors);
     const adventure = reading || (active?.type === 'cockpit' && indoors) ? 0 : flying ? 1 : .4;
-    Audio.flight(state.speed, state.slowmo, approach, reading, inFlight ? vel : 0, adventure, !!Battle?.active);
+    Audio.flight(state.speed, state.slowmo, approach, reading, inFlight ? vel : 0, adventure, !!Battle?.active,
+      !reduce && active?.type === 'cockpit' && active.p >= film.CUT && active.p < film.HIT);
     if (!reduce && Audio.on) Audio.meter(bars,now);
 
     if (flight) flight.update(dt);
