@@ -16,6 +16,8 @@
 
   const IMPACT = Space.IMPACT;
   const film = window.VMLaunch;
+  // Open flight before each boss, in screens: longest where one mission follows another.
+  const CRUISE = 1.8, CRUISE_AFTER_CHAPTER = .5;
   const TIMING = {
     cockpit: { in0: 0, in1: 0, r0: 0, r1: 0.63, out: 0.86 },
     meteor: { in0: IMPACT + 0.01, in1: IMPACT + 0.09, r0: IMPACT + 0.1, r1: 0.85, out: 0.87 },
@@ -59,7 +61,7 @@
   const last = stages[stages.length - 1];
 
   const state = {
-    lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null,
+    lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null, cruise: 0, boost: 0,
     time: 0, dt: 16, speed: 0.8, slowmo: 0, warp: 0, shake: 0, flash: 0, focus: 0, progress: 0,
     pointer: { x: 0, y: 0 },
     stages: stages.map(st => ({
@@ -125,12 +127,14 @@
       if (st === last) st.base += vh;
       if (st.steps && !reduce) st.hold = Math.round(st.steps * vh * STEP_SCROLL);
       st.h = st.base + st.hold;
-      st.el.style.height = st.h + 'px';
+      st.gap = 0;
+      if (st.type === 'meteor' && !reduce) st.gap = Math.round(vh * (stages[st.i - 1].type === 'meteor' ? CRUISE : CRUISE_AFTER_CHAPTER));
+      st.el.style.height = st.gap + st.h + 'px';
       // Keep native fragment alignment in sync with readPoint on initial load.
-      if (st.type === 'chapter' || st.type === 'meteor' || st.type === 'belt' || st.type === 'cargo' || st.id === 'about') st.el.style.scrollMarginTop = (st.top - readPoint(st)) + 'px';
+      if (st.type === 'chapter' || st.type === 'meteor' || st.type === 'belt' || st.type === 'cargo' || st.id === 'about') st.el.style.scrollMarginTop = (st.top - st.gap - readPoint(st)) + 'px';
     }
     for (const st of stages) {
-      st.top = st.el.offsetTop;
+      st.top = st.el.offsetTop + st.gap;
       st.key = '';
       const T = timing(st.type);
       for (const tr of st.triggers) {
@@ -1093,6 +1097,21 @@
     side = -side;
     stunt = { t: -150, heard: false };
   }
+  // Leaving a mission kicks the engines; scrolling on through the gap keeps them lit.
+  let kick = Infinity, lastGap = null;
+  function moveBoost(gap, forward, dt) {
+    if (gap && gap !== lastGap && forward && !Battle?.active) {
+      kick = 0;
+      state.shake = Math.max(state.shake, .22);
+      Audio.boost();
+    }
+    lastGap = gap;
+    kick += dt;
+    const t = clamp(kick / 1500), surge = kick < 1500 ? clamp(t * 6) * (1 - t) ** 1.2 * 1.25 : 0;
+    const target = Battle?.active ? 0 : Math.max(clamp(surge), state.cruise * .8);
+    state.boost += (target - state.boost) * (1 - Math.exp(-dt / 110));
+    if (state.boost < .001) state.boost = 0;
+  }
   function moveRoll(dt) {
     state.roll = null;
     if (!stunt) return;
@@ -1291,7 +1310,7 @@
     const sx = (Math.random() - 0.5) * 16 * state.shake;
     const sy = (Math.random() - 0.5) * 16 * state.shake;
 
-    let slow = 0, focus = 0, active = null;
+    let slow = 0, focus = 0, active = null, stretch = 0, gap = null;
     for (const st of stages) {
       st.prev = st.p;
       st.p = progressOf(st, y);
@@ -1303,7 +1322,12 @@
       if (st.p > -0.2 && st.p < 1.2) focus = Math.max(focus, apply(st, sx, sy));
       else if (st.key !== '0' || st.near) apply(st, 0, 0);
       slow = Math.max(slow, slowmoOf(st));
-      if (!active && st.p >= 0 && (st.p < 1 || st === last)) active = st;
+      const cruising = st.gap && y < st.top && y >= st.top - st.gap;
+      if (!active && (cruising || st.p >= 0 && (st.p < 1 || st === last))) active = st;
+      if (cruising && st.gap > vh) {
+        gap = st;
+        stretch = Math.sin((st.top - y) / st.gap * Math.PI);
+      }
       const s = state.stages[st.i];
       s.p = st.p;
       if (st.p < .02) s.dead = false;
@@ -1312,6 +1336,8 @@
 
     state.slowmo = lerp(state.slowmo, slow, follow(0.06, dt));
     state.focus = lerp(state.focus, focus, follow(0.08, dt));
+    state.cruise = lerp(state.cruise, stretch * clamp(Math.abs(vel) * 1.6), follow(0.05, dt));
+    moveBoost(gap, !jumped && vel > 0, dt);
     const cruise = 1.1 * (1 - state.slowmo * 0.92);
     state.speed = reduce ? 0 : clamp(cruise + vel * 3.2 * (1 - state.slowmo * 0.6) + state.warp * 6, -5, 9);
 

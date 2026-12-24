@@ -606,7 +606,7 @@
     aim(shot.zoom);
     camera.position.set(shot.x+Math.sin(time*67)*rattle,shot.y+Math.sin(time*83)*rattle,5000);
     const rush=reduce || inside || s.chapter?.id==='ch-engine' || s.chapter?.type==='sun' ? 0
-      : Math.max(s.roll?.swell || 0,smooth(s.warp*1.5-.2));
+      : Math.max(s.roll?.swell || 0,s.cruise,s.boost,smooth(s.warp*1.5-.2));
     if(rush>.01) launchFilm.tunnel(rush,time,w,h);
     renderer.autoClear=rush<=.01;
     renderer.clearDepth();

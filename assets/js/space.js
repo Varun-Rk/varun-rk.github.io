@@ -1929,12 +1929,12 @@
 
     drawSpeedLines((1-approachSun)*(s.warp * (orbit ? .2 : 1) + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
 
-    const shipS = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140) * lerp(1, 0.62, sunNear);
+    const shipS = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140) * lerp(1, 0.62, sunNear) * (1 - .3 * s.boost);
     const bob = reduce ? 0 : Math.sin(s.time * 0.0021) * shipS * 0.04;
     const shipX = W / 2 + s.pointer.x * W * 0.06 + dodge * W * 0.1;
-    const shipY = H * lerp(0.79, 0.9, s.focus) + bob + sunNear * H * 0.02;
+    const shipY = H * lerp(0.79, 0.9, s.focus) + bob + sunNear * H * 0.02 - s.boost * H * .075;
     const bank = s.pointer.x * 0.16 + dodge * 0.28 + (reduce ? 0 : Math.sin(s.time * 0.0013) * 0.025);
-    const thrust = clamp(0.55 + Math.abs(s.speed) * 0.14 + s.warp * 0.6, 0.4, 1.6);
+    const thrust = clamp(0.55 + Math.abs(s.speed) * 0.14 + s.warp * 0.6, 0.4, 1.6) + s.boost * 2.2;
     ship.x = shipX; ship.y = shipY; ship.s = shipS;
     let rendered = false;
     if (orbit) {
