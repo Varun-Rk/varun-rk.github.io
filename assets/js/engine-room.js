@@ -2,8 +2,7 @@
 (() => {
   'use strict';
   const ENTER = .2, LEAVE = .8, LENGTH = 220, BORE = 6, HALL = 15;
-  const clamp = x => Math.max(0, Math.min(x, 1));
-  const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
+  const { smooth, eye } = window.VMFlythrough;
 
   window.VMEngineRoom = {
     ENTER, LEAVE,
@@ -17,7 +16,6 @@
     set.visible = false;
     scene.add(set);
     const clock = { value: 0 };
-    const rgb = hex => [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map(v => v / 255);
     const steel = 0x59608a, dark = 0x23213f, ink = 0x0c0b1a, cream = 0xfff2d8, red = 0xff4821, yellow = 0xffce3a, cyan = 0x3fe4ff, orange = 0xff9a2e;
 
     const vertex = `attribute vec4 paint; varying vec4 tone; varying vec3 at; varying float depth;
@@ -47,37 +45,7 @@
     const outline = material(`${air} varying vec4 tone; varying vec3 at; varying float depth;
       void main(){ gl_FragColor=vec4(air(tone.rgb,at.z,depth),1.); }`);
 
-    // Everything that never moves shares one mesh and one set of ink lines.
-    function sculpture() {
-      const points = [], paint = [], lines = [], stylus = new T.Mesh();
-      function add(geometry, hex, x, y, z, { spin = 0, turn = [0, 0, 0], glow = 0, edges = true } = {}) {
-        stylus.position.set(x * Math.cos(spin) - y * Math.sin(spin), x * Math.sin(spin) + y * Math.cos(spin), z);
-        stylus.rotation.set(turn[0], turn[1], turn[2] + spin, 'ZYX');
-        stylus.updateMatrix();
-        const placed = geometry.clone().applyMatrix4(stylus.matrix), from = placed.attributes.position.array;
-        const order = placed.index ? placed.index.array : Array.from({ length: from.length / 3 }, (_, i) => i);
-        const color = rgb(hex);
-        for (const i of order) {
-          points.push(from[i * 3], from[i * 3 + 1], from[i * 3 + 2]);
-          paint.push(...color, glow);
-        }
-        if (edges && !glow) for (const v of new T.EdgesGeometry(placed, 30).attributes.position.array) lines.push(v);
-      }
-      function finish(parent) {
-        const body = new T.BufferGeometry();
-        body.setAttribute('position', new T.Float32BufferAttribute(points, 3));
-        body.setAttribute('paint', new T.Float32BufferAttribute(paint, 4));
-        const mesh = new T.Mesh(body, solid);
-        const wire = new T.BufferGeometry(), stroke = rgb(ink);
-        wire.setAttribute('position', new T.Float32BufferAttribute(lines, 3));
-        wire.setAttribute('paint', new T.Float32BufferAttribute(lines.flatMap((_, i) => i % 3 ? [] : [...stroke, 0]), 4));
-        mesh.add(new T.LineSegments(wire, outline));
-        for (const m of [mesh, mesh.children[0]]) m.frustumCulled = false;
-        parent.add(mesh);
-        return mesh;
-      }
-      return { add, finish };
-    }
+    const sculpture = () => window.VMFlythrough.sculpture(solid, outline, ink);
     const block = (w, h, d) => new T.BoxGeometry(w, h, d);
     const facet = Math.PI / 4, side = r => 2 * r * Math.tan(facet / 2);
 
@@ -228,19 +196,11 @@
       return { wheel, speed };
     });
 
-    const lens = new T.OrthographicCamera();
-    lens.isOrthographicCamera = false;
+    const { lens, place } = eye();
     function draw(p, time, w, h, horizon, pointer) {
       const pace = LENGTH / (LEAVE - ENTER), ahead = Math.max(0, ENTER - p);
-      lens.position.set(pointer.x * .7, -pointer.y * .4, (ENTER - p) * pace + 2600 * (ahead / ENTER) ** 5);
-      const lean = window.VMEngineRoom.lean(p);
-      lens.up.set(Math.sin(lean), Math.cos(lean), 0);
-      lens.lookAt(lens.position.x, lens.position.y, lens.position.z - 1);
-      lens.updateMatrixWorld();
-      const near = .3, far = 4000, f = 1 / Math.tan((w < h ? 82 : 72) * Math.PI / 360);
-      lens.projectionMatrix.set(f * h / w, 0, 0, 0, 0, f, 2 * horizon - 1, 0,
-        0, 0, (far + near) / (near - far), 2 * far * near / (near - far), 0, 0, -1, 0);
-      lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+      place(pointer.x * .7, -pointer.y * .4, (ENTER - p) * pace + 2600 * (ahead / ENTER) ** 5,
+        window.VMEngineRoom.lean(p), w, h, horizon);
       clock.value = time % 1000;
       for (const { wheel, speed } of rotors) wheel.rotation.z = time * speed + p * speed * 9;
       set.visible = true;

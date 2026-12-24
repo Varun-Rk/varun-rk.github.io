@@ -17,7 +17,7 @@
   const IMPACT = Space.IMPACT;
   const film = window.VMLaunch;
   const finale = window.VMFinale;
-  const room = window.VMEngineRoom;
+  const room = window.VMEngineRoom, field = window.VMAsteroidField;
   // Open flight before each boss, in screens: longest where one mission follows another.
   const CRUISE = 1.44, CRUISE_AFTER_CHAPTER = .4;
   const TIMING = {
@@ -568,6 +568,7 @@
       if (crossed(room.ENTER)) { Audio.airlock(); state.shake = Math.max(state.shake, .25); }
     } else if (!reduce && st.id !== 'ch-sun') {
       if (crossed(0.06)) Audio.whoosh(0.5);
+      if (st.id === 'ch-road' && field.PASSES.some(crossed)) { Audio.whoosh(.55); state.shake = Math.max(state.shake, .12); }
       if (st.id === 'ch-vision' && crossed(window.VMCameraLens.CLICK)) {
         Audio.shutter();
         state.flash = Math.max(state.flash, .8);
@@ -1402,6 +1403,7 @@
       if (cruising && st.gap > vh) stretch = Math.sin((st.top - y) / st.gap * Math.PI);
       if (st.type === 'meteor' && st.prev < CARD_GONE && st.prev > 0 && st.p >= CARD_GONE && st.p < 1.4) leaving = true;
       if (st.id === 'ch-engine' && st.prev < room.LEAVE && st.prev > room.ENTER && st.p >= room.LEAVE) leaving = true;
+      if (st.id === 'ch-road' && st.prev < field.LEAVE && st.prev > .2 && st.p >= field.LEAVE) leaving = true;
       const s = state.stages[st.i];
       s.p = st.p;
       if (st.p < .02) s.dead = false;

@@ -370,52 +370,107 @@ window.createBattleEffects = kit => {
     };
   }
 
+  // A train running straight at the camera. The scene's camera is flat, so the
+  // shaders add the perspective, with the vanishing point on the boss.
   function rails(g) {
-    const track=node(g),bed=node(track),cart=node(g),chassis=node(cart);
-    for (const z of [-.43,.43]) {
-      box(bed,iron,0,0,z,1,.102,.115);
-      box(bed,mint,0,.051,z,.999,.04,.101,true);
-    }
-    bake(bed);
-    const ties=node(track);
-    for (let i=-19;i<=19;i++) {
-      const tie=node(ties,i);
-      tie.rotation.y=-.36;
-      box(tie,0x754132,0,-.091,0,.37,.089,1.38);
-      for(const z of [-.59,.59]) box(tie,gold,0,-.04,z,.16,.042,.09,true);
-    }
-    bake(ties);
-    box(chassis,0x198e91,0,0,0,2.43,.22,1.05);
-    box(chassis,0x146169,0,.09,0,2.51,.065,1.11);
-    box(chassis,mint,0,.11,.563,2.54,.042,.032,true);
-    for(let j=0;j<8;j++)
-      box(chassis,j%2?mint:0x12868a,-1.04+j*.29,-.009,.54,.224,.124,.038,true);
-    box(chassis,red,1.29,-.074,0,.155,.48,1.19).rotation.z=.58;
-    for(let i=0;i<3;i++)
-      box(chassis,i%2?gold:mint,-1.94-.27*i,.35+.21*i,0,1.02+.46*i,.035,.04,true);
-    bake(chassis);
-    const wheels=list(4,i=>{
-      const wheel=node(cart,i*.609-.93,-.189,.48);
-      disc(wheel,black,0,0,0,.191,.142);
-      disc(wheel,gold,0,0,.088,.145,.033,true,12);
-      box(wheel,iron,0,0,.11,.29,.045,.035);
-      disc(wheel,black,0,0,.14,.05,.024,true,8);
-      return bake(wheel);
+    const shared={origin:{value:[0,0]},shift:{value:[0,0]},unit:{value:1}};
+    const material=(uniforms,body)=>new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:{...shared,...uniforms},
+      vertexShader:`attribute vec4 paint; varying vec4 tone; varying vec3 at; varying float depth;
+        uniform vec2 origin,shift; uniform float unit,run;
+        void main(){
+          at=position; tone=paint;
+          depth=1.+(run-position.z)/9.;
+          mat4 flat4=projectionMatrix*viewMatrix;
+          vec4 middle=flat4*vec4(origin,0.,1.);
+          vec2 off=(flat4*vec4(position.xy*unit+shift,0.,0.)).xy;
+          gl_Position=vec4(middle.xy*depth+off,middle.z*depth+.1*(depth-1.),depth);
+        }`,
+      fragmentShader:`varying vec4 tone; varying vec3 at; varying float depth;
+        uniform float run,reach,clock;
+        ${body}`
     });
-    return ({e,s,w,t,charge})=>{
-      const k=smooth(charge);
-      const y=player.y-s*.925;
-      track.position.set(-w*.5*(1-k),y,-s*.17);
-      track.rotation.x=.34;
-      track.scale.set(s*k,s,s);
-      const length=w/s+1.4;
-      bed.scale.x=length;
-      ties.scale.x=length/36;
-      ties.position.x=-(t*3.6%1)*ties.scale.x;
-      size(cart,s*smooth(e*1.75));
-      cart.position.set(player.x,y+.394*s,-s*.17);
-      cart.rotation.set(.34,-.12,0);
-      wheels.forEach(m=>m.rotation.z=-t*14);
+    const train={run:{value:0},reach:{value:0},clock:{value:0}}, line={run:{value:0},reach:{value:0},clock:train.clock};
+    const {sculpture}=window.VMFlythrough, night=0x0a0b1c;
+    const solid=material(train,`void main(){
+      vec3 n=normalize(cross(dFdx(at),dFdy(at)));
+      if(!gl_FrontFacing) n=-n;
+      float lit=.5+.5*dot(n,normalize(vec3(-.4,.8,.45)));
+      vec3 c=tone.rgb*(.42+.3*smoothstep(.4,.44,lit)+.34*smoothstep(.72,.76,lit));
+      c=mix(c,tone.rgb,tone.a);
+      gl_FragColor=vec4(mix(vec3(.06,.1,.2),c,exp(-max(depth-1.5,0.)*.13)),1.);
+    }`);
+    const edge=material(train,'void main(){ gl_FragColor=vec4(tone.rgb,1.); }');
+    const b=(w,h,d)=>new T.BoxGeometry(w,h,d), lit={glow:1};
+    const body=sculpture(solid,edge,night);
+    const teal=0x198e91, deep=0x0f5f66, ice=0x9af6ff;
+    // The engine: a raked nose over a plough.
+    const nose=geometry([-1.3,-1,0, 1.3,-1,0, 1.3,.1,0, -1.3,.1,0, -1.1,1.3,-2.6, 1.1,1.3,-2.6, -1.3,-1,-2.6, 1.3,-1,-2.6],
+      [0,1,2,0,2,3, 3,2,5,3,5,4, 0,3,4,0,4,6, 1,7,5,1,5,2]);
+    const hull=0x2a3560, ember=0xff3a1c;
+    body.add(nose,hull,0,0,0);
+    // A long toothed plough.
+    body.add(geometry([-1.5,-1.7,1.1, 0,-1.7,2.6, 1.5,-1.7,1.1, -1.3,-.62,.03, 0,-.5,.7, 1.3,-.62,.03],[0,1,4,0,4,3,1,2,5,1,5,4]),red,0,0,0);
+    for(const x of [-1,1]) {
+      for(let k=0;k<3;k++) body.add(b(.1,1.05,.14),night,x*(.32+k*.42),-1.16,1.86-k*.52,{turn:[-.75,0,x*.12]});
+      // Slanted windscreen and lamps, like a scowl.
+      body.add(b(1.02,.06,.74),night,x*.54,.92,-1.5,{turn:[.44,0,x*-.2]});
+      body.add(b(.84,.06,.5),gold,x*.54,.97,-1.48,{turn:[.44,0,x*-.2],glow:1});
+      body.add(b(.98,.42,.12),night,x*.72,-.16,.03,{turn:[0,0,x*.34]});
+      body.add(b(.8,.22,.12),ember,x*.72,-.16,.09,{turn:[0,0,x*.34],glow:1});
+      body.add(b(.12,.14,3),ember,x*1.12,1.3,-2.9,lit);
+    }
+    body.add(b(.26,.3,3),red,0,.72,-1.15,{turn:[.44,0,0]});
+    for(let i=0;i<7;i++) {
+      const z=-2.6-i*7.4, long=i?6.9:4.4, middle=z-long/2;
+      body.add(b(2.6,2.3,long),i?teal:hull,0,.15,middle);
+      body.add(b(2.2,.3,long-.3),i?deep:red,0,1.42,middle);
+      body.add(b(2,.6,long-.6),night,0,-1.25,middle);
+      for(const x of [-1.31,1.31]) {
+        body.add(b(.05,.95,long-.5),night,x,.42,middle,{edges:false});
+        for(let j=0;j<(i?5:2);j++) body.add(b(.07,.62,.88),(i+j)%3?ice:gold,x,.42,z-.95-j*1.28,lit);
+        body.add(b(.07,.13,long),mint,x,-.55,middle,lit);
+        for(let j=0;j<(i?4:3);j++) body.add(new T.CylinderGeometry(.42,.42,.22,10),j%2?iron:night,x*.86,-1.42,z-.9-j*1.45,{turn:[0,0,Math.PI/2]});
+      }
+      if(i) body.add(b(1.7,1.7,.55),night,0,.05,z+.28);
+    }
+    // Air torn off the train as it passes.
+    for(let i=0;i<20;i++) {
+      const a=i*2.39996, r=2.3+(i*.618%1)*1.8;
+      body.add(b(.05,.05,3+i%4*1.7),i%4?mint:bright,Math.cos(a)*r,Math.abs(Math.sin(a))*r-.6,-i*2.5,lit);
+    }
+    const express=body.finish(g);
+
+    // The rails race ahead of the engine, so the visitor sees which side it will take.
+    const glowLine=material(line,`void main(){
+      if(-at.z<reach) discard;
+      float pulse=smoothstep(.6,1.,fract((at.z-clock*70.)/26.));
+      vec3 c=mix(tone.rgb*mix(.55,1.,exp(-max(depth-1.,0.)*.12)),vec3(1.),pulse*.7);
+      gl_FragColor=vec4(c,1.);
+    }`);
+    const track=sculpture(glowLine,glowLine,night);
+    for(const x of [-1.05,1.05]) for(let z=0;z<30;z++) track.add(b(.13,.13,3.02),mint,x,-1.9,6-z*3,lit);
+    for(let i=0;i<44;i++) track.add(b(3,.07,.2),0x1c7f86,0,-2,6-i*2,lit);
+    const lane=track.finish(g);
+
+    let turn=-1, x=0;
+    return ({f,s,t,charge})=>{
+      const {n,u,side}=f.rush;
+      // It picks its lane early, then holds it.
+      if(turn!==n || u<.2) x=player.x+side*s*1.95;
+      turn=n;
+      const live=u<1;
+      express.visible=live && u>.02;
+      lane.visible=live;
+      shared.origin.value=[start.x,start.y];
+      shared.shift.value=[x-start.x,player.y-start.y+s*.35];
+      shared.unit.value=s*.78;
+      train.clock.value=t%100;
+      // The nose draws level with the ship halfway through its run.
+      train.run.value=118*(.5-u)*(u<.5?1:1.06)+2;
+      line.reach.value=u<.5 ? 90*(1-smooth(u/.22)) : 0;
+      if(u>.86) line.run.value=-260*(u-.86);
+      else line.run.value=0;
     };
   }
 

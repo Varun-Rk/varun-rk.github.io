@@ -258,24 +258,12 @@
       return mix(mix(mix(hash3(i),hash3(i+x),f.x),mix(hash3(i+y),hash3(i+x+y),f.x),f.y),
                  mix(mix(hash3(i+z),hash3(i+x+z),f.x),mix(hash3(i+y+z),hash3(i+1.),f.x),f.y),f.z);
     }`;
-  function globe(rock) {
+  function globe() {
     const grid=new T.PlaneGeometry(2,2,128,80);
     const {position,uv}=grid.attributes;
-    const pits=[[.13,.28,.95,.26],[-.5,-.23,.84,.19],[.43,-.58,.69,.12],
-      [.78,.47,.41,.17],[-.75,.63,.19,.22],[-.94,.11,-.31,.16],[.2,-.63,-.75,.27]];
     for(let i=0;i<position.count;i++){
       const a=uv.getX(i)*2*Math.PI, b=(uv.getY(i)-.5)*Math.PI;
-      const x=Math.cos(a)*Math.cos(b), y=Math.sin(b), z=-Math.sin(a)*Math.cos(b);
-      let r=1;
-      if(rock){
-        r+=.084*Math.sin(4*x+3*y)*Math.cos(5*z)+.05*Math.sin(7*y-4*z)
-          +.024*Math.cos(13*x-9*y+5*z)+.015*Math.sin(28*z+18*y)*Math.cos(24*x);
-        for(const [u,v,w,radius] of pits){
-          const d=Math.hypot(x-u,y-v,z-w)/radius;
-          if(d<1.4) r+=radius*(.18*Math.exp(-((d-1)**2)*33)-.48*Math.max(0,1-d*d));
-        }
-      }
-      position.setXYZ(i,x*r,(rock?.83:1)*y*r,z*r);
+      position.setXYZ(i,Math.cos(a)*Math.cos(b),Math.sin(b),-Math.sin(a)*Math.cos(b));
     }
     return grid;
   }
@@ -286,29 +274,10 @@
       view=normalMatrix*position;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`;
-  const boulder=new T.Mesh(globe(true),new T.ShaderMaterial({
-    transparent:true,uniforms:{fade:{value:1}},vertexShader:bodyVertex,
-    fragmentShader:terrain+`
-      varying vec3 local,view;
-      uniform float fade;
-      void main(){
-        vec3 n=normalize(cross(dFdx(view),dFdy(view)));
-        float light=dot(n,normalize(vec3(-.78,.56,.46)));
-        float grit=.55*noise3(local*7.)+.3*noise3(local*24.)+.15*noise3(local*63.);
-        vec3 stone=mix(vec3(.32,.105,.086),vec3(1.,.68,.35),smoothstep(.18,.83,grit));
-        vec3 color=mix(vec3(.07,.045,.135)+stone*.11,stone,smoothstep(-.19,.94,light));
-        float edge=pow(1.-max(0.,n.z),3.);
-        color+=edge*mix(vec3(.15,.18,.39),vec3(1.,.52,.19),smoothstep(-.2,.55,light));
-        gl_FragColor=vec4(color,fade);
-      }`
-  }));
-  boulder.renderOrder=-2;
-  scene.add(boulder);
-
   const star=new T.Group();
   scene.add(star);
   const solarTime={value:0}, solarFade={value:1};
-  const photosphere=new T.Mesh(globe(false),new T.ShaderMaterial({
+  const photosphere=new T.Mesh(globe(),new T.ShaderMaterial({
     transparent:true,uniforms:{clock:solarTime,fade:solarFade},vertexShader:bodyVertex,
     fragmentShader:terrain+`
       varying vec3 local,view;
@@ -391,7 +360,7 @@
     body.scale.setScalar(r);
     if(body===boulder){
       boulder.rotation.set(.32*t,.8*t+.36*Math.sin(time*.23),time*.055-.4);
-      boulder.material.uniforms.fade.value=alpha;
+      boulder.userData.fade.value=alpha;
     }else{
       const ice=type==='cargo';
       saturn.rotation.set(ice?.45-.24*t:.19+.29*t,0,ice?-.43:.33,'ZXY');
@@ -432,27 +401,6 @@
   const fleet = Array.from({length:9}, () => leader.clone());
   scene.add(...fleet);
 
-  // Irregular latitude bands give each rock a continuous, faceted surface.
-  function asteroid(seed) {
-    const points = [], faces = [];
-    for (let row=0; row<=5; row++) {
-      const lat = row*Math.PI/5;
-      for (let i=0; i<9; i++) {
-        const angle = (i+row*.45)*2*Math.PI/9;
-        const r = Math.sin(lat)*(1+.22*Math.sin(seed*19+i*2.37+row*3.7));
-        points.push(r*Math.cos(angle),.84*Math.cos(lat),r*Math.sin(angle));
-        if (!row) continue;
-        const a = row*9+i, b = row*9+(i+1)%9;
-        faces.push(a-9,b-9,a, b-9,b,a);
-      }
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
-    geo.setIndex(faces);
-    geo.computeVertexNormals();
-    return part(scene,geo,[0x955647,0x76556c,0x9d7059][seed%3],0,0,-800);
-  }
-  const debris = Array.from({length:18}, (_,i) => asteroid(i));
   const shadow = new T.MeshBasicMaterial({color:0x160e21,side:T.DoubleSide});
   const hull = ship.children.flatMap(node => node.isMesh ? [node] : node.children)
     .filter(mesh => mesh.isMesh && !mesh.material.isMeshBasicMaterial)
@@ -490,23 +438,11 @@
       pose.x += lean*w*.16;
       ship.rotation.z -= lean*1.3;
     }
-    const turn = Math.sin(p*Math.PI*4)*beat;
-    for (const [i,rock] of debris.entries()) {
-      rock.visible = id==='ch-road';
-      if (!rock.visible) continue;
-      const side = i%2 ? -1 : 1;
-      const depth = (i*.381966+p*1.45)%1;
-      const k = .14/(1.1-depth);
-      const radius = unit*k*(.17+.14*(i%4)/3)*beat*smooth(depth*8);
-      rock.scale.setScalar(radius);
-      rock.position.set(w*(side*(.19+k*.85)-turn*.09),h*((i%5-2)*(.085+.23*k)), -1000+depth*900);
-      rock.rotation.set(i+p*3,time*.22+i,2*p-i);
-    }
     if (id==='ch-road') {
-      pose.x += turn*w*.21;
-      pose.y -= beat*h*.14;
-      ship.rotation.z -= turn*.65;
-      ship.rotation.y -= turn*.38;
+      const lean = window.VMAsteroidField.lean(p);
+      pose.x -= lean*w*.12;
+      ship.rotation.z += lean*1.5;
+      ship.rotation.y += lean*.5;
     }
     const closing = id==='contact' && window.VMFinale.shot(p).ship;
     const eclipse = closing ? 1 : id==='ch-sun' ? smooth(p/.8) : 0;
@@ -539,8 +475,11 @@
   const launchFilm=window.createLaunch({T,renderer,scene,camera,ship,flames,heatExhaust,earth,atmosphere});
   const flythrough={
     'ch-engine':{leave:window.VMEngineRoom.LEAVE, ...window.createEngineRoom({T,renderer,scene})},
-    'ch-vision':{leave:window.VMCameraLens.LEAVE, ...window.createCameraLens({T,renderer,scene})}
+    'ch-vision':{leave:window.VMCameraLens.LEAVE, ...window.createCameraLens({T,renderer,scene})},
+    'ch-road':{leave:window.VMAsteroidField.LEAVE, ...window.createAsteroidField({T,renderer,scene})}
   };
+  const boulder=flythrough['ch-road'].straggler;
+  scene.add(boulder);
   let w,h;
   function resize(width,height){
     w=width;h=height;

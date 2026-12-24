@@ -2,8 +2,7 @@
 (() => {
   'use strict';
   const CLICK = .54, LEAVE = .82, LENGTH = 42, IRIS = -14, THROAT = 9.2;
-  const clamp = x => Math.max(0, Math.min(x, 1));
-  const smooth = x => (x = clamp(x), x * x * (3 - 2 * x));
+  const { smooth, clamp, eye } = window.VMFlythrough;
 
   window.VMCameraLens = { CLICK, LEAVE };
 
@@ -130,24 +129,18 @@
       }`, { transparent: true, depthWrite: false })));
     glass.position.z = -2;
 
-    const view = new T.OrthographicCamera();
-    view.isOrthographicCamera = false;
+    const { lens, place } = eye();
     function draw(p, time, w, h, horizon, pointer) {
       const through = clamp((p - CLICK) / (LEAVE - CLICK));
-      view.position.set(pointer.x * .6, -pointer.y * .4,
-        21 - 20 * smooth((p - .15) / .42) + 2600 * (Math.max(0, .3 - p) / .3) ** 5 - (LENGTH + 4) * through * through);
-      view.lookAt(view.position.x, view.position.y, view.position.z - 1);
-      view.updateMatrixWorld();
-      const near = .3, far = 4000, f = 1 / Math.tan((w < h ? 82 : 72) * Math.PI / 360);
-      view.projectionMatrix.set(f * h / w, 0, 0, 0, 0, f, 2 * horizon - 1, 0,
-        0, 0, (far + near) / (near - far), 2 * far * near / (near - far), 0, 0, -1, 0);
-      view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+      place(pointer.x * .6, -pointer.y * .4,
+        21 - 20 * smooth((p - .15) / .42) + 2600 * (Math.max(0, .3 - p) / .3) ** 5 - (LENGTH + 4) * through * through,
+        0, w, h, horizon);
       uniforms.clock.value = time % 1000;
       uniforms.focus.value = smooth((p - .16) / .34);
       uniforms.open.value = .42 * (1 - smooth((p - .2) / .3)) + smooth((p - CLICK) / .13);
       uniforms.look.value = [pointer.x + Math.sin(time * .4) * .35, pointer.y + p * 5];
       set.visible = true;
-      renderer.render(set, view);
+      renderer.render(set, lens);
       set.visible = false;
     }
     return { set, draw };

@@ -220,7 +220,7 @@
     () => { play('lock',.64,.72); play('charge',.29,.79,.09); },
     () => play('thrust',.85,.68),
     () => { play('pass',.52,1.7); play('snap',.25,1.45,.17); },
-    () => { play('lock',.58); play('thrust',.67,1.24,.12); },
+    () => express(),
     () => { play('scan',.23,.72); play('charge',.39,1.1,.16); },
     () => { play('boom',.63,.78); play('glass',.37,.56,.12); }
   ];
@@ -243,6 +243,12 @@
     source.stop(end);
   }
 
+  // A two-note horn that drops in pitch as the train goes by.
+  function express() {
+    for (const pitch of [311,370,466]) tone(pitch,.05,.75,0,'sawtooth',.8);
+    play('thrust',.75,.62,.1);
+    play('pass',1,.8,.5);
+  }
   const typing = () => [0,.09,.2,.29].forEach((delay,i) => play('switch',.2,1.45+.12*(i%2),delay));
   const alert = () => { tone(880,.1,.11); tone(660,.1,.16,.12); };
   const coin = () => { tone(988,.09,.09); tone(1319,.1,.32,.08); };
@@ -432,6 +438,7 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
+    express,
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {
       if (to<from) {

@@ -81,15 +81,23 @@
     { name: 'Origami', word: 'Folded!', win: 'Unfolded!',
       move(f, e) { f.pose.hide = e > .3; f.pose.y = Math.sin(f.t * 3) * 20 * U * e; }
     },
-    { name: 'Express lane', word: 'All aboard!', win: 'Derailed!',
-      // The ship is carried off one side of the screen and back in on the other.
+    { name: 'Express lane', word: 'Sideswiped!', win: 'Derailed!',
+      // Trains charge out of the boss on alternate sides. The first one draws level as the attack lands.
+      lead(f) {
+        const EVERY = 1.7, RUN = 1.35, HIT = RUN * .5;
+        const at = f.landed ? f.held + HIT : HIT * clamp(f.t / CAST), n = Math.floor(at / EVERY);
+        if (f.rush?.n !== n) {
+          const side = f.x < W * .3 ? 1 : f.x > W * .7 ? -1 : n % 2 ? -1 : 1;
+          f.rush = { n, side };
+          if (n) Audio.express();
+        }
+        f.rush.u = (at - n * EVERY) / RUN;
+      },
       move(f, e, dt) {
-        const edge = 80 * U;
-        f.ride = (f.ride || 0) + W * .62 * dt * e;
-        const span = W + edge * 2;
-        f.x = ((f.x0 + f.ride + edge) % span + span) % span - edge;
-        f.pose.roll = -.2 * e;
-        f.pose.y = Math.abs(Math.sin(f.t * 16)) * -7 * U * e;
+        const { u, side } = f.rush, wash = clamp((u - .47) / .05) * clamp((1 - u) / .4);
+        f.x = clamp(f.x - side * W * 1.15 * wash * dt, 60 * U, W - 60 * U);
+        f.pose.roll = -side * .75 * wash + Math.sin(f.t * 47) * .07 * wash;
+        f.pose.y = Math.sin(f.t * 61) * 8 * U * wash;
       }
     },
     { name: 'Tractor beam', word: 'Caught!', win: 'Blinded!',
@@ -256,6 +264,7 @@
     const from = f.x;
     f.x += (f.goal - f.x) * (1 - Math.exp(-dt * 7));
 
+    f.attack.lead?.(f);
     if (!f.landed && f.t >= CAST) {
       f.landed = true;
       jolt = .7;

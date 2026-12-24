@@ -1901,7 +1901,7 @@
     const sunX = lerp(vp.x, W / 2, sunNear), sunY = lerp(vp.y, H * 0.48, sunNear);
     // The engine room and aperture are painted on this canvas, below the 3D layer,
     // so the Sun has to drop back to the illustration to stay behind them.
-    const painted = chapter?.id === 'ch-engine' || chapter?.id === 'ch-vision';
+    const painted = ['ch-engine', 'ch-vision', 'ch-road'].includes(chapter?.id);
     const solid = !orbit?.available() || s.stages[0].p <= window.VMLaunch.HIT ? 0
       : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * 16) : 1;
     const flat = clamp(2 - solid * 2);
@@ -1917,7 +1917,7 @@
     const { ENTER, LEAVE } = window.VMEngineRoom;
     const engine = chapter?.id === 'ch-engine', built = engine && orbit?.available();
     const sky = built ? clamp(Math.max(ENTER - chapter.p, chapter.p - LEAVE) * 30 + .3)
-      : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * (engine ? 9 : 16)) : 1;
+      : painted && chapter.id !== 'ch-road' ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * (engine ? 9 : 16)) : 1;
     s.sky = sky;
     s.horizon = vp.y / H;
     const starlight = !engine ? 1 - approachSun : built && chapter.p > .5 ? 1 : sky;
