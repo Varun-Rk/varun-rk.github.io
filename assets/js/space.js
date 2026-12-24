@@ -128,11 +128,12 @@
 
   /* ---------- sprites built once per size ---------- */
 
-  function buildNebula() {
+  function buildNebula(scale) {
     const w = Math.ceil(W * 1.2), h = Math.ceil(H * 1.2);
     const c = document.createElement('canvas');
-    c.width = w; c.height = h;
+    c.width = w * scale; c.height = h * scale;
     const g = c.getContext('2d');
+    g.scale(scale, scale);
     const bg = g.createRadialGradient(w / 2, h * 0.42, 0, w / 2, h * 0.42, Math.max(w, h) * 0.75);
     bg.addColorStop(0, '#22174a');
     bg.addColorStop(0.55, '#110c26');
@@ -163,7 +164,7 @@
       }
       g.fill();
     });
-    return c;
+    return { image: c, w, h, scale };
   }
 
   function buildSun() {
@@ -1830,14 +1831,13 @@
     const resized = W !== window.innerWidth || H !== window.innerHeight;
     W = window.innerWidth;
     H = window.innerHeight;
-    // Limit the continuously redrawn backdrop to roughly a 1920 × 1200 surface on Retina screens.
-    const maxScale = Math.max(1, Math.sqrt((1920 * 1200) / (W * H)));
-    DPR = quality.level ? quality.ratio(W, H, 1920 * 1200) : Math.min(2, window.devicePixelRatio || 1, maxScale);
+    DPR = quality.ratio(W, H, 1920 * 1200);
+    if (!quality.level) DPR = Math.max(1, DPR);
     U = Math.min(W, H) / 900;
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
-    orbit?.resize(W, H, DPR);
-    if (resized) nebula = buildNebula();
+    orbit?.resize(W, H);
+    if (resized || DPR > nebula.scale) nebula = buildNebula(DPR);
     vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.62);
     vignette.addColorStop(0, 'rgba(7,6,15,0)');
     vignette.addColorStop(1, 'rgba(7,6,15,0.85)');
@@ -1856,8 +1856,8 @@
     }
 
     const zoom = 1 + s.progress * 0.08;
-    const nw = nebula.width * zoom, nh = nebula.height * zoom;
-    ctx.drawImage(nebula, (W - nw) / 2 - s.pointer.x * W * 0.05, (H - nh) / 2 - s.pointer.y * H * 0.04, nw, nh);
+    const nw = nebula.w * zoom, nh = nebula.h * zoom;
+    ctx.drawImage(nebula.image, (W - nw) / 2 - s.pointer.x * W * 0.05, (H - nh) / 2 - s.pointer.y * H * 0.04, nw, nh);
 
     let sunNear = 0;
     let planet = null;

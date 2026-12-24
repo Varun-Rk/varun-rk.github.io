@@ -524,9 +524,9 @@
   const flightDeck=window.createFlightDeck({T,scene,part,box,smooth,mix});
   const encounter = window.createEncounters?.({T, scene, part, box, smooth, mix, white, iron, black, red});
   let w,h;
-  function resize(width,height,dpr){
+  function resize(width,height){
     w=width;h=height;
-    renderer.setPixelRatio(Math.min(dpr,Math.sqrt(2200000/(w*h))));
+    renderer.setPixelRatio(quality.ratio(w,h,2200000));
     renderer.setSize(w,h,false);
     Object.assign(camera,{left:-w/2,right:w/2,top:h/2,bottom:-h/2});
     camera.updateProjectionMatrix();

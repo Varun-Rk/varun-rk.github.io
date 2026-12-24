@@ -3,10 +3,14 @@
 (() => {
   'use strict';
   const SHARE = [1, .55, .3, .16];
+  // HD draws up to 1.5 times per point on a 5K screen, and at full Retina on a laptop.
+  const HD_SHARE = 3.8, HD_SLOW_MS = 19;
   const SLOW_MS = 23, WINDOW_MS = 1100;
   const listeners = [];
   let level = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4 ? 1 : 0;
   try { level = Math.max(level, Math.min(3, Number(sessionStorage.getItem('quality')) || 0)); } catch {}
+  let hd = level === 0;
+  try { hd = hd && sessionStorage.getItem('hd') !== '0'; } catch {}
   let frames = [], elapsed = 0, settle = 2500, previous = Infinity, capped = false;
 
   function mark() {
@@ -16,11 +20,12 @@
 
   window.VMQuality = {
     get level() { return level; },
+    get hd() { return hd; },
     onChange(fn) { listeners.push(fn); },
 
     // Device pixels per CSS pixel for a canvas of this size.
     ratio(w, h, budget) {
-      const fit = Math.sqrt(budget * SHARE[level] / (w * h));
+      const fit = Math.sqrt(budget * (hd ? HD_SHARE : SHARE[level]) / (w * h));
       return Math.max(.4, Math.min(devicePixelRatio || 1, 2, fit));
     },
 
@@ -42,7 +47,14 @@
       const median = frames.sort((a, b) => a - b)[frames.length >> 1];
       frames = [];
       elapsed = 0;
-      if (median < SLOW_MS) return;
+      if (median < (hd ? HD_SLOW_MS : SLOW_MS)) return;
+      if (hd) {
+        hd = false;
+        settle = 500;
+        try { sessionStorage.setItem('hd', '0'); } catch {}
+        for (const fn of listeners) fn();
+        return;
+      }
       // Battery savers lock the page to 30 fps, where fewer pixels buy nothing.
       capped = Math.abs(median - 33.3) < 1 && median > previous * .92;
       previous = median;

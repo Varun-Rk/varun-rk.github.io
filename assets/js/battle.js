@@ -32,7 +32,7 @@
     W = innerWidth; H = innerHeight;
     U = clamp(Math.min(W * 1.25, H) / 900, .55, 1.15);
     // Shots and words are drawn here, so keep them sharper than the backdrop.
-    const dpr = Math.min(1.5, Math.max(.75, window.VMQuality.ratio(W, H, 5e6)));
+    const dpr = Math.max(.75, window.VMQuality.ratio(W, H, window.VMQuality.hd ? 2.2e6 : 5e6));
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
