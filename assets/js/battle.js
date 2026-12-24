@@ -31,18 +31,20 @@
   function resize() {
     W = innerWidth; H = innerHeight;
     U = clamp(Math.min(W * 1.25, H) / 900, .55, 1.15);
-    const dpr = Math.min(1.5, devicePixelRatio || 1);
+    // Shots and words are drawn here, so keep them sharper than the backdrop.
+    const dpr = Math.min(1.5, Math.max(.75, window.VMQuality.ratio(W, H, 5e6)));
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   resize();
   addEventListener('resize', resize);
+  window.VMQuality.onChange(resize);
 
   let fight = null;
-  let bolts = [], sparks = [], words = [];
+  let bolts = [], sparks = [], words = [], booms = [];
   let endedAt = -1e9;
-  const aim = { x: 0, y: 0, down: false };
+  const aim = { x: 0, y: 0, down: false, seen: false, onControl: false };
   const keys = new Set();
 
   // The 3D renderer reads the poses below. Input, damage and timing live here.
@@ -111,14 +113,22 @@
   function start(st, view, done) {
     resize();
     bolts = [];
+    booms = [];
     fight = {
       st, view, done, attack: ATTACKS[st.idx], hp: HP, t: 0, k: 0, e: 0, held: 0, landed: false,
       x: Space.ship.x, y: Space.ship.y, v: 0, goal: W / 2, dx: 0, dy: 0, hit: 0,
       pose: restPose(), ghosts: [], lastFire: FIRE_MS, help: 0, over: 0,
-      boss: { x: W / 2, y: H * .4, rx: 100, ry: 100 }
+      muzzle: 0, stop: 0, dying: 0, mark: 0, ember: 0, finisher: false,
+      boss: { x: W / 2, y: H * .4, rx: 100, ry: 100 },
+      // Wingtip on either side, following the ship as it rolls or gets squeezed.
+      gun(side) {
+        const { hide, sx, roll } = this.pose, reach = side * (hide ? 12 * U : Space.ship.s * .93 * sx);
+        return { x: this.x + reach * Math.cos(roll), y: this.y + 4 * U + reach * Math.sin(roll) };
+      }
     };
     aim.down = false;
-    aim.x = W / 2; aim.y = H * .4;
+    // Pick up from the visitor's cursor. Touch and keyboard start on the boss.
+    if (!aim.seen) { aim.x = W / 2; aim.y = H * .4; }
     keys.clear();
     hud.hidden = false;
     hud.style.setProperty('--acc', view.accent);
@@ -160,38 +170,85 @@
     f.pose = restPose();
     const { x, y, rx } = f.boss;
     for (const [n, c] of [[34, f.view.accent], [22, PAPER], [18, YELLOW]]) burst(x, y, n, c, 1.9);
+    burst(x, y, 26, YELLOW, 2.6, true);
+    boom(x, y, clamp(rx * 1.1, 110 * U, H * .27), f.view.accent, .7);
+    // Smaller blasts ripple across the wreck.
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4, r = .5 + .12 * i;
+      boom(x + Math.cos(a) * rx * r, y + Math.sin(a) * f.boss.ry * r, rx * (.7 - .07 * i), i % 2 ? YELLOW : f.view.accent, .45, .08 + i * .08);
+    }
     if (f.landed) burst(f.x, f.y, 24, f.st.idx === 7 ? '#d9f6ff' : f.view.accent, 1.1);
     words = [{ text: f.attack.win, x, y, age: 0, size: clamp(rx * .5, 56, 130) }];
-    Audio.impact();
+    Audio.explode();
     f.done(true);
   }
 
+  // Both wingtip cannons fire together and cross at the target. The pair counts as one hit.
   function fire(tx, ty) {
     const f = fight;
-    if (!f || f.over) return;
-    f.side = -(f.side || 1);
-    const x = clamp(f.x + f.side * 24 * U, 0, W), y = f.y - 26 * U;
-    // A click level with the ship or behind it still fires forwards.
-    const a = Math.atan2(Math.min(ty - y, -20), tx - x);
-    bolts.push({ x, y, vx: Math.cos(a) * H * 1.5, vy: Math.sin(a) * H * 1.5, a });
-    Audio.shot();
+    if (!f || f.over || f.dying) return;
+    const power = f.finisher ? 1.7 : 1, volley = {};
+    for (const side of [-1, 1]) {
+      const { x, y } = f.gun(side);
+      // A click level with the ship or behind it still fires forwards.
+      const a = Math.atan2(Math.min(ty - y, -20), tx - x), v = H * 2.3;
+      bolts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, age: 0, power, volley, ty: Math.min(ty, y - 20), near: Infinity, color: f.finisher ? YELLOW : f.view.accent });
+    }
+    f.muzzle = power;
+    Audio.shot(f.finisher);
   }
 
-  function burst(x, y, n, color, power) {
+  function boom(x, y, r, color, life, delay = 0) {
+    booms.push({ x, y, r, color, life, age: -delay, spin: Math.random() * TAU });
+  }
+
+  function burst(x, y, n, color, power, streak = false) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, v = (.15 + Math.random()) * 420 * U * power;
-      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: (3 + Math.random() * 9) * U * Math.sqrt(power), color, age: 0, life: .35 + Math.random() * .5 * power, spin: a });
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: (3 + Math.random() * (streak ? 3 : 9)) * U * Math.sqrt(power), color, age: 0, life: .35 + Math.random() * .5 * Math.min(power, 1.9), spin: a, streak });
     }
     if (sparks.length > 260) sparks.splice(0, sparks.length - 260);
   }
 
-  // Returns true on the frame the attack lands.
+  // Distance from the middle of the boss, where 1 is its outline.
+  const reachOf = (f, x, y) => Math.hypot((x - f.boss.x) / f.boss.rx, (y - f.boss.y) / f.boss.ry);
+
+  function strike(f, b) {
+    burst(b.x, b.y, 7, PAPER, 1.3 * b.power, true);
+    if (b.volley.spent) return 0;
+    b.volley.spent = true;
+    f.hp--;
+    f.hit = 1;
+    f.mark = 1;
+    burst(b.x, b.y, 12, f.view.accent, b.power);
+    boom(b.x, b.y, 74 * U * b.power, b.color, .32);
+    paint();
+    if (f.hp <= 0) {
+      // Hold on the last hit for a beat before the boss goes up.
+      f.dying = .2;
+      f.stop = .13;
+    } else {
+      f.finisher = true;
+      f.stop = .06;
+    }
+    Audio.hit();
+    return .4;
+  }
+
+  // Returns how hard to shake the screen this frame.
   function step(dt) {
     const f = fight;
-    let landed = false;
+    let jolt = 0;
+    if (f.stop > 0) {
+      f.stop -= dt;
+      dt *= .08;
+    }
     f.t += dt;
     f.k = Math.min(1, f.k + dt * 3);
     f.hit = Math.max(0, f.hit - dt * 6);
+    f.muzzle = Math.max(0, f.muzzle - dt * 11);
+    f.mark = Math.max(0, f.mark - dt * 4);
+    f.pose = restPose();
 
     const drive = (keys.has('ArrowRight') || keys.has('KeyD')) - (keys.has('ArrowLeft') || keys.has('KeyA'));
     if (drive) f.goal = f.x + drive * W * .16;
@@ -200,7 +257,8 @@
     f.x += (f.goal - f.x) * (1 - Math.exp(-dt * 7));
 
     if (!f.landed && f.t >= CAST) {
-      f.landed = landed = true;
+      f.landed = true;
+      jolt = .7;
       f.x0 = f.iceX = f.stuck = from;
       burst(f.x, f.y, 18, f.view.accent, 1);
       words.push({ text: f.attack.word, x: f.x, y: f.y - 150 * U, age: 0, size: clamp(62 * U, 34, 66) });
@@ -209,9 +267,9 @@
     if (f.landed) {
       f.held += dt;
       f.e = Math.min(1, f.e + dt * 5);
-      f.pose = restPose();
       f.attack.move(f, f.e, dt);
     }
+    f.pose.y += f.muzzle * 9 * U;
     f.v = clamp((f.x - from) / Math.max(dt, .001) / W, -1, 1);
     f.dx = Math.sin(f.t * .9) * W * .13 * f.k;
     f.dy = Math.sin(f.t * 1.7) * H * .025 * f.k;
@@ -227,20 +285,31 @@
     }
 
     for (const b of bolts) {
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      if (((b.x - f.boss.x) / f.boss.rx) ** 2 + ((b.y - f.boss.y) / f.boss.ry) ** 2 < 1) {
-        b.dead = true;
-        f.hp--;
-        f.hit = 1;
-        burst(b.x, b.y, 9, f.view.accent, .8);
-        Audio.hit();
-        paint();
+      b.age += dt;
+      // Half steps, so a fast bolt can't skip over a thin boss.
+      for (let i = 0; i < 2 && !b.dead; i++) {
+        b.x += b.vx * dt / 2; b.y += b.vy * dt / 2;
+        // Burst where the visitor aimed, or at the closest pass, rather than on the outline.
+        const near = reachOf(f, b.x, b.y);
+        const arrived = near < 1 && (b.y <= b.ty || near > b.near);
+        b.near = near;
+        if (arrived) {
+          b.dead = true;
+          jolt = Math.max(jolt, strike(f, b));
+        }
       }
-      if (b.y < -40 || b.x < -40 || b.x > W + 40) b.dead = true;
+      if (b.y < -80 || b.x < -80 || b.x > W + 80) b.dead = true;
     }
     bolts = bolts.filter(b => !b.dead);
-    if (f.hp <= 0) finish(true);
-    return landed;
+
+    // A wounded boss throws off embers.
+    if (f.finisher && (f.ember += dt) > .16) {
+      f.ember = 0;
+      const a = Math.random() * TAU, r = Math.random() * .6;
+      burst(f.boss.x + Math.cos(a) * f.boss.rx * r, f.boss.y + Math.sin(a) * f.boss.ry * r, 3, YELLOW, .45);
+    }
+    if (f.dying && (f.dying -= dt) <= 0) finish(true);
+    return jolt;
   }
 
   function stroke(width, color) { ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(); }
@@ -258,12 +327,28 @@
       ctx.fillStyle = INK; ctx.fillText(label, f.x - w + 5, y - h - 14);
       ctx.globalAlpha = 1;
     }
-    if (touch) return;
-    ctx.beginPath(); ctx.arc(aim.x, aim.y, 15, 0, TAU); stroke(2.5, PAPER);
+    if (f.mark) {
+      const x = touch ? f.boss.x : aim.x, y = touch ? f.boss.y : aim.y, far = 34 + 12 * (1 - f.mark);
+      ctx.globalAlpha = f.mark;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const cx = Math.cos((i + .5) * TAU / 4), cy = Math.sin((i + .5) * TAU / 4);
+        ctx.moveTo(x + cx * (far - 14), y + cy * (far - 14)); ctx.lineTo(x + cx * far, y + cy * far);
+      }
+      stroke(8, INK); stroke(4, YELLOW);
+      ctx.globalAlpha = 1;
+    }
+    if (touch || aim.onControl) return;
+    // The sight opens with the recoil and lights up over the boss.
+    const locked = reachOf(f, aim.x, aim.y) < 1, open = f.muzzle * 8, color = locked ? YELLOW : PAPER;
+    ctx.beginPath(); ctx.arc(aim.x, aim.y, 15 + open, 0, TAU);
     for (let i = 0; i < 4; i++) {
       const x = Math.cos(i * TAU / 4), y = Math.sin(i * TAU / 4);
-      ctx.beginPath(); ctx.moveTo(aim.x + x * 10, aim.y + y * 10); ctx.lineTo(aim.x + x * 23, aim.y + y * 23); stroke(2.5, PAPER);
+      ctx.moveTo(aim.x + x * (10 + open), aim.y + y * (10 + open)); ctx.lineTo(aim.x + x * (23 + open), aim.y + y * (23 + open));
     }
+    stroke(5.5, INK); stroke(2.5, color);
+    ctx.beginPath(); ctx.arc(aim.x, aim.y, 2.5, 0, TAU); ctx.fillStyle = color; ctx.fill();
   }
 
   function draw(dt) {
@@ -277,8 +362,12 @@
     for (const s of sparks) {
       s.age += dt;
       s.x += s.vx * dt; s.y += s.vy * dt;
+      const drag = Math.exp(-dt * 1.8);
+      s.vx *= drag; s.vy *= drag;
     }
     sparks = sparks.filter(s => s.age < s.life);
+    for (const b of booms) b.age += dt;
+    booms = booms.filter(b => b.age < b.life);
     for (const w of words) {
       w.age += dt;
       const pop = 1 + .5 * Math.max(0, 1 - w.age * 6);
@@ -301,6 +390,12 @@
   const onControl = e => e.target.closest?.('a, button, input, summary, dialog');
   function track(e) { aim.x = e.clientX; aim.y = e.clientY; if (fight) fight.goal = e.clientX; }
 
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    aim.x = e.clientX; aim.y = e.clientY;
+    aim.seen = true;
+    aim.onControl = !!onControl(e);
+  }, { passive: true });
   addEventListener('pointermove', e => { if (busy() && (e.pointerType === 'mouse' || aim.down)) track(e); }, { passive: true });
   addEventListener('pointerdown', e => {
     if (!busy() || e.button !== 0 || onControl(e)) return;
@@ -327,19 +422,33 @@
     get stage() { return fight?.st; },
     get view() { return fight; },
     get effects() {
-      if (!fight && !sparks.length) return null;
-      return { bolts, sparks, unit: U, charge: fight ? clamp(fight.t / CAST) : 0 };
+      if (!fight && !sparks.length && !booms.length) return null;
+      return { bolts, sparks, booms, unit: U, charge: fight ? clamp(fight.t / CAST) : 0 };
     },
-    // The click that ends a fight must not also launch a free-flight missile.
+    // The click that ends a fight must not also fire a free-flight shot.
     get justEnded() { return performance.now() - endedAt < 500; },
     start, cancel,
     update(ms) {
       if (busy()) return step(seconds(ms));
       if (fight && (fight.k -= seconds(ms) * 1.4) <= 0) fight = null;
-      return false;
+      return 0;
+    },
+    // The first words drawn in a font stall for its glyphs, so draw some before the fight.
+    prepare() {
+      if (fight) return;
+      ctx.save();
+      ctx.globalAlpha = .01;
+      ctx.lineJoin = 'round';
+      for (const px of [40, 80]) {
+        ctx.font = `${px}px Bangers, Impact, sans-serif`;
+        ctx.strokeText('Zapped! Frozen in time!', 0, px);
+        ctx.fillText('Zapped! Frozen in time!', 0, px);
+      }
+      ctx.restore();
+      idle = false;
     },
     draw(ms) {
-      if (fight || sparks.length || words.length) { draw(seconds(ms)); idle = false; }
+      if (fight || sparks.length || words.length || booms.length) { draw(seconds(ms)); idle = false; }
       else if (!idle) { ctx.clearRect(0, 0, W, H); idle = true; }
     }
   };

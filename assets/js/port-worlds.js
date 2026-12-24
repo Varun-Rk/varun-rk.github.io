@@ -299,7 +299,7 @@ window.createPortWorlds = ({T, renderer, camera, mesh, group, box, tube, hoop, i
   function fit(w,h) {
     width=w;
     height=h;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(1600000/(w*h))));
+    renderer.setPixelRatio(window.VMQuality.ratio(w,h,1600000));
     renderer.setSize(w,h,false);
     // Match the shared camera's near and far planes, keeping Z in the same
     // proportion as X and Y so the lighting stays consistent on all screens.

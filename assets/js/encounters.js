@@ -1,9 +1,9 @@
 // Flight sequences share the ship's WebGL context. Scroll controls the pass,
 // while small local movements keep each scene alive when the reader stops.
+window.encounterTitles = ['Prism storm','The sky ray','Borrowed time','Gravity well',
+    'Paper migration','The night express','The watcher','Blue giant'];
 window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black, red}) => {
   const tau = Math.PI*2, gold=0xffb339, ice=0x73faff;
-  const titles = ['Prism storm','The sky ray','Borrowed time','Gravity well',
-    'Paper migration','The night express','The watcher','Blue giant'];
   const card = document.createElement('div');
   card.className='encounter-title';
   card.setAttribute('aria-hidden','true');
@@ -29,32 +29,103 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     geo.computeVertexNormals();
     return part(g,geo,color,0,0,0,lit);
   }
-  function crystal(g,size) {
-    cylinder(g,0x2387cc,0,0,0,.48,.48,.88,false,6);
-    for (const side of [-1,1]) {
-      const tip=cylinder(g,side===1?ice:0x6660ec,0,side*.76,0,0,.48,.64,false,6);
-      tip.rotation.z=side<0?Math.PI:0;
-    }
-    for (let j=0;j<6;j++){
-      const stripe=node(g);
-      stripe.rotation.y=j*tau/6;
-      box(stripe,0xd5ffff,0,0,.48,.036,.91,.03,true);
-    }
-    g.scale.setScalar(size);
-  }
   function prism(root) {
-    crystal(node(root),1);
-    const shards=[];
-    for(let i=0;i<12;i++) {
-      const arm=node(root);
-      arm.rotation.z=i*tau/12;
-      const shard=node(arm,0,.76,Math.cos(i*2)*.29);
-      crystal(shard,.21+.11*(i%3));
-      shards.push(shard);
+    // Stagger the cuts so each triangular face catches a different reflection.
+    const vertices=[];
+    const cuts=[[0,-1],[.49,-.29],[.57,.09],[.36,.48],[0,1]];
+    function corner(row,i){
+      const [r,y]=cuts[row], angle=(i+row*.35)*tau/7;
+      return [r*Math.cos(angle),y,r*Math.sin(angle)];
     }
+    for(let j=0;j<cuts.length-1;j++) for(let i=0;i<7;i++){
+      const a=corner(j,i),b=corner(j,i+1),c=corner(j+1,i),d=corner(j+1,i+1);
+      if(j) vertices.push(...a,...c,...b);
+      if(j<cuts.length-2) vertices.push(...b,...c,...d);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geo.computeVertexNormals();
+    const glass=new T.ShaderMaterial({
+      vertexShader:`varying vec3 n,p;
+        void main(){
+          n=normalize(normalMatrix*normal);
+          p=position;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`varying vec3 n,p;
+        void main(){
+          float f=dot(n,vec3(-.48,.72,.5));
+          vec3 violet=vec3(.32,.08,.85),cyan=vec3(.04,.94,1.);
+          vec3 color=mix(violet,cyan,smoothstep(-.5,.9,f+.62*p.y));
+          color*=.49+.5*abs(sin(f*7.+p.y*3.));
+          color+=vec3(.82,.16,.55)*pow(max(0.,-n.y),2.);
+          color+=vec3(.4,.86,1.)*pow(1.-abs(n.z),3.);
+          color+=vec3(.84,1.,1.)*pow(max(0.,f),9.);
+          color+=vec3(.35,.82,1.)*exp(-6.*abs(p.y+.12*n.x));
+          gl_FragColor=vec4(color,1.);
+        }`
+    });
+    const edges=new T.EdgesGeometry(geo,12);
+    const gleam=new T.LineBasicMaterial({color:0xabffff,transparent:true,opacity:.66});
+    function gem(parent){
+      const mesh=new T.Mesh(geo,glass);
+      mesh.add(new T.LineSegments(edges,gleam));
+      parent.add(mesh);
+      return mesh;
+    }
+    const core=gem(root);
+    const halo=new T.Mesh(new T.PlaneGeometry(3.7,3.7),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      vertexShader:`varying vec2 p;
+        void main(){
+          p=uv*2.-1.;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`varying vec2 p;
+        void main(){
+          float r=length(p);
+          float beam=exp(-abs(p.y)*75.)*.58;
+          float glow=pow(max(0.,1.-r),2.);
+          gl_FragColor=vec4(mix(vec3(.32,.08,1.),vec3(.1,.93,1.),glow+beam),
+            glow+beam*max(0.,1.-r));
+        }`
+    }));
+    halo.position.z=-.85;
+    root.add(halo);
+    const shards=Array.from({length:22},()=>gem(root));
+    // Two broken arcs of electricity track the larger fragments.
+    const arcs=[0x89ffff,0xff98fa].map(color=>{
+      const path=new T.BufferGeometry();
+      path.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(32*6),3));
+      const arc=new T.LineSegments(path,new T.LineBasicMaterial({color}));
+      arc.frustumCulled=false;
+      root.add(arc);
+      return path.attributes.position;
+    });
     return ({a,t})=>{
-      root.rotation.set(t*.34,a*3+t*.46,.41+t*.22);
-      shards.forEach((s,i)=>s.position.y=.71+.13*Math.sin(i+t*2)+smooth((a-.8)/.2)*.42);
+      const spin=t*.52+a*2, burst=smooth((a-.8)/.2);
+      core.rotation.set(.14*Math.sin(t),spin*1.7,-.19+.15*Math.sin(t*.84),'ZXY');
+      halo.scale.setScalar(1+.06*Math.sin(t*4));
+      shards.forEach((s,i)=>{
+        const angle=spin+i*tau/10+(i>=10?t*.42:0);
+        const r=(i<10?.94:1.23)+.09*Math.sin(i*5+t*2)+burst*.6;
+        const size=i<10?.15+.095*Math.cos(i*3.1):.038+.028*Math.sin(i*7);
+        s.position.set(Math.cos(angle)*r,Math.sin(angle)*r*.84,.46*Math.sin(angle+i*3));
+        s.rotation.set(.25*Math.sin(i+t),spin*3+i,angle-.88);
+        s.scale.set(size*.73,size,size*.73);
+      });
+      arcs.forEach((points,j)=>{
+        for(let k=0;k<32;k++){
+          const i=Math.floor(k/8)+j*5;
+          const from=shards[i].position,to=shards[i+1].position;
+          for(let end=0;end<2;end++){
+            const u=(k%8+end)/8;
+            const jitter=.047*Math.sin(u*Math.PI)*Math.sin((k+end)*37+Math.floor(t*12)*9);
+            points.setXYZ(k*2+end,mix(from.x,to.x,u)+jitter,mix(from.y,to.y,u)-jitter,mix(from.z,to.z,u));
+          }
+        }
+        points.needsUpdate=true;
+      });
     };
   }
   function manta(root){
@@ -273,6 +344,14 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
   const builders=[prism,manta,hourglass,g=>world(g,false),flock,train,watcher,g=>world(g,true)];
   const cache=[];
   let current;
+  function prepare(i){
+    if(!cache[i]){
+      const root=node(scene);
+      root.visible=false;
+      cache[i]={root,animate:builders[i](root)};
+    }
+    return cache[i].root;
+  }
   function draw(frame,ship,pose,t,w,h,fight){
     if(!frame){
       if(fight) steer(ship,pose,fight);
@@ -284,16 +363,13 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     const {st,a,x,y,r}=frame, i=st.idx;
     if(current!==cache[i] || !current){
       if(current)current.root.visible=false;
-      if(!cache[i]){
-        const root=node(scene);
-        cache[i]={root,animate:builders[i](root)};
-      }
+      prepare(i);
       current=cache[i];
       current.root.visible=true;
       card.hidden=false;
       card.innerHTML='<small></small><b></b>';
       card.firstChild.textContent=st.num+'  /  '+st.label;
-      card.lastChild.textContent=titles[i];
+      card.lastChild.textContent=window.encounterTitles[i];
       card.style.setProperty('--accent',st.accent);
     }
     const {root,animate}=current;
@@ -330,5 +406,5 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     if(fight) steer(ship,pose,fight);
   }
   card.hidden=true;
-  return draw;
+  return Object.assign(draw,{prepare});
 };

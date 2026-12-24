@@ -14,10 +14,12 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 - **Fight your way in.** A boss guards each mission, and its special attack does something to your
   ship: splits it, freezes it, folds it into a paper plane. Click or tap the boss twice to break
   free, or press Space. You can't lose.
-- Choose **Missions → Play encounter** to fight a boss again.
-- **Click empty space** between fights to fire missiles.
-- **Sound is on** from your first click, tap or key press (browsers don't allow it sooner).
-  Every encounter has its own sound effects. Use **Mute** in the top bar to turn it off.
+- In **Missions**, pick a project to read about it or switch to **Play encounters** and choose a boss. Use the arrow keys to move between cards.
+- **Click empty space** between fights to fire the twin lasers.
+- **Sound** starts on your first click, tap, Enter or Space. Use the speaker in the top bar
+  to mute the flight. Your browser remembers the choice on your next visit.
+  The cockpit is calm. Holst's *Jupiter* takes over at launch and *Mars* plays in boss fights,
+  both from [public domain recordings](https://commons.wikimedia.org/wiki/File:Holst_The_Planets_Jupiter.ogg) by a United States Air Force band.
 - **Jump anywhere** with the dots on the right, or use **Explore work** to go straight to the first mission.
 - **Move the mouse** to steer the ship a little.
 
@@ -57,9 +59,10 @@ work where I learned to make models work on the factory floor.
 | 07 | Video Analytics for Automotive Assembly Lines | The watcher | −50% per-frame latency after moving inference to TensorRT |
 | 08 | Process Monitoring for Chemical Manufacturing | Blue giant | Exact phase-change timing (liquid to powder), live at <100ms across three streams |
 
-**How it works** plays as you scroll. The page holds still until the animation has
-finished, then the flight carries on. Scroll back to rewind, pick a numbered step to
-jump to it, or press **Replay** to start over. Drag the model or use the cube button to
+**How it works** plays at your scrolling speed. A ring fills around the current step
+and finished steps get a checkmark. With sound on, each moment has its own effect. A soft pad
+swells and fades behind it. Choose **Skip** to jump to the end, scroll back to rewind, pick a
+numbered step to jump to it, or press **Replay** to start over. Drag the model or use the cube button to
 turn it. With reduced motion enabled, nothing is held and the steps show still frames.
 
 The story and result are on the same page. Expand **Under the hood** for the
@@ -90,8 +93,9 @@ problems, whether it's a role, a project or just a question.
 The site uses static HTML, CSS and JavaScript. The 3D spacecraft, orbital gates and
 planet shader in `assets/js/orbit.js` use a local Three.js 0.187.0 bundle
 (`assets/vendor/three.js`, MIT license alongside). The illustrated Canvas 2D flight
-in `assets/js/space.js` also works without WebGL 2. The sounds are synthesised live in
-the browser, and the flight-hours graph is refreshed from GitHub every day.
+in `assets/js/space.js` also works without WebGL 2. Web Audio mixes the instrumental score,
+engine ambience and effects in `assets/audio/` after interaction. Wind follows scroll speed,
+and the ambient score plays once, fading into the ship’s background sounds. The flight-hours graph is refreshed from GitHub every day.
 
 To run it yourself, serve this folder with any static server, for example
 `python3 -m http.server 8000`, and open <http://localhost:8000/>.

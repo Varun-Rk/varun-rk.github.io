@@ -15,6 +15,7 @@
   const $ = s => document.querySelector(s);
 
   const IMPACT = Space.IMPACT;
+  const LAUNCH = .61; // when orbit.js starts the launch
   const TIMING = {
     cockpit: { in0: 0, in1: 0, r0: 0, r1: 0.63, out: 0.86 },
     meteor: { in0: IMPACT + 0.01, in1: IMPACT + 0.09, r0: IMPACT + 0.1, r1: 0.85, out: 0.87 },
@@ -51,6 +52,7 @@
       st.code = String(st.idx + 1).padStart(2, '0');
       st.arrival = el.dataset.arrival || 'meteor';
       st.steps = el.querySelectorAll('.flow li').length;
+      st.player = el.querySelector('.exhibit');
     }
     return st;
   });
@@ -70,8 +72,7 @@
   // Everything on screen is pinned and driven from this eased copy of scrollY, so uneven wheel and
   // trackpad deltas turn into steady motion.
   const SCROLL_EASE_MS = 110;
-  const STEP_SCROLL = 0.42; // screens of scrolling per animation step
-  const MIN_STEP_MS = 1100;
+  const STEP_SCROLL = 0.31; // screens of scrolling per animation step
   let smoothY = window.scrollY;
   let snap = true;
   let replay = null;
@@ -87,6 +88,8 @@
 
   /* ---------- layout ---------- */
 
+  let routeStops = [];
+
   function offsetInFrame(node,frame) {
     let offset=0;
     for(let n=node; n && n!==frame; n=n.offsetParent) offset+=n.offsetTop;
@@ -97,6 +100,18 @@
     vh = window.innerHeight;
     const css = getComputedStyle(document.documentElement);
     const avail = vh - parseFloat(css.getPropertyValue('--top')) - parseFloat(css.getPropertyValue('--bottom'));
+    // Keep the controls in sight while the mission is pinned on short screens.
+    const players=stages.filter(st=>st.player);
+    for(const st of players) st.player.classList.remove('steps-first');
+    const clipped=players.filter(st=>{
+      const sequence=st.player.querySelector('.sequence');
+      return offsetInFrame(sequence,st.frame)+sequence.offsetHeight>avail;
+    });
+    for(const st of clipped) st.player.classList.add('steps-first');
+    for(const st of clipped) {
+      const top=offsetInFrame(st.player.querySelector('.model'),st.frame);
+      st.player.style.setProperty('--model-room',Math.max(160,avail-top)+'px');
+    }
     for (const st of stages) {
       const fh = st.frame.offsetHeight, fw = st.frame.offsetWidth;
       st.overflow = Math.max(0, fh - avail);
@@ -132,6 +147,9 @@
       }
     }
     maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+    routeStops = [...route.children].map(li => li.offsetTop + li.offsetHeight / 2);
+    route.style.setProperty('--line-top', routeStops[0] + 'px');
+    route.style.setProperty('--line-h', routeStops.at(-1) - routeStops[0] + 'px');
     if (flight) flight.layout();
   }
 
@@ -372,20 +390,6 @@
   // Where the boss stops and the fight starts: close enough to fill the sky, before its flyby.
   const fightPoint = st => st.top + st.base * IMPACT * (st.idx ? .6 : .68);
 
-  // Returns the furthest point the flight may reach this frame. Scrolling can't outrun
-  // an animation that hasn't been watched; jumps from links and buttons can.
-  function scrollLimit(dt) {
-    for (const st of stages) {
-      if (!st.hold) continue;
-      if (Battle && !st.cleared && smoothY <= fightPoint(st) + 1) return fightPoint(st);
-      if (st.watched) continue;
-      const start = holdStart(st), end = start + st.hold;
-      if (smoothY >= end) continue;
-      return Math.min(end, Math.max(smoothY, start) + st.hold * dt / (st.steps * MIN_STEP_MS));
-    }
-    return Infinity;
-  }
-
   const ENTER = {
     meteor: t => ({ scale: 0.8 + 0.2 * easeBack(t) }),
     probe: t => ({
@@ -429,11 +433,20 @@
     writes.length = 0;
   }
 
+  // Only cards about to appear keep a GPU layer.
+  function layer(st) {
+    const near = st.p > -0.2 && st.p < 1.2;
+    if (near === st.near) return;
+    st.near = near;
+    write(() => st.el.classList.toggle('near', near));
+  }
+
   function crawl(st) {
     const p = st.p;
     let op = p <= 0 || p >= 1 ? 0 : clamp(p / 0.06) * clamp((1 - p) / 0.1);
     if (op < 0.01) op = 0;
     const key = op ? `${op.toFixed(3)}|${p.toFixed(4)}` : '0';
+    layer(st);
     if (key !== st.key) {
       st.key = key;
       const t = reduce ? 0 : clamp(p).toFixed(4);
@@ -471,12 +484,14 @@
       scale *= 1 + 1.9 * outT * outT;
       if (op > 0) { tx += shakeX; ty += shakeY; }
     }
+    layer(st);
+    if (quality.level) filter = '';
     const key = op ? `${op.toFixed(3)}|${scale.toFixed(4)}|${tx.toFixed(1)}|${ty.toFixed(1)}|${extra}|${filter}|${clip}` : '0';
     if (key !== st.key) {
       st.key = key;
       const transform = op
         ? `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(4)}) rotate(${st.tilt}deg)${extra}`
-        : 'translate3d(0, 0, 0) scale(.5)';
+        : 'scale(.5)';
       write(() => {
         const s = st.frame.style;
         s.opacity = op;
@@ -505,8 +520,7 @@
         if (reloaded) continue;
         reloaded = true;
       }
-      if (tr.sound === 'talk') Audio.talk(tr.n.textContent.length);
-      else if (Audio[tr.sound]) Audio[tr.sound](...(tr.n.dataset.count ? [Number(tr.n.dataset.count)] : []));
+      if (Audio[tr.sound]) Audio[tr.sound](...(tr.n.dataset.count ? [Number(tr.n.dataset.count)] : []));
     }
     return op;
   }
@@ -520,10 +534,10 @@
       if (crossed(IMPACT) && !state.stages[st.i].blast && !state.stages[st.i].dead) arrive(st.arrival);
       if (crossed(IMPACT + 0.03)) Audio.reveal();
     } else if (st.type === 'cockpit') {
-      if (crossed(0.86)) { Audio.whoosh(1.2); state.warp = 1; }
+      if (crossed(0.86)) { if (!reduce) Audio.whoosh(1.2); state.warp = 1; }
     } else if (st.type === 'sun') {
       if (crossed(0.4)) Audio.reveal();
-    } else if (st.id !== 'ch-sun' && crossed(0.06)) {
+    } else if (!reduce && st.id !== 'ch-sun' && st.id !== 'ch-engine' && crossed(0.06)) {
       Audio.whoosh(0.5);
     }
   }
@@ -583,37 +597,45 @@
   });
 
   const menu = $('#menu');
-  const menuGroups = $('#menu-groups');
-  let group = null;
-  for (const st of stages) {
-    if (st.type === 'chapter') {
-      group = null;
-      continue;
-    }
-    if (!st.code) continue;
-    if (!group) {
-      const chapter = stages.slice(0, st.i).reverse().find(o => o.type === 'chapter');
-      const section = document.createElement('section');
-      section.className = 'menu-group';
-      section.innerHTML = '<h3></h3><ol class="menu-grid"></ol>';
-      section.querySelector('h3').textContent = chapter ? chapter.label : 'Missions';
-      menuGroups.append(section);
-      group = section.querySelector('ol');
-    }
-    const result = st.el.querySelector('.c-result');
-    const li = document.createElement('li');
-    li.innerHTML = `<a class="menu-card" href="#${st.id}"><span class="menu-num"></span><b class="menu-name"></b><span class="menu-pow"></span><span class="menu-res"></span></a>`;
-    li.querySelector('a').style.setProperty('--acc', st.el.style.getPropertyValue('--acc'));
-    li.querySelector('.menu-num').textContent = `Mission ${st.code}`;
-    li.querySelector('.menu-name').textContent = st.el.querySelector('.m-title').textContent;
-    li.querySelector('.menu-pow').textContent = result.querySelector('.pow').textContent;
-    li.querySelector('.menu-res').textContent = result.querySelector('.pow + p').textContent;
+  const menuGrid = $('#mission-grid');
+  const modes = $('.menu-modes');
+  const projects = [
+    ['Marketing AI agent', '~90 tools in one chat'],
+    ['Autonomous ad agents', '9 agents monitor ad accounts'],
+    ['AI Inbox', 'Daily outcome checks'],
+    ['Marketing mix modeling', 'Automatic prior tuning'],
+    ['Multilingual classification', '~10M page visits a day'],
+    ['Backend & tracking SDKs', '2 lines to start tracking'],
+    ['Assembly line vision', '50% lower frame latency'],
+    ['Chemical process monitoring', '3 streams under 100 ms']
+  ];
+  const missions = stages.filter(st=>st.code);
+  modes.hidden = reduce;
+  for (const st of missions) {
+    const [name,result] = projects[st.idx];
+    const item = document.createElement('li');
+    item.style.setProperty('--acc',st.el.style.getPropertyValue('--acc'));
+    item.innerHTML = `
+      <div class="menu-art" aria-hidden="true">
+        <img src="assets/img/missions/mission-${st.idx+1}.webp" alt="" width="640" height="350" loading="lazy">
+        <span class="menu-num">${st.code}</span>
+      </div>
+      <a class="menu-card" href="#${st.id}"><b></b><span></span></a>`;
+    st.menuItem = item;
+    const card = item.querySelector('a');
+    card.querySelector('b').textContent = name;
+    card.querySelector('span').textContent = result;
+    card.title = st.el.querySelector('.m-title').textContent;
     if (!reduce) {
       const play = document.createElement('button');
       play.type = 'button';
       play.className = 'play-encounter';
-      play.textContent = '▶  Play encounter';
-      play.setAttribute('aria-label','Play encounter for '+st.label);
+      play.inert = true;
+      play.innerHTML = '<b></b><span></span>';
+      const title = Space.prism ? window.encounterTitles[st.idx] : 'Encounter '+st.code;
+      play.querySelector('b').textContent = title;
+      play.querySelector('span').textContent = name;
+      play.setAttribute('aria-label','Play '+title+' for '+name);
       play.addEventListener('click',()=>{
         menu.close();
         $('#missions').focus({ preventScroll:true });
@@ -625,12 +647,63 @@
         replay = {stage:st, elapsed:0};
         snap = true;
       });
-      li.append(play);
+      item.append(play);
     }
-    group.append(li);
+    menuGrid.append(item);
   }
+
+  function selectMode(play) {
+    modes.querySelectorAll('button').forEach(btn=>{
+      btn.setAttribute('aria-pressed',String((btn.dataset.mode==='play')===play));
+    });
+    for (const st of missions) {
+      const card = st.menuItem.querySelector('a');
+      const encounter = st.menuItem.querySelector('button');
+      card.inert = play;
+      if (encounter) encounter.inert = !play;
+    }
+  }
+  modes.addEventListener('click',e=>{
+    const button = e.target.closest('button');
+    if (!button || button.getAttribute('aria-pressed')==='true') return;
+    selectMode(button.dataset.mode==='play');
+    Audio.click();
+  });
+  menu.addEventListener('keydown',e=>{
+    // Escape should close the dialog without also ending the fight behind it.
+    e.stopPropagation();
+    if (!menuGrid.contains(e.target) || !e.key.startsWith('Arrow') || e.metaKey || e.altKey || e.ctrlKey) return;
+    const columns = getComputedStyle(menuGrid).gridTemplateColumns.split(' ').length;
+    const moves = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-columns, ArrowDown:columns};
+    const index = missions.findIndex(st=>st.menuItem.contains(e.target));
+    if (index<0) return;
+    e.preventDefault();
+    const next = missions[index+moves[e.key]]?.menuItem;
+    if (next) {
+      next.querySelector('a:not([inert]),button:not([inert])').focus({preventScroll:true});
+      next.scrollIntoView({block:'nearest'});
+    }
+  });
+  const here = document.createElement('span');
+  here.className = 'menu-here';
+  here.textContent = 'You’re here';
   $('#missions').addEventListener('click', () => {
+    const item = current?.menuItem;
+    menuGrid.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    here.remove();
+    if (item) {
+      item.setAttribute('aria-current','step');
+      item.append(here);
+    }
+    selectMode(false);
     menu.showModal();
+    menuGrid.scrollTop = 0;
+    if (item) {
+      const top = item.getBoundingClientRect().top - menuGrid.getBoundingClientRect().top;
+      const room = menuGrid.clientHeight - item.offsetHeight;
+      if (menuGrid.scrollHeight > menuGrid.clientHeight) menuGrid.scrollTop = top - Math.max(12,room/2);
+      item.querySelector('a').focus({preventScroll:true});
+    }
     Audio.click();
   });
   menu.addEventListener('click', e => {
@@ -639,18 +712,18 @@
 
   function paintRouteFill() {
     if (!current) return;
-    const items = route.children;
-    const centre = li => li.offsetTop + li.offsetHeight / 2;
-    const top = centre(items[0]);
-    route.style.setProperty('--line-top', top + 'px');
-    route.style.setProperty('--line-h', centre(items[items.length - 1]) - top + 'px');
-    route.style.setProperty('--fill', centre(current.link.parentElement) - top + 'px');
+    route.style.setProperty('--fill', routeStops[current.i] - routeStops[0] + 'px');
   }
+
+  // Its own element, so a new colour doesn't restyle the whole page.
+  const glow = document.createElement('div');
+  glow.className = 'mission-glow';
+  document.body.append(glow);
 
   function setCurrent(st) {
     if (st === current) return;
     current = st;
-    document.body.style.setProperty('--mission-glow', st.el.style.getPropertyValue('--acc') || 'transparent');
+    glow.style.setProperty('--mission-glow', st.el.style.getPropertyValue('--acc') || 'transparent');
     nowEl.textContent = st.code ? `Mission ${st.code}: ${st.label}` : st.label;
     stages.forEach(o => {
       o.link.classList.toggle('passed', o.i < st.i);
@@ -699,7 +772,8 @@
   window.scrubMission = (idx, play) => {
     const st = stages.find(o => o.idx === idx);
     snap = true;
-    window.scrollTo({ top: holdStart(st) + st.hold * play, behavior: 'instant' });
+    const target = holdStart(st) + st.hold * play;
+    window.scrollTo({ top: play === 1 ? Math.ceil(target) : Math.floor(target), behavior: 'instant' });
   };
 
   const byId = id => stages.find(st => st.id === id);
@@ -868,42 +942,40 @@
   /* ---------- sound + small controls ---------- */
 
   const snd = $('#snd');
-  let muted = false;
-  try { muted = localStorage.getItem('muted') === '1'; } catch (e) {}
-  const soundCue = $('#sound-cue');
+  const bars = [...snd.querySelectorAll('.levels path')];
+  let restoreSound = false;
+  try { restoreSound = localStorage.getItem('muted') !== '1'; } catch {}
   function paintSound() {
-    snd.textContent = muted ? 'Unmute' : 'Mute';
-    soundCue.classList.toggle('done', Audio.on);
+    snd.setAttribute('aria-pressed',String(Audio.on));
+    snd.setAttribute('aria-busy',String(Audio.loading));
+    snd.title = Audio.loading ? 'Cancel sound' : Audio.on ? 'Mute sound' : 'Turn sound on';
   }
-  paintSound();
-  function setMuted(on) {
-    muted = on;
-    try { localStorage.setItem('muted', on ? '1' : '0'); } catch (e) {}
-    if (on) Audio.disable();
-    else Audio.enable().then(paintSound);
-    paintSound();
+  Audio.onchange = paintSound;
+  async function startSound() {
+    if (await Audio.enable()) Audio.click();
+    else if (Audio.failed) say('Sound unavailable. Tap the speaker to retry.');
   }
   snd.addEventListener('click', () => {
-    setMuted(!muted);
-    if (!muted) Audio.click();
+    restoreSound = false;
+    const mute = Audio.on || Audio.loading;
+    try { localStorage.setItem('muted',mute ? '1' : '0'); } catch {}
+    if (mute) Audio.disable();
+    else startSound();
   });
-  soundCue.addEventListener('click', () => {
-    setMuted(false);
-    Audio.whoosh(0.8);
-  });
-
-  // Browsers only start audio after a click, tap or key press; scrolling does not count, and a touch
-  // only counts once the finger lifts.
-  const unlockOn = ['pointerdown', 'pointerup', 'keydown', 'touchend'];
-  const isGesture = e => e.type === 'keydown' || e.type === 'touchend' ||
-    (e.type === 'pointerdown') === (e.pointerType === 'mouse');
-  async function unlock(e) {
-    if (muted || e.target.closest?.('#snd, #sound-cue') || !isGesture(e)) return;
-    if (!(await Audio.enable())) return;
-    paintSound();
-    for (const type of unlockOn) window.removeEventListener(type, unlock, true);
+  // Start on a user gesture unless this visitor previously muted the flight.
+  if (restoreSound) {
+    function unlock(e) {
+      if (!e.isTrusted || (e.type==='keydown' && !['Enter',' '].includes(e.key))) return;
+      window.removeEventListener('click',unlock,true);
+      window.removeEventListener('keydown',unlock,true);
+      if (restoreSound && !e.target.closest?.('#snd')) startSound();
+    }
+    window.addEventListener('click',unlock,true);
+    window.addEventListener('keydown',unlock,true);
   }
-  for (const type of unlockOn) window.addEventListener(type, unlock, true);
+  document.addEventListener('click',e=>{
+    if (e.target.closest('.exhibit button, .technical summary, .menu-close, .play-encounter')) Audio.click();
+  });
 
   const toast = $('#toast');
   let toastTimer;
@@ -914,7 +986,7 @@
     toastTimer = setTimeout(() => toast.classList.remove('on'), ms);
   }
 
-  /* ---------- missiles ---------- */
+  /* ---------- free fire ---------- */
 
   const touch = matchMedia('(pointer: coarse)').matches;
   let hinted = false, fired = false;
@@ -994,16 +1066,43 @@
         }, 900);
       });
     }
-    if (!menu.open && Battle.update(dt)) {
-      state.shake = Math.max(state.shake, .7);
-      state.flash = Math.max(state.flash, .25);
+    const jolt = menu.open ? 0 : Battle.update(dt);
+    if (jolt) {
+      state.shake = Math.max(state.shake, jolt);
+      state.flash = Math.max(state.flash, jolt * .35);
     }
     state.fight = Battle.view;
   }
 
   /* ---------- loop ---------- */
 
+  const quality = window.VMQuality;
+  let skyTime = 0, skyWait = 0;
+  quality.onChange(() => { Space.resize(); skyWait = 0; });
+
+  // Build upcoming scenes one at a time while nothing is moving, instead of on arrival.
+  async function prepareScenes() {
+    const flightJobs = [...(window.VMOrbit?.jobs || []), () => Battle?.prepare()], cardJobs = window.missionJobs || [];
+    const idle = () => new Promise(done => (window.requestIdleCallback || setTimeout)(done, window.requestIdleCallback ? { timeout: 1500 } : 50));
+    const rest = ms => new Promise(done => setTimeout(done, ms));
+    while (flightJobs.length || cardJobs.length) {
+      await idle();
+      if (Math.abs(vel) > .02 || Battle?.active || replay || document.hidden) {
+        await rest(200);
+        continue;
+      }
+      const job = (flightJobs.length >= cardJobs.length ? flightJobs : cardJobs).shift();
+      try {
+        await job();
+      } catch (error) {
+        console.warn('Scene will load on arrival', error);
+      }
+      skyWait = 0;
+    }
+  }
+
   function tick(now) {
+    if (lastT) quality.sample(now - lastT);
     const dt = Math.min(64, lastT ? now - lastT : 16);
     lastT = now;
     if (replay) {
@@ -1015,12 +1114,12 @@
       if (progress===1) stopReplay();
     }
     let scrollY = window.scrollY;
-    const limit = snap || reduce ? Infinity : scrollLimit(dt);
-    const atFight = Battle && stages.find(st => st.hold && !st.cleared && limit === fightPoint(st));
-    const lead = atFight ? 0 : vh * STEP_SCROLL;
-    // Keep a little unspent scroll, so one flick plays on smoothly but can't bank a skip.
-    if (scrollY > limit + lead) {
-      scrollY = limit + lead;
+    // Only an uncleared fight stops the flight. Animation scrubbing follows the full scroll input.
+    const atFight = !snap && !reduce && Battle &&
+      stages.find(st => st.hold && !st.cleared && smoothY <= fightPoint(st) + 1);
+    const limit = atFight ? fightPoint(atFight) : Infinity;
+    if (scrollY > limit) {
+      scrollY = limit;
       window.scrollTo({ top: scrollY, behavior: 'instant' });
     }
     // A jump of several screens snaps instead of sweeping, so it doesn't fire every encounter on the way.
@@ -1039,7 +1138,6 @@
     vel = lerp(vel, clamp(rawV, -12, 12), follow(0.15, dt));
 
     state.time = now;
-    state.dt = dt;
     state.progress = clamp(y / maxScroll);
     state.pointer.x = lerp(state.pointer.x, pointerTarget.x, follow(0.05, dt));
     state.pointer.y = lerp(state.pointer.y, pointerTarget.y, follow(0.05, dt));
@@ -1060,7 +1158,7 @@
       }
       events(st);
       if (st.p > -0.2 && st.p < 1.2) focus = Math.max(focus, apply(st, sx, sy));
-      else if (st.key !== '0') apply(st, 0, 0);
+      else if (st.key !== '0' || st.near) apply(st, 0, 0);
       slow = Math.max(slow, slowmoOf(st));
       if (!active && st.p >= 0 && (st.p < 1 || st === last)) active = st;
       const s = state.stages[st.i];
@@ -1075,7 +1173,16 @@
     state.speed = reduce ? 0 : clamp(cruise + vel * 3.2 * (1 - state.slowmo * 0.6) + state.warp * 6, -5, 9);
 
     state.chapter = active && (active.type === 'chapter' || active.type === 'sun') ? active : null;
-    Space.render(state);
+    // Behind an open card the sky only shows at the edges, so slow machines draw it less often.
+    const covered = focus > .97 && active && active.type !== 'cockpit' && active.type !== 'chapter' &&
+      state.flash < .01 && state.shake < .01 && !Battle?.active;
+    skyTime += dt;
+    if (--skyWait <= 0 || !covered) {
+      state.dt = skyTime;
+      Space.render(state);
+      skyTime = 0;
+      skyWait = [1, 2, 2, 3][quality.level];
+    }
     if (!menu.open) Battle?.draw(dt);
     if (active?.id === 'about' && window.drawPilotLog) {
       if (!reduce && !log.classList.contains('paused')) logTime += dt * .001;
@@ -1110,9 +1217,16 @@
       lastDistance = distance;
     }
 
-    const quiet = active?.id === 'ch-sun' ? clamp(active.p*3) : active === last ? clamp(1-last.p*2) : 0;
-    Audio.flight(state.speed, state.slowmo, quiet);
-    Audio.sun(last.type === 'sun' ? clamp(last.p / 0.6) : 0);
+    const approach = active === last ? 1 : active?.id === 'ch-sun' ? easeInOut(clamp(active.p)) : 0;
+    const reading = menu.open || (active?.type === 'meteor' && active.p >= .5 && active.p < .87);
+    // No wind from inside the ship: before launch, or in the engine room.
+    const indoors = active?.type === 'cockpit' ? active.p < LAUNCH : active?.id === 'ch-engine';
+    const inFlight = !reduce && !menu.open && !Battle?.active && !indoors &&
+      (active?.type === 'cockpit' || active?.type === 'chapter' || focus < .55);
+    const flying = Battle?.active || ['chapter','meteor'].includes(active?.type) || (active?.type === 'cockpit' && !indoors);
+    const adventure = reading || (active?.type === 'cockpit' && indoors) ? 0 : flying ? 1 : .4;
+    Audio.flight(state.speed, state.slowmo, approach, reading, inFlight ? vel : 0, adventure, !!Battle?.active);
+    if (!reduce && Audio.on) Audio.meter(bars,now);
 
     if (flight) flight.update(dt);
     if (loadout) loadout(dt);
@@ -1128,6 +1242,7 @@
     lastY = smoothY = window.scrollY;
     for (const st of stages) st.p = st.prev = progressOf(st, lastY);
     requestAnimationFrame(tick);
+    if (!reduce) setTimeout(prepareScenes, 900);
   }
 
   window.addEventListener('hashchange', () => {

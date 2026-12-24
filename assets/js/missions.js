@@ -83,22 +83,35 @@
       button.setAttribute('aria-label','Step '+(j+1)+' · '+step.dataset.step+' · '+step.textContent);
       button.setAttribute('aria-describedby',lines[j].id);
       button.addEventListener('click',()=>{
-        if(reduced) seek(j+.56);
+        if(reduced) { seek(j+.56); window.VMAudio?.click(); }
         else window.scrubMission(i,(j+.56-firstPhase)/(steps.length-trimEnd-firstPhase));
       });
       item.append(button);
       art.querySelector('.steps').append(item);
       return button;
     });
+    let finished=false, entering=true;
     function sync() {
       const j=Math.floor(phase);
-      if(beat!==j) {
+      const end=steps.length-trimEnd;
+      const done=!reduced && phase>=end-.001;
+      if(beat!==j || finished!==done) {
         beat=j;
-        buttons.forEach((btn,k)=>btn.setAttribute('aria-pressed',String(j===k)));
+        finished=done;
+        buttons.forEach((btn,k)=>{
+          const complete=!reduced && (k<j || done);
+          btn.setAttribute('aria-pressed',String(j===k));
+          btn.classList.toggle('complete',complete);
+          btn.firstChild.textContent=complete ? '' : k+1;
+        });
         lines.forEach((line,k)=>line.classList.toggle('current',j===k));
         focusDiagram();
       }
-      buttons[j].style.setProperty('--progress',String(phase-j));
+      if(!reduced) {
+        const start=Math.max(j,firstPhase);
+        const fraction=(phase-start)/(Math.min(j+1,end)-start);
+        buttons[j].style.setProperty('--filled',(fraction*100).toFixed(1)+'%');
+      }
     }
     function seekDiagram() {
       for(const anim of diagram.getAnimations({subtree:true})) {
@@ -112,13 +125,16 @@
       sync();
       if(focus) seekDiagram();
     }
+    const skip=art.querySelector('.skip-model');
+    const progress=art.querySelector('progress');
+    skip.addEventListener('click',()=>window.scrubMission(i,1));
     art.querySelector('.replay-model').addEventListener('click',()=>window.scrubMission(i,0));
     rotate.title='Rotate '+exhibits[i];
     rotate.setAttribute('aria-label',rotate.title);
-    rotate.addEventListener('click',()=>{turn+=Math.PI/4; dirty=true;});
+    rotate.addEventListener('click',()=>{turn+=Math.PI/4; dirty=true; window.VMAudio?.click();});
     if(reduced) {
       page.classList.add('paused');
-      art.querySelectorAll('.scroll-cue,.replay-model').forEach(node=>node.remove());
+      art.querySelectorAll('.play-progress,.skip-model,.replay-model').forEach(node=>node.remove());
     }
     caption.setAttribute('aria-live','polite');
     seek(reduced ? .56 : firstPhase);
@@ -126,7 +142,7 @@
       mount,
       get turn() { return turn; },
       rotate(value) { turn=value; dirty=true; },
-      reset() { turn=0; dirty=true; },
+      reset() { turn=0; dirty=entering=true; },
       diagram(show) {
         if(show===(diagram.parentElement===mount)) return;
         if(show) {
@@ -146,8 +162,17 @@
         mount.classList.toggle('on',show);
       },
       scrub(play) {
+        if(play>=.999) play=1;
+        const before=phase;
         seek(firstPhase+play*(steps.length-trimEnd-firstPhase));
-        art.classList.toggle('played',play>.98);
+        // Arriving from below starts at the end, which isn't a moment to announce.
+        if(!entering && phase!==before) window.VMAudio?.story(i,before,phase);
+        entering=false;
+        const value=Math.floor(play*100);
+        if(progress.value!==value) {
+          progress.value=value;
+          skip.disabled=value===100;
+        }
       },
       label(text,x,y,k,type='') {
         if(label.textContent!==text) label.textContent=text;
@@ -190,9 +215,11 @@
   const T = window.Flight3D;
   if (!T || !window.VMOrbit) return;
   const canvas = document.createElement('canvas');
-  const context = canvas.getContext('webgl2',{alpha:true,antialias:true});
+  const quality = window.VMQuality;
+  const antialias = quality.level < 2;
+  const context = canvas.getContext('webgl2',{alpha:true,antialias});
   if (!context) return;
-  const renderer = new T.WebGLRenderer({canvas,context,alpha:true,antialias:true});
+  const renderer = new T.WebGLRenderer({canvas,context,alpha:true,antialias});
   const camera = new T.OrthographicCamera(-4,4,4,-4,.1,80);
   camera.position.z = 24;
   const scene = new T.Scene();
@@ -252,13 +279,14 @@
     if(!w || !h) return;
     resized=true;
     if(model.fit) return model.fit(w,h);
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    renderer.setPixelRatio(quality.ratio(w,h,2200000));
     renderer.setSize(w,h,false);
     const scale=Math.max(3.82/h,5.1/w);
     Object.assign(camera,{left:-scale*w,right:scale*w,top:scale*h,bottom:-scale*h});
     camera.updateProjectionMatrix();
   }
   const observer=new ResizeObserver(fit);
+  quality.onChange(fit);
   function detach() {
     observer.disconnect();
     active?.classList.remove('show-model');
@@ -277,13 +305,23 @@
     fit();
     observer.observe(active);
   }
+  const makeComic=()=>window.createPilotLog({...kit,strip,renderer,scene,camera,reduced});
+  const makeWorlds=()=>window.createPortWorlds({...kit,renderer,camera});
+  const makeArmory=mount=>window.createArmory({...kit,renderer,scene,camera,mount});
+  function missionModel(i) {
+    if(!cache.has(i)) {
+      const color=pages[i].closest('.stage').style.getPropertyValue('--acc').trim();
+      cache.set(i,window.createMissionModel(i,color,kit,players[i].label));
+    }
+    return cache.get(i);
+  }
   window.drawPilotLog=(stage,seconds,pointer)=>{
     if(!window.createPilotLog || stage.p<.05) return;
     if(context.isContextLost()) {
       if(active===strip) detach();
       return;
     }
-    comic ||= window.createPilotLog({...kit,strip,renderer,scene,camera,reduced});
+    comic ||= makeComic();
     if(active!==strip) show(strip,comic);
     comic.draw(stage,seconds,pointer);
   };
@@ -293,7 +331,7 @@
       if(active===mount) detach();
       return;
     }
-    worlds ||= window.createPortWorlds({...kit,renderer,camera});
+    worlds ||= makeWorlds();
     if(active!==mount) show(mount,worlds);
     if(!changed && !resized) return;
     worlds.draw(pose);
@@ -305,7 +343,7 @@
       if(active===mount) detach();
       return;
     }
-    armory ||= window.createArmory({...kit,renderer,scene,camera,mount});
+    armory ||= makeArmory(mount);
     if(active!==mount) show(mount,armory);
     if(!changed && !resized) return;
     armory.draw(panels,pointer);
@@ -317,16 +355,25 @@
       return false;
     }
     if(player.mount!==active) {
-      const i=stage.idx;
-      if(!cache.has(i)) {
-        const color=stage.el.style.getPropertyValue('--acc').trim();
-        cache.set(i,window.createMissionModel(i,color,kit,player.label));
-      }
+      const next=missionModel(stage.idx);
       player.diagram(false);
-      show(player.mount,cache.get(i));
+      show(player.mount,next);
     }
     if(player.draw(model,resized)) renderer.render(scene,camera);
     resized=false;
     return true;
   };
+
+  // One job per scene. The canvas is shared, so only draw while no scene is on show.
+  const warm=async make=>{
+    if(context.isContextLost()) return;
+    const {root}=make();
+    await quality.warm(renderer,scene,camera,root,()=>!active);
+  };
+  window.missionJobs=[
+    ()=>warm(()=>comic ||= makeComic()),
+    ...pages.map((_,i)=>()=>warm(()=>missionModel(i))),
+    ()=>warm(()=>worlds ||= makeWorlds()),
+    ()=>warm(()=>armory ||= makeArmory(document.querySelector('#skills .racks')))
+  ];
 })();

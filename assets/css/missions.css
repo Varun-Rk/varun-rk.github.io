@@ -65,11 +65,18 @@
   padding: 0; height: 40px; min-width: 40px; border-radius: 22px;
   font: 600 13px/1 system-ui, sans-serif; cursor: pointer;
 }
-.mission .scroll-cue {
-  margin: 0 4px 0 0; color: var(--paper); text-shadow: 1px 2px var(--ink);
-  font: 600 14px/1 system-ui, sans-serif; transition: opacity .3s;
+.mission .playbar .skip-model { padding-inline: 10px; gap: 4px; }
+.mission .skip-model:enabled:hover { background: var(--paper); color: var(--ink); }
+.mission .skip-model:disabled { opacity: .5; cursor: default; }
+.mission .play-progress {
+  position: absolute; width: 1px; height: 1px; clip-path: inset(50%);
 }
-.mission .played .scroll-cue { opacity: 0; }
+.mission .exhibit.steps-first {
+  grid-template-rows: auto auto minmax(180px,1fr);
+  row-gap: 12px;
+}
+.mission .steps-first .sequence { grid-row: 2; }
+.mission .steps-first .model { max-height: var(--model-room); }
 .mission .playbar svg {
   width: 21px; height: 21px; fill: none; stroke: currentColor;
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
@@ -128,14 +135,27 @@
   font: 400 clamp(16px,1.28vw,20px)/1 var(--display); letter-spacing: .03em;
   color: var(--paper); background: none; border: 0;
 }
-.mission .steps b { font: 650 12px/1 ui-monospace, monospace; color: var(--tint); }
+.mission .steps b {
+  position: relative; display: grid; place-items: center;
+  width: 21px; height: 21px; font: 700 12px/1 ui-monospace, monospace;
+  color: var(--tint); border-radius: 50%; background: var(--line);
+}
+.mission .steps .complete b { background: var(--tint); color: var(--ink); }
+.mission .steps .complete b::after {
+  content: ''; width: 9px; height: 5px; margin-bottom: 2px;
+  border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg);
+}
+.mission .steps [aria-pressed="true"] b {
+  background: var(--ink); color: var(--paper);
+}
+.mission:not(.paused) .steps [aria-pressed="true"]:not(.complete) b::before {
+  content: ''; position: absolute; inset: -4px; border-radius: 50%;
+  background: conic-gradient(var(--ink) var(--filled,0%), #100f2326 0);
+  mask: radial-gradient(closest-side, transparent 81%, black 85%);
+}
 .mission .steps button:hover { background: var(--line); }
 .mission .steps [aria-pressed="true"] { color: var(--ink); background: var(--tint); }
-.mission .steps [aria-pressed="true"] b { color: inherit; }
-.mission .steps [aria-pressed="true"]::after {
-  content: ''; position: absolute; background: var(--ink); height: 4px; bottom: 0; inset-inline: 0;
-  transform-origin: left; transform: scaleX(var(--progress,0)); opacity: .7;
-}
+
 .mission .steps button:focus-visible { outline-offset: -3px; outline-color: currentColor; }
 .mission .cell { background: none; padding: 0; border: 0; }
 .mission .c-result {
@@ -246,7 +266,7 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
   }
   .mission .playbar { gap: 5px; padding: 9px 3% 0; }
   .mission .playbar h3 { font-size: clamp(17px,5vw,24px); }
-  .mission .scroll-cue { font-size: 12px; }
+  .mission .playbar .skip-model { padding-inline: 7px; }
   .mission .c-result { margin: 4px 6px 10px 0; padding: 7px 12px; gap: 5px 12px; }
   .mission .m-grid .c-result p:not(.pow) { font-size: 18px; flex-basis: 108px; }
   .mission .skills li { height: 6px; }
@@ -260,8 +280,8 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
 }
 @media (max-width: 560px), (min-width: 861px) and (max-width: 1099px) {
   .mission .sequence { margin-inline: 3%; }
-  .mission .steps button { flex-direction: column; min-height: 51px; gap: 3px; padding-bottom: 7px; }
-  .mission .steps b { font-size: 11px; }
+  .mission .steps button { flex-direction: column; min-height: 54px; gap: 5px; padding-block: 6px; }
+  .mission .steps b { width: 18px; height: 18px; font-size: 11px; }
   .mission .step-caption { font-size: 13px; }
   .mission .model-label.speech { font-size: clamp(14px,4vw,20px); padding-inline: .36em; }
 }
@@ -280,14 +300,6 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
   .mission .playbar h3 { font-size: 15px; letter-spacing: .025em; }
 }
 
-.menu-grid > li { display: flex; flex-direction: column; gap: 6px; }
-.menu-grid .menu-card { height: auto; flex: 1; }
-.play-encounter {
-  cursor: pointer; background: var(--ink); color: var(--paper);
-  border: 0; font: 400 18px/1 var(--display); letter-spacing: .06em;
-  padding: 12px; text-align: center;
-}
-.play-encounter:is(:hover,:focus-visible) { color: var(--yellow); }
 .encounter-title {
   position: fixed; top: 13%; left: 6vw; z-index: 1; pointer-events: none;
   transform: rotate(-3deg);
@@ -310,7 +322,9 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
 /* ---------- encounters ---------- */
 
 #battle { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
-.fighting { cursor: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* The fight draws its own crosshair, so hide the page's cursor everywhere but on controls. */
+.js body.fighting, .js .fighting :is(.page, .panel, .bubble, .caption, .hud, .route, .odo) { cursor: none; }
+.fighting { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .fighting :is(a, button) { cursor: pointer; }
 .fighting :is(.odo, .encounter-title small) { visibility: hidden; }
 .battle-hud {

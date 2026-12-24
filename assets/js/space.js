@@ -31,9 +31,8 @@
   const rocks = new Map();
   const sprites = {};
   const ship = { x: 0, y: 0, s: 60 };
-  const missiles = [];
+  const shots = [];
   const pops = [];
-  let fireSide = 1;
   const api = {};
 
   /* ---------- drawing helpers ---------- */
@@ -207,11 +206,11 @@
 
   const PLANETS = {
     planet: { base: '#7a56e6', bands: ['#9a7cf4', '#5537b8'], ring: C.yellow, shade: '#160d33',
-      x0: 0.3, y0: 0.38, x1: -0.3, y1: 0.18, r0: 0.04, r1: 0.8, mirror: false },
+      x0: 0.34, y0: 0.38, x1: -0.3, y1: 0.18, r0: 0.14, r1: 0.8, mirror: false },
     belt: { base: '#ff9a3c', bands: ['#ffd08a', '#d4561c'], ring: null, shade: '#3a1208',
-      x0: 0.68, y0: 0.36, x1: 1.3, y1: 0.3, r0: 0.05, r1: 0.95, mirror: true },
+      x0: 0.68, y0: 0.36, x1: 1.3, y1: 0.3, r0: 0.14, r1: 0.95, mirror: true },
     cargo: { base: '#5fd6f2', bands: ['#bdf1ff', '#2c9cc4'], ring: C.mint, shade: '#082436',
-      x0: 0.4, y0: 0.52, x1: -0.15, y1: 0.98, r0: 0.03, r1: 0.55, mirror: false }
+      x0: 0.4, y0: 0.52, x1: -0.15, y1: 0.98, r0: 0.12, r1: 0.55, mirror: false }
   };
 
   function buildPlanet(spec) {
@@ -483,7 +482,7 @@
     ctx.restore();
   }
 
-  function drawSun(x, y, r, near, t) {
+  function drawSun(x, y, r, near, t, flat) {
     if (!sprites.sun) sprites.sun = buildSun();
     const glowRadius = r * (3 + near * 2);
     const glow = ctx.createRadialGradient(x, y, r * 0.5, x, y, glowRadius);
@@ -507,6 +506,9 @@
       ctx.fill();
     }
 
+    if (flat <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = flat;
     if (r > 10) {
       ctx.save();
       ctx.translate(x, y);
@@ -523,11 +525,12 @@
       ctx.arc(x, y, r, 0, TAU);
       ink(Math.max(1.5, r * 0.02));
     }
+    ctx.restore();
   }
 
   /* ---------- planets ---------- */
 
-  function drawPlanet(type, p) {
+  function drawPlanet(type, p, use3D) {
     const spec = PLANETS[type];
     if (!spec || p <= -0.15 || p >= 1) return;
     const t = clamp((p + 0.15) / 1.15);
@@ -535,12 +538,14 @@
     const x = lerp(spec.x0, spec.x1, m) * W;
     const y = lerp(spec.y0, spec.y1, m) * H;
     const r = lerp(spec.r0, spec.r1, g) * Math.min(W, H);
+    const alpha = clamp((p + 0.15) * 8) * clamp((1 - p) * 25);
+    if (use3D) return {type,x,y,r,t,alpha};
     if (!sprites[type]) sprites[type] = buildPlanet(spec);
     const size = sprites[type].width * (r / 200);
     ctx.save();
     ctx.translate(x, y);
     if (spec.mirror) ctx.scale(-1, 1);
-    ctx.globalAlpha = clamp((p + 0.15) * 8);
+    ctx.globalAlpha = alpha;
     ctx.drawImage(sprites[type], -size / 2, -size / 2, size, size);
     ctx.restore();
   }
@@ -1734,92 +1739,59 @@
     ctx.restore();
   }
 
-  /* ---------- missiles ---------- */
+  /* ---------- lasers ---------- */
 
+  // Both cannons fire at once and meet at the click. Only the first sets off the blast.
   function fire(tx, ty, time) {
-    fireSide = -fireSide;
-    const x0 = ship.x + fireSide * ship.s * POD.x, y0 = ship.y + ship.s * POD.y;
-    const dist = Math.hypot(tx - x0, ty - y0);
-    missiles.push({
-      x0, y0, tx, ty,
-      cx: lerp(x0, tx, 0.2) + fireSide * ship.s * 1.3,
-      cy: lerp(y0, ty, 0.3),
-      t0: time, dur: 240 + dist * 0.42,
-      s: ship.s, x: x0, y: y0, trail: []
-    });
+    const gun = orbit ? { x: .93, y: .05 } : POD;
+    for (const side of [-1, 1]) {
+      const x0 = ship.x + side * ship.s * gun.x, y0 = ship.y + ship.s * gun.y;
+      shots.push({ x0, y0, tx, ty, x: x0, y: y0, t0: time, dur: 70 + Math.hypot(tx - x0, ty - y0) * .3, s: ship.s, lead: side < 0 });
+    }
   }
 
-  const MISSILE_BODY = [[-0.12, -0.3], [0.12, -0.3], [0.12, 0.4], [-0.12, 0.4]];
-  const MISSILE_NOSE = [[-0.12, -0.3], [0, -0.66], [0.12, -0.3]];
-  const MISSILE_FIN = [[-0.12, 0.12], [-0.32, 0.5], [-0.12, 0.4]];
-
-  function drawMissile(m, k, angle, age) {
-    for (let i = 0; i < m.trail.length; i++) {
-      const [px, py, born] = m.trail[i];
-      const life = clamp((age - born) / 520);
-      if (life >= 1) continue;
-      ctx.beginPath();
-      ctx.arc(px, py, m.s * k * (0.07 + life * 0.16), 0, TAU);
-      ctx.fillStyle = `rgba(251,241,220,${0.85 * (1 - life)})`;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = `rgba(14,10,22,${0.7 * (1 - life)})`;
-      ctx.stroke();
-    }
-    const size = m.s * 0.42 * k;
+  function drawShot(m, t, angle, age) {
+    const k = lerp(1, .5, t), length = m.s * .95 * k * Math.min(1, age / 40);
     ctx.save();
     ctx.translate(m.x, m.y);
-    ctx.rotate(angle + Math.PI / 2);
-    ctx.scale(size, size);
-    const lw = 2.2 / size;
-    const flick = hash(boil * 2.1 + m.t0);
-    poly([[-0.1, 0.4], [0, 0.75 + flick * 0.35], [0.1, 0.4]]);
-    ctx.fillStyle = C.orange; ctx.fill(); ink(lw);
-    poly([[-0.05, 0.4], [0, 0.6 + flick * 0.15], [0.05, 0.4]]);
-    ctx.fillStyle = C.yellow; ctx.fill();
-    shape(MISSILE_FIN, C.red, lw);
-    shape(mirror(MISSILE_FIN), C.red, lw);
-    shape(MISSILE_BODY, C.hull, lw);
-    shape(MISSILE_NOSE, C.red, lw);
+    ctx.rotate(angle);
+    line(-length, 0, 0, 0, m.s * .115 * k, C.ink);
+    line(-length, 0, 0, 0, m.s * .075 * k, C.cyan);
+    line(-length * .8, 0, 0, 0, m.s * .032 * k, C.paper);
     ctx.restore();
     if (age < 90) {
       ctx.save();
       ctx.translate(m.x0, m.y0);
-      const r = m.s * 0.28 * (1 - age / 90);
+      const r = m.s * .17 * (1 - age / 90);
       ctx.scale(r, r);
-      poly(burst(8, 1, 0.5, m.t0, 0.3));
+      poly(burst(8, 1, .5, m.t0, .3));
       ctx.fillStyle = C.yellow; ctx.fill(); ink(2 / r);
       ctx.restore();
     }
   }
 
-  function updateMissiles(time, targets) {
-    for (let i = missiles.length - 1; i >= 0; i--) {
-      const m = missiles[i];
-      const age = time - m.t0;
-      const t = clamp(age / m.dur);
-      const tt = t * (0.55 + 0.45 * t);
-      const u = 1 - tt;
-      const px = m.x, py = m.y;
-      m.x = u * u * m.x0 + 2 * u * tt * m.cx + tt * tt * m.tx;
-      m.y = u * u * m.y0 + 2 * u * tt * m.cy + tt * tt * m.ty;
-      if (age > 0 && Math.hypot(m.x - px, m.y - py) > 0.5) m.trail.push([px, py, age]);
-      if (m.trail.length > 18) m.trail.shift();
-
-      const hit = targets.find(tg => Math.hypot(m.x - tg.x, m.y - tg.y) < tg.r);
+  function updateShots(time, targets) {
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const m = shots[i];
+      const age = time - m.t0, t = clamp(age / m.dur);
+      m.x = lerp(m.x0, m.tx, t);
+      m.y = lerp(m.y0, m.ty, t);
+      const hit = targets.find(tg => !tg.st.blast && Math.hypot(m.x - tg.x, m.y - tg.y) < tg.r);
       if (hit) {
         hit.st.blast = { p: hit.st.p, x: hit.x, y: hit.y, R: Math.max(hit.R, 60 * U), t0: time };
-        missiles.splice(i, 1);
+        shots.splice(i, 1);
         if (api.onBlast) api.onBlast(hit.st);
         continue;
       }
       if (t >= 1) {
-        pops.push({ x: m.tx, y: m.ty, t0: time, s: m.s * 0.5 });
-        missiles.splice(i, 1);
-        if (api.onPop) api.onPop();
+        shots.splice(i, 1);
+        if (m.lead) {
+          pops.push({ x: m.tx, y: m.ty, t0: time, s: m.s * .55 });
+          if (api.onPop) api.onPop();
+        }
         continue;
       }
-      drawMissile(m, lerp(1, 0.5, tt), Math.atan2(m.y - py, m.x - px), age);
+      drawShot(m, t, Math.atan2(m.ty - m.y0, m.tx - m.x0), age);
     }
   }
 
@@ -1852,18 +1824,20 @@
 
   /* ---------- frame ---------- */
 
+  const quality = window.VMQuality;
   let orbit = window.VMOrbit;
   function resize() {
+    const resized = W !== window.innerWidth || H !== window.innerHeight;
     W = window.innerWidth;
     H = window.innerHeight;
     // Limit the continuously redrawn backdrop to roughly a 1920 × 1200 surface on Retina screens.
     const maxScale = Math.max(1, Math.sqrt((1920 * 1200) / (W * H)));
-    DPR = Math.min(2, window.devicePixelRatio || 1, maxScale);
+    DPR = quality.level ? quality.ratio(W, H, 1920 * 1200) : Math.min(2, window.devicePixelRatio || 1, maxScale);
     U = Math.min(W, H) / 900;
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
     orbit?.resize(W, H, DPR);
-    nebula = buildNebula();
+    if (resized) nebula = buildNebula();
     vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.62);
     vignette.addColorStop(0, 'rgba(7,6,15,0)');
     vignette.addColorStop(1, 'rgba(7,6,15,0.85)');
@@ -1898,18 +1872,25 @@
     const approachSun = chapter?.id === 'ch-sun' ? easeInOut(chapter.p) : chapter?.id === 'contact' ? 1 : 0;
     const sunR = lerp(lerp(rFar, Math.min(W,H)*.49, approachSun), Math.max(W,H)*.56, sunNear);
     const sunX = lerp(vp.x, W / 2, sunNear), sunY = lerp(vp.y, H * 0.48, sunNear);
+    // The engine room and aperture are painted on this canvas, below the 3D layer,
+    // so the Sun has to drop back to the illustration to stay behind them.
+    const painted = chapter?.id === 'ch-engine' || chapter?.id === 'ch-vision';
+    const solid = !orbit?.available() || s.stages[0].p <= .68 ? 0
+      : painted ? 1 - clamp(Math.min(chapter.p, 1 - chapter.p) * 8) : 1;
+    const flat = clamp(2 - solid * 2);
+    const sun = solid ? { x: sunX, y: sunY, r: sunR, approach: approachSun, alpha: clamp(solid * 2) } : null;
     if (approachSun) {
       ctx.fillStyle = `rgba(21,4,22,${approachSun*.94})`;
       ctx.fillRect(0,0,W,H);
-      prominences(sunX,sunY,sunR,s.time,approachSun*(1-sunNear));
+      prominences(sunX,sunY,sunR,s.time,approachSun*(1-sunNear)*flat);
     }
-    if (!orbit || s.stages[0].p > .68) drawSun(sunX, sunY, sunR, sunNear, s.time);
+    if (!orbit || s.stages[0].p > .68) drawSun(sunX, sunY, sunR, sunNear, s.time, flat);
 
     if (approachSun<1) drawStars(s.speed, s.dt, 1-approachSun);
     if (chapter?.id === 'ch-engine') engineRoom(chapter.p,s.time);
     if (chapter?.id === 'ch-vision') aperture(chapter.p);
 
-    if (planet) drawPlanet(planet.type, planet.p);
+    const world = planet && drawPlanet(planet.type, planet.p, orbit?.available());
     for (const st of s.stages) if (st.type === 'belt') drawBelt(st.p);
 
     let dodge = 0;
@@ -1943,7 +1924,7 @@
         targets.push({ st, R, x: W / 2 + pose.x, y: H / 2 + pose.y, r: Math.max(R * 1.05, 36) });
       }
     }
-    updateMissiles(s.time, targets);
+    updateShots(s.time, targets);
     drawPops(s.time);
 
     drawSpeedLines((1-approachSun)*(s.warp + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
@@ -1958,7 +1939,7 @@
     let rendered = false;
     if (orbit) {
       try {
-        rendered = orbit.draw(s, ship, bank, thrust);
+        rendered = orbit.draw(s, ship, bank, thrust, world, sun);
       } catch (error) {
         console.warn('Switching to illustrated flight', error);
         document.getElementById('orbit')?.remove();

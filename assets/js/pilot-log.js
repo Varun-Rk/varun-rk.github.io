@@ -296,7 +296,7 @@ window.createPilotLog = ({T,strip,renderer,scene,camera,reduced,mesh,box,tube,ho
   });
   let last=-1, shown=0;
   function fit(w,h) {
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt(2000000/(w*h))));
+    renderer.setPixelRatio(window.VMQuality.ratio(w,h,2000000));
     renderer.setSize(w,h,false);
     Object.assign(camera,{left:-8,right:8,top:4.5,bottom:-4.5});
     camera.updateProjectionMatrix();

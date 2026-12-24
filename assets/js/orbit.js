@@ -4,9 +4,15 @@
   const T = window.Flight3D;
   if (!T) return;
   const canvas = document.createElement('canvas');
-  const context = canvas.getContext('webgl2', { alpha: true, antialias: true });
+  const quality = window.VMQuality;
+  const antialias = quality.level < 2;
+  const context = canvas.getContext('webgl2', { alpha: true, antialias, powerPreference: 'high-performance' });
   if (!context) return;
-  const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
+  if (quality.isSoftware(context)) {
+    context.getExtension('WEBGL_lose_context')?.loseContext();
+    return;
+  }
+  const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias });
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
   camera.position.z = 5000;
@@ -162,6 +168,228 @@
   const earth = new T.Mesh(new T.PlaneGeometry(2.24,2.24),atmosphere);
   scene.add(earth);
 
+  // Bend two UV grids into an oblate globe and an annulus in the same local space.
+  const saturn = new T.Group();
+  scene.add(saturn);
+  const saturnUniforms = { phase:{value:0}, fade:{value:1}, ice:{value:0} };
+  const sunlight = `
+    varying vec3 point,viewDir;
+    uniform float phase, fade, ice;
+    const vec3 sun = vec3(.48,.64,.60);
+    float band(float r,float a,float b){
+      float w=max(.001,fwidth(r)*.55);
+      return smoothstep(a-w,a+w,r)-smoothstep(b-w,b+w,r);
+    }
+    float density(float r){
+      return .38*band(r,1.19,1.37)+.96*band(r,1.38,1.71)
+           + .82*band(r,1.77,1.96)+.7*band(r,1.99,2.02);
+    }`;
+  function saturnSurface(rings,shape,shader){
+    const material=new T.ShaderMaterial({
+      uniforms:saturnUniforms, transparent:true, side:T.DoubleSide,
+      vertexShader:`varying vec3 point,viewDir;
+        void main(){
+          float a=uv.x*6.2831853;
+          vec3 direction=vec3(cos(a),0.,sin(a));
+          ${shape}
+          viewDir=normalize(vec3(0.,0.,1.)*normalMatrix);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
+        }`,
+      fragmentShader:sunlight+shader
+    });
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,2,160,rings?1:80),material);
+    mesh.frustumCulled=false;
+    mesh.renderOrder=rings?-1:-2;
+    saturn.add(mesh);
+  }
+  saturnSurface(false,`
+    float lat=(uv.y-.5)*3.14159265;
+    point=direction*cos(lat)+vec3(0.,.92*sin(lat),0.);`,`
+    void main(){
+      vec3 n=normalize(point/vec3(1.,.8464,1.));
+      float facing=max(0.,dot(n,viewDir));
+      float daylight=smoothstep(-.18,.96,dot(n,sun));
+      vec2 wind=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*point.xz;
+      float y=point.y+.014*sin(9.*wind.x+4.*wind.y+sin(point.y*21.))
+                     +.005*sin(23.*wind.y+point.y*38.);
+      float clouds=.48+.24*sin(16.*y)+.18*sin(39.*y+1.3)+.08*sin(92.*y)+.05*sin(177.*y);
+      vec3 color=mix(mix(vec3(.31,.17,.72),vec3(.05,.34,.58),ice),mix(vec3(.86,.68,1.),vec3(.62,.95,1.),ice),clouds);
+      color=mix(color,mix(vec3(1.,.76,.66),vec3(.94,1.,.98),ice),.53*smoothstep(.71,.98,clouds));
+      // Trace the sunlight back through the equatorial plane for ring shadows.
+      float t=-point.y/sun.y;
+      float shadow=density(length(point+t*sun))*step(0.,t);
+      color=mix(vec3(.045,.036,.17)+color*.12,color,daylight*(1.-.62*shadow));
+      color+=vec3(.28,.59,1.)*pow(1.-facing,3.)*(.4+daylight);
+      gl_FragColor=vec4(color,fade);
+    }`);
+  saturnSurface(true,'point=direction*mix(1.18,2.03,uv.y);',`
+    void main(){
+      float r=length(point);
+      float opacity=density(r);
+      if(opacity<.01) discard;
+      float grain=.5+.22*sin(r*74.)+.19*sin(r*186.)+.09*sin(r*343.);
+      vec3 color=mix(mix(vec3(.85,.43,.16),vec3(.1,.56,.5),ice),mix(vec3(1.,.94,.71),vec3(.78,1.,.9),ice),grain);
+      color+=vec3(.14,.16,.21)*band(r,1.64,1.71);
+      float along=dot(point,sun);
+      float shade=(1.-smoothstep(.9,1.,length(point-along*sun)))*step(along,0.);
+      gl_FragColor=vec4(mix(color,vec3(.24,.16,.37),shade),opacity*fade);
+    }`);
+
+  // Sample in object space so the surface features follow the rotating mesh.
+  const terrain = `
+    float hash3(vec3 p){
+      p=fract(p*vec3(.1031,.103,.0973));
+      p+=dot(p,p.yzx+33.33);
+      return fract((p.x+p.y)*p.z);
+    }
+    float noise3(vec3 p){
+      vec3 i=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      vec3 x=vec3(1,0,0),y=x.zxy,z=x.yzx;
+      return mix(mix(mix(hash3(i),hash3(i+x),f.x),mix(hash3(i+y),hash3(i+x+y),f.x),f.y),
+                 mix(mix(hash3(i+z),hash3(i+x+z),f.x),mix(hash3(i+y+z),hash3(i+1.),f.x),f.y),f.z);
+    }`;
+  function globe(rock) {
+    const grid=new T.PlaneGeometry(2,2,128,80);
+    const {position,uv}=grid.attributes;
+    const pits=[[.13,.28,.95,.26],[-.5,-.23,.84,.19],[.43,-.58,.69,.12],
+      [.78,.47,.41,.17],[-.75,.63,.19,.22],[-.94,.11,-.31,.16],[.2,-.63,-.75,.27]];
+    for(let i=0;i<position.count;i++){
+      const a=uv.getX(i)*2*Math.PI, b=(uv.getY(i)-.5)*Math.PI;
+      const x=Math.cos(a)*Math.cos(b), y=Math.sin(b), z=-Math.sin(a)*Math.cos(b);
+      let r=1;
+      if(rock){
+        r+=.084*Math.sin(4*x+3*y)*Math.cos(5*z)+.05*Math.sin(7*y-4*z)
+          +.024*Math.cos(13*x-9*y+5*z)+.015*Math.sin(28*z+18*y)*Math.cos(24*x);
+        for(const [u,v,w,radius] of pits){
+          const d=Math.hypot(x-u,y-v,z-w)/radius;
+          if(d<1.4) r+=radius*(.18*Math.exp(-((d-1)**2)*33)-.48*Math.max(0,1-d*d));
+        }
+      }
+      position.setXYZ(i,x*r,(rock?.83:1)*y*r,z*r);
+    }
+    return grid;
+  }
+  const bodyVertex=`
+    varying vec3 local,view;
+    void main(){
+      local=position;
+      view=normalMatrix*position;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`;
+  const boulder=new T.Mesh(globe(true),new T.ShaderMaterial({
+    transparent:true,uniforms:{fade:{value:1}},vertexShader:bodyVertex,
+    fragmentShader:terrain+`
+      varying vec3 local,view;
+      uniform float fade;
+      void main(){
+        vec3 n=normalize(cross(dFdx(view),dFdy(view)));
+        float light=dot(n,normalize(vec3(-.78,.56,.46)));
+        float grit=.55*noise3(local*7.)+.3*noise3(local*24.)+.15*noise3(local*63.);
+        vec3 stone=mix(vec3(.32,.105,.086),vec3(1.,.68,.35),smoothstep(.18,.83,grit));
+        vec3 color=mix(vec3(.07,.045,.135)+stone*.11,stone,smoothstep(-.19,.94,light));
+        float edge=pow(1.-max(0.,n.z),3.);
+        color+=edge*mix(vec3(.15,.18,.39),vec3(1.,.52,.19),smoothstep(-.2,.55,light));
+        gl_FragColor=vec4(color,fade);
+      }`
+  }));
+  boulder.renderOrder=-2;
+  scene.add(boulder);
+
+  const star=new T.Group();
+  scene.add(star);
+  const solarTime={value:0}, solarFade={value:1};
+  const photosphere=new T.Mesh(globe(false),new T.ShaderMaterial({
+    transparent:true,uniforms:{clock:solarTime,fade:solarFade},vertexShader:bodyVertex,
+    fragmentShader:terrain+`
+      varying vec3 local,view;
+      uniform float clock,fade;
+      void main(){
+        vec3 p=normalize(local);
+        float mu=max(0.,normalize(view).z);
+        float warp=noise3(p*4.+clock*.07);
+        vec3 flow=p*8.+warp*2.3+vec3(0.,clock*.13,0.);
+        float heat=.44*noise3(flow)+.27*noise3(flow*2.4+.8*warp)
+                  +.18*noise3(flow*5.3-clock*.25)+.11*noise3(flow*13.);
+        float cells=noise3(p*156.+heat*4.);
+        float fire=heat+.16*(cells-.5)+.27*(mu-.62);
+        vec3 color=mix(vec3(.67,.064,.016),vec3(1.,.46,.025),smoothstep(.16,.52,fire));
+        color=mix(color,vec3(1.,.97,.62),smoothstep(.42,.86,fire));
+        color+=vec3(1.,.85,.31)*pow(1.-mu,9.);
+        gl_FragColor=vec4(color,fade);
+      }`
+  }));
+  star.add(photosphere);
+  // The translucent corona sits behind the globe. Its rays stretch radially.
+  const corona=new T.Mesh(new T.PlaneGeometry(3.8,3.8),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{clock:solarTime,fade:solarFade},
+    vertexShader:`varying vec2 p;
+      void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader:terrain+`
+      varying vec2 p;
+      uniform float clock,fade;
+      void main(){
+        float r=length(p);
+        if(r<.995 || r>1.9) discard;
+        vec2 dir=p/r;
+        float d=max(0.,r-1.);
+        float rays=noise3(vec3(dir*20.,d*4.-clock*.56))+.45*noise3(vec3(dir*95.,d*7.-clock));
+        float flare=exp(-d*(32.-17.*rays));
+        float halo=exp(-d*4.8)*(.3+.42*rays);
+        vec3 color=mix(vec3(1.,.21,.03),vec3(1.,.91,.36),flare);
+        gl_FragColor=vec4(color,min(1.,halo+flare)*(1.-smoothstep(1.6,1.9,r))*fade);
+      }`
+  }));
+  corona.position.z=-.02;
+  corona.renderOrder=-5;
+  star.add(corona);
+  const eruptions=[];
+  for(let i=0;i<7;i++){
+    const arc=new T.Group();
+    star.add(arc);
+    const angle=i*2.4, size=.085+.085*Math.sin(i*9)**2;
+    arc.position.set(Math.cos(angle)*.956,Math.sin(angle)*.956,0);
+    arc.rotation.z=angle;
+    for(const [color,width] of [[0xff5114,.012],[0xffdb68,.004]]){
+      const strand=part(arc,new T.TorusGeometry(size,width,5,40),color,0,0,0,true);
+      strand.position.x=width===.004?.01:0;
+    }
+    eruptions.push(arc);
+  }
+
+  function drawWorlds(planet,sun,time){
+    star.visible=!!sun;
+    if(sun){
+      star.position.set(sun.x-w/2,h/2-sun.y,-4200);
+      star.scale.setScalar(sun.r);
+      solarTime.value=time;
+      solarFade.value=sun.alpha;
+      photosphere.rotation.set(.16,time*.027+sun.approach*.78,-.24,'ZXY');
+      eruptions.forEach((arc,i)=>{
+        arc.rotation.x=.72+.36*Math.sin(time*.31+i);
+        arc.scale.setScalar(Math.max(.001,sun.alpha));
+        arc.scale.x*=1.16+.32*Math.sin(time*.56+i*4);
+      });
+    }
+    boulder.visible=planet?.type==='belt';
+    saturn.visible=!!planet && !boulder.visible;
+    if(!planet) return;
+    const {type,x,y,r,t,alpha}=planet;
+    const body=boulder.visible?boulder:saturn;
+    body.position.set(x-w/2,h/2-y,-2600);
+    body.scale.setScalar(r);
+    if(boulder.visible){
+      boulder.rotation.set(.32*t,.8*t+.36*Math.sin(time*.23),time*.055-.4);
+      boulder.material.uniforms.fade.value=alpha;
+    }else{
+      const ice=type==='cargo';
+      saturn.rotation.set(ice?.45-.24*t:.19+.29*t,0,ice?-.43:.33,'ZXY');
+      saturnUniforms.ice.value=Number(ice);
+      saturnUniforms.phase.value=time*.09+t*1.8;
+      saturnUniforms.fade.value=alpha;
+    }
+  }
+
   const gate = new T.Group();
   scene.add(gate);
   for(const radius of [1,1.12]) {
@@ -304,7 +532,7 @@
     camera.updateProjectionMatrix();
   }
   const effects=window.createBattleEffects({T,scene,ship,part,box,smooth,mix,white,iron,black,red});
-  function draw(s,pose,bank,thrust){
+  function draw(s,pose,bank,thrust,planet,sun){
     if(context.isContextLost()) return false;
     const time=reduce?0:s.time*.001;
     const progress=s.stages[0].p;
@@ -334,6 +562,7 @@
       mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08)*(1+1.6*Math.sin(launch*Math.PI));
       mesh.position.z=2.75+length*mesh.scale.y/2;
     }
+    drawWorlds(planet,sun,time);
     earth.visible=launch<1;
     if(earth.visible){
       earth.scale.setScalar(Math.max(w,h)*(.86+.13*inside));
@@ -357,5 +586,16 @@
     renderer.render(scene,camera);
     return true;
   }
-  window.VMOrbit={resize,draw, canEncounter: () => !!encounter && !context.isContextLost()};
+  // Built and compiled between frames while the visitor reads the opening screen.
+  const warm=async object=>{
+    if(!object || context.isContextLost()) return;
+    await quality.warm(renderer,scene,camera,object);
+    renderer.setViewport(0,0,w,h);
+  };
+  const jobs=[
+    ()=>warm(effects.prepareArms()),
+    ...scene.children.filter(child=>!child.isLight && child!==ship && child!==earth).map(child=>()=>warm(child)),
+    ...window.encounterTitles.flatMap((_,i)=>[()=>warm(encounter?.prepare(i)),()=>warm(effects.prepare(i))])
+  ];
+  window.VMOrbit={resize,draw,jobs, available: () => !context.isContextLost(), canEncounter: () => !!encounter && !context.isContextLost()};
 })();

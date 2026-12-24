@@ -1,341 +1,405 @@
+// All clips are local. The browser only fetches and decodes them after interaction.
 (() => {
   'use strict';
 
-  let ac = null;
-  let master, verb, noise, windFilter, windGain, engineFilter, engineGain, sunGain;
-  let enabled = false;
-
-  function noiseBuffer(seconds) {
-    const buf = ac.createBuffer(1, ac.sampleRate * seconds, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    return buf;
-  }
-
-  function prepareReverb() {
-    const len = Math.round(ac.sampleRate * 3.4);
-    const buf = ac.createBuffer(2, len, ac.sampleRate);
-    const left = buf.getChannelData(0), right = buf.getChannelData(1);
-    let i = 0;
-    function fillChunk() {
-      const end = Math.min(i + 8192, len);
-      for (; i < end; i++) {
-        const gain = (1 - i / len) ** 2.6;
-        left[i] = (Math.random() * 2 - 1) * gain;
-        right[i] = (Math.random() * 2 - 1) * gain;
-      }
-      if (i < len) setTimeout(fillChunk, 0);
-      else verb.buffer = buf;
-    }
-    fillChunk();
-  }
+  // Offset and length in effects.mp3, in seconds.
+  const clips = {
+    switch: [.06,.24], scan: [.36,.38], lock: [.80,.37], snap: [1.23,.39],
+    boom: [1.68,1.40], charge: [3.14,.82], thrust: [4.17,2],
+    shot: [6.23,.68], glass: [6.97,.91], pass: [7.94,1.20], blaster: [9.20,.85]
+  };
+  let ac, master, analyser, spectrum, effects, cabin, solar, wind, score, music, glow, journey, battle, loading;
+  let cruising = true, lastPass = -2, duckUntil = 0;
+  let enabled = false, starting = false, failed = false, request = 0, nextMeter = 0;
+  const voices = new Set();
+  const lastPlayed = new Map();
 
   function build() {
-    ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    ac = new (window.AudioContext || window.webkitAudioContext)({latencyHint:'interactive'});
     master = ac.createGain();
     master.gain.value = 0;
-    master.connect(ac.destination);
-
-    verb = ac.createConvolver();
-    setTimeout(prepareReverb, 0);
-    const verbOut = ac.createGain();
-    verbOut.gain.value = 0.5;
-    verb.connect(verbOut).connect(master);
-
-    engineFilter = ac.createBiquadFilter();
-    engineFilter.type = 'lowpass';
-    engineFilter.frequency.value = 150;
-    engineFilter.Q.value = 6;
-    engineGain = ac.createGain();
-    engineGain.gain.value = 0.07;
-    engineFilter.connect(engineGain).connect(master);
-    [41.2, 55, 55.4].forEach((f, i) => {
-      const o = ac.createOscillator();
-      o.type = i ? 'sawtooth' : 'sine';
-      o.frequency.value = f;
-      o.connect(engineFilter);
-      o.start();
-    });
-    const lfo = ac.createOscillator();
-    const lfoGain = ac.createGain();
-    lfo.frequency.value = 0.18;
-    lfoGain.gain.value = 40;
-    lfo.connect(lfoGain).connect(engineFilter.frequency);
-    lfo.start();
-
-    const wind = ac.createBufferSource();
-    noise = noiseBuffer(3);
-    wind.buffer = noise;
-    wind.loop = true;
-    windFilter = ac.createBiquadFilter();
-    windFilter.type = 'bandpass';
-    windFilter.frequency.value = 400;
-    windFilter.Q.value = 0.9;
-    windGain = ac.createGain();
-    windGain.gain.value = 0;
-    wind.connect(windFilter).connect(windGain).connect(master);
-    windGain.connect(verb);
-    wind.start();
-
-    sunGain = ac.createGain();
-    sunGain.gain.value = 0;
-    const sunFilter = ac.createBiquadFilter();
-    sunFilter.type = 'lowpass';
-    sunFilter.frequency.value = 1100;
-    sunGain.connect(sunFilter).connect(master);
-    sunFilter.connect(verb);
-    [110, 164.8, 220.4, 277.2].forEach((f, i) => {
-      const o = ac.createOscillator();
-      o.type = i % 2 ? 'triangle' : 'sine';
-      o.frequency.value = f;
-      o.detune.value = (i - 1.5) * 6;
-      const g = ac.createGain();
-      g.gain.value = 0.25 / (i + 1);
-      o.connect(g).connect(sunGain);
-      o.start();
-    });
+    const limiter = ac.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 8;
+    limiter.ratio.value = 6;
+    analyser = ac.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = .6;
+    spectrum = new Uint8Array(analyser.frequencyBinCount);
+    master.connect(limiter).connect(analyser).connect(ac.destination);
+    // Two minutes of decoded music takes over 40 MB, so stream the cockpit score.
+    // It is created and first played inside the click, which Safari requires.
+    music = new Audio('assets/audio/orbit.mp3?v=3');
+    score = connect(ac.createMediaElementSource(music),3);
+    music.onended = music.onerror = () => { score = music = null; };
+    music.play().catch(()=>{});
+    ac.onstatechange = () => {
+      syncMusic();
+      api.onchange?.();
+    };
   }
 
-  function now() { return ac.currentTime; }
-
-  function env(gainNode, t, peak, attack, release) {
-    gainNode.gain.setValueAtTime(0.0001, t);
-    gainNode.gain.exponentialRampToValueAtTime(peak, t + attack);
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, t + attack + release);
+  // Suspending the audio context doesn't stop a media element.
+  function syncMusic() {
+    if (ac.state!=='running') music?.pause();
+    else music?.play().catch(()=>{});
   }
 
-  function send(g, wet) {
-    g.connect(master);
-    if (!wet) return;
-    const w = ac.createGain();
-    w.gain.value = wet;
-    g.connect(w).connect(verb);
+  async function load(name, decoder=ac) {
+    const response = await fetch('assets/audio/'+name+'?v=3');
+    if (!response.ok) throw new Error('Cannot load '+name);
+    return decoder.decodeAudioData(await response.arrayBuffer());
   }
 
-  function noiseShot(t, { from, to, type = 'lowpass', peak, attack, release, wet = 0 }) {
-    const src = ac.createBufferSource();
-    src.buffer = noise;
-    src.loop = true;
-    const f = ac.createBiquadFilter();
-    f.type = type;
-    f.frequency.setValueAtTime(from, t);
-    f.frequency.exponentialRampToValueAtTime(to, t + attack + release);
-    const g = ac.createGain();
-    env(g, t, peak, attack, release);
-    src.connect(f).connect(g);
-    send(g, wet);
-    src.start(t, Math.random() * noise.duration);
-    src.stop(t + attack + release + 0.1);
+  function ambience(buffer, presence) {
+    const source = ac.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.start();
+    return connect(source,presence);
   }
 
-  function tone(t, { type = 'sine', from, to = from, peak, attack, release, wet = 0 }) {
-    const o = ac.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(from, t);
-    if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t + attack + release);
-    const g = ac.createGain();
-    env(g, t, peak, attack, release);
-    o.connect(g);
-    send(g, wet);
-    o.start(t);
-    o.stop(t + attack + release + 0.05);
+  function connect(source, presence) {
+    const gain = ac.createGain();
+    gain.gain.value = 0;
+    // Bring out the air passing the hull on speakers that lose the engine bass.
+    const air = ac.createBiquadFilter();
+    air.type = 'highshelf';
+    air.frequency.value = 310;
+    air.gain.value = presence;
+    source.connect(air).connect(gain).connect(master);
+    return {source, volume:gain.gain};
   }
 
-  // While the context is starting up, sounds are still scheduled: the clock is frozen, so they play
-  // the moment it runs instead of being dropped. The first click's sound would otherwise be lost.
-  let starting = false;
-  const live = () => enabled && ac && (ac.state === 'running' || starting);
+  // A soft pad that swells and fades like breathing. Each breath moves to the next chord,
+  // in the same key as the "How it works" chimes.
+  const BREATH = 8;
+  const chords = [[131,196,330,494],[110,196,262,392],[87,175,262,330],[98,196,294,440]];
+  function pad() {
+    const filter = ac.createBiquadFilter(), swell = ac.createGain(), level = ac.createGain();
+    filter.type = 'lowpass';
+    swell.gain.value = level.gain.value = 0;
+    filter.connect(swell).connect(level).connect(master);
+    const strings = chords[0].map((pitch,i) => [-5,5].map(cents => {
+      const source = ac.createOscillator(), soft = ac.createGain();
+      source.type = i<2 ? 'sawtooth' : 'triangle';
+      source.frequency.value = pitch;
+      source.detune.value = cents;
+      soft.gain.value = i<2 ? .16 : .24;
+      source.connect(soft).connect(filter);
+      source.start();
+      return source.frequency;
+    }));
+    const born = ac.currentTime;
+    let breath = 0;
+    return (volume,time) => {
+      const age = (time-born)/BREATH, light = .5-.5*Math.cos(age*2*Math.PI);
+      // Change chord at the bottom of the breath, where it can't be heard.
+      if (Math.floor(age)!==breath) {
+        breath = Math.floor(age);
+        strings.forEach((pair,i) => pair.forEach(pitch => pitch.setTargetAtTime(chords[breath%chords.length][i],time,.08)));
+      }
+      swell.gain.setTargetAtTime(.2+.8*light,time,.1);
+      filter.frequency.setTargetAtTime(320+1100*light,time,.1);
+      level.gain.setTargetAtTime(volume,time,.8);
+    };
+  }
 
-  const VMAudio = {
-    get on() { return live(); },
+  // Orchestral music that stops while silent and picks up where it left off.
+  // Safari won't start a media element outside a click, so these are decoded clips,
+  // at half the usual sample rate to halve the memory.
+  function track(file, rewind) {
+    const small = new OfflineAudioContext(2,1,24000), volume = ac.createGain();
+    let buffer, source, started = 0, offset = 0, heard = 0;
+    volume.gain.value = 0;
+    volume.connect(master);
+    load(file,small).then(clip => { buffer = clip; }).catch(() => console.warn('Cannot load '+file));
+    return {
+      get ready() { return !!buffer; },
+      play(level, time) {
+        if (level && buffer) {
+          if (!source) {
+            if (rewind && time-heard>rewind) offset = 0;
+            source = ac.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            source.connect(volume);
+            source.start(time,offset);
+            started = time-offset;
+          }
+          heard = time;
+        } else if (source && time-heard>2.5) {
+          offset = (time-started)%buffer.duration;
+          source.stop();
+          source.disconnect();
+          source = null;
+        }
+        volume.gain.setTargetAtTime(level,time,level ? .25 : .5);
+      }
+    };
+  }
+
+  async function prepare() {
+    const [bank, engine, sun] = await Promise.all(['effects.mp3','cabin.mp3','sun.mp3'].map(name => load(name)));
+    cabin = ambience(engine,12);
+    solar = ambience(sun,6);
+    effects = bank;
+    glow = pad();
+    journey = track('flight.m4a');
+    battle = track('fight.m4a',4);
+    // Keep the first interaction responsive even on a slow connection.
+    load('wind.mp3').then(buffer => {
+      wind = ambience(buffer,0);
+    }).catch(() => console.warn('Wind unavailable. Continuing with flybys.'));
+  }
+
+  function fade(volume) {
+    master.gain.cancelScheduledValues(ac.currentTime);
+    master.gain.setTargetAtTime(volume,ac.currentTime,.012);
+  }
+
+  function stopVoices() {
+    for (const voice of voices) voice.stop(ac.currentTime+.05);
+    voices.clear();
+    lastPlayed.clear();
+  }
+
+  function play(name, gain, rate=1, delay=0) {
+    if (!api.on || voices.size>=10) return;
+    const time = ac.currentTime + delay;
+    // A fast scroll can expose several panels in a single frame.
+    if (time - (lastPlayed.get(name) ?? -1) < .075) return;
+    lastPlayed.set(name,time);
+    if (name==='pass' || name==='blaster') {
+      duckUntil = time + (name==='pass' ? .56 : .26);
+      if (name==='pass') lastPass = time;
+    }
+    const [offset,length] = clips[name];
+    const source = ac.createBufferSource();
+    const level = ac.createGain();
+    source.buffer = effects;
+    source.playbackRate.value = rate;
+    level.gain.value = gain;
+    const end = time + length/rate;
+    level.gain.setValueAtTime(gain,end-.025);
+    level.gain.linearRampToValueAtTime(0,end);
+    source.connect(level).connect(master);
+    voices.add(source);
+    source.onended = () => voices.delete(source);
+    source.start(time,offset,length);
+    source.stop(end);
+  }
+
+  function blaster(rate) {
+    play('blaster',.6,rate);
+    tone(1500*rate,.06,.17,0,'sawtooth',.16);
+    // The second cannon, a hair behind the first.
+    play('shot',.3,rate*1.12,.045);
+  }
+
+  // The finishing shot is lower and heavier.
+  function cannon() {
+    play('blaster',.8,.74);
+    play('boom',.26,1.75);
+    tone(980,.1,.34,0,'sawtooth',.09);
+  }
+
+  const attacks = [
+    () => { play('glass',.43,.86); play('scan',.20,1.3,.12); }, // Prism storm
+    () => { play('pass',.7,1.4); play('shot',.36,1.32,.15); },
+    () => { play('lock',.64,.72); play('charge',.29,.79,.09); },
+    () => play('thrust',.85,.68),
+    () => { play('pass',.52,1.7); play('snap',.25,1.45,.17); },
+    () => { play('lock',.58); play('thrust',.67,1.24,.12); },
+    () => { play('scan',.23,.72); play('charge',.39,1.1,.16); },
+    () => { play('boom',.63,.78); play('glass',.37,.56,.12); }
+  ];
+
+  function tone(pitch, gain, length=.18, delay=0, type='triangle', slide=1) {
+    if (!api.on || voices.size>=10) return;
+    const time = ac.currentTime + delay, end = time + length;
+    const source = ac.createOscillator();
+    const level = ac.createGain();
+    source.type = type;
+    source.frequency.setValueAtTime(pitch,time);
+    source.frequency.exponentialRampToValueAtTime(pitch*slide,end);
+    level.gain.setValueAtTime(0,time);
+    level.gain.linearRampToValueAtTime(gain,time+.008);
+    level.gain.exponentialRampToValueAtTime(.0001,end);
+    source.connect(level).connect(master);
+    voices.add(source);
+    source.onended = () => voices.delete(source);
+    source.start(time);
+    source.stop(end);
+  }
+
+  const typing = () => [0,.09,.2,.29].forEach((delay,i) => play('switch',.2,1.45+.12*(i%2),delay));
+  const alert = () => { tone(880,.1,.11); tone(660,.1,.16,.12); };
+  const coin = () => { tone(988,.09,.09); tone(1319,.1,.32,.08); };
+  const blip = (pitch=740) => tone(pitch,.09,.12);
+  const done = () => [523,659,784].forEach((pitch,i) => tone(pitch,.1,.42,i*.09));
+  const paper = () => play('snap',.2,1.6);
+  const latch = () => play('lock',.32,1.2);
+  const scan = (rate=1.2) => play('scan',.17,rate);
+  const power = (rate=1.3) => play('charge',.17,rate);
+
+  // What is heard as each "How it works" animation passes these points, in steps.
+  // The times match the movements in mission-scenes.js.
+  const stories = [
+    [[.28,typing],[.98,latch],[1.4,paper],[1.95,scan],[2.4,() => blip()],[3,power],[3.55,done]],
+    [[.3,scan],[1.4,alert],[2.08,() => scan(.85)],[2.58,() => blip(988)],[3.12,paper],[3.7,latch],[3.74,done]],
+    [[.24,() => [0,.13,.26].forEach(t => tone(880,.09,.1,t))],[1.48,latch],[2.38,() => play('boom',.2,1.9)],
+      [3.1,paper],[3.6,() => blip(988)],[4.35,power],[4.68,done]],
+    [[.36,coin],[.85,coin],[1.15,() => [0,.1,.2].forEach(t => play('switch',.19,1.1,t))],[2.3,scan],[2.95,paper],
+      [3.3,() => tone(420,.08,.3,0,'sine',1.6)],[3.66,coin],[3.72,done]],
+    [[.24,paper],[1.1,scan],[1.5,() => { blip(587); tone(784,.09,.12,.14); }],[2.1,latch],[2.45,power],[3.1,() => blip(988)],
+      [3.7,paper],[4.1,() => scan(1.5)],[4.45,done]],
+    [[.33,() => play('switch',.34,1.2)],[.48,() => tone(520,.09,.24,0,'sine',2)],[1.2,() => play('thrust',.17,.9)],[1.9,latch],
+      [2.25,() => play('lock',.32,1.5)],[2.5,() => { blip(587); tone(880,.09,.16,.12); }],[3.15,power],[3.52,done]],
+    [[.5,latch],[.95,() => play('snap',.24,1.3)],[1.12,scan],[1.62,() => play('lock',.32,.95)],[2.1,() => power(1.6)],
+      [2.55,() => blip(988)],[3.05,() => scan(.9)],[3.6,paper],[3.7,done]],
+    [[.24,() => [0,.12,.27].forEach((t,i) => tone(260+70*i,.11,.14,t,'sine',1.7))],[.85,scan],[1.27,() => play('snap',.24,1.3)],
+      [1.42,() => play('glass',.15,1.35)],[1.64,() => scan(.7)],[1.95,() => [0,.1,.2].forEach((t,i) => tone(587+98*i,.09,.12,t))],
+      [2.95,power],[3.35,paper],[3.65,done]]
+  ];
+
+  const api = window.VMAudio = {
+    get on() { return enabled && !starting && !!effects && !document.hidden && ac?.state==='running'; },
+    get loading() { return starting; },
+    get failed() { return failed; },
 
     async enable() {
+      const id = ++request;
+      enabled = starting = true;
+      failed = false;
       try {
         if (!ac) build();
-        enabled = true;
-        master.gain.cancelScheduledValues(now());
-        master.gain.setTargetAtTime(0.75, now(), 0.025);
-        if (ac.state !== 'running') {
-          starting = true;
-          await Promise.race([ac.resume(), new Promise(r => setTimeout(r, 1000))]);
-        }
-      } catch (e) {
-        enabled = false;
-      } finally {
+        // Resume inside the gesture, before awaiting any network work.
+        const resume = ac.resume();
+        if (!effects && !loading) loading = prepare().finally(()=>{ loading=null; });
+        api.onchange?.();
+        await Promise.all([resume,loading]);
+        if (id!==request) return false;
         starting = false;
+        fade(.78);
+      } catch {
+        if (id!==request) return false;
+        failed = true;
+        api.disable();
       }
-      return live();
+      api.onchange?.();
+      return api.on;
     },
 
     disable() {
-      enabled = false;
-      if (!ac) return;
-      master.gain.cancelScheduledValues(now());
-      master.gain.setTargetAtTime(0, now(), 0.15);
+      enabled = starting = false;
+      request++;
+      if (ac) {
+        fade(0);
+        stopVoices();
+        setTimeout(()=>{ if (!enabled) ac.suspend().catch(()=>{}); },80);
+      }
+      api.onchange?.();
     },
 
     pause(hidden) {
-      if (!ac) return;
-      if (hidden) ac.suspend();
-      else if (enabled) ac.resume();
+      if (!ac || !enabled) return;
+      if (hidden) {
+        stopVoices();
+        ac.suspend().catch(()=>{});
+      } else {
+        ac.resume().catch(()=>api.onchange?.());
+      }
+      api.onchange?.();
     },
 
-    flight(speed, slowmo, quiet) {
-      if (!live()) return;
-      const s = Math.min(1, Math.abs(speed) / 6);
-      const t = now();
-      engineGain.gain.setTargetAtTime(.07*(1-quiet),t,.12);
-      windGain.gain.setTargetAtTime((1-quiet)*(.03 + s*.32*(1-slowmo*.7)), t, .12);
-      windFilter.frequency.setTargetAtTime(260 + s * 2600, t, 0.15);
-      engineFilter.frequency.setTargetAtTime(120 + s * 260 - slowmo * 50, t, 0.3);
-    },
-
-    sun(level) {
-      if (!live()) return;
-      sunGain.gain.setTargetAtTime(level * 0.3, now(), 0.5);
-    }
-  };
-
-  // One-shot effects: each receives the start time, then its own arguments.
-  const EFFECTS = {
-    radioOpen(t) {
-      noiseShot(t, { from: 3400, to: 1150, type: 'bandpass', peak: .055, attack: .012, release: .18 });
-      tone(t + .045, { from: 660, peak: .052, attack: .008, release: .105 });
-      tone(t + .14, { from: 990, peak: .044, attack: .008, release: .17 });
-    },
-
-    radioClose(t) {
-      tone(t, { from: 990, peak: .045, attack: .008, release: .095 });
-      tone(t + .09, { from: 660, peak: .04, attack: .008, release: .13 });
-      noiseShot(t + .16, { from: 1800, to: 500, type: 'bandpass', peak: .05, attack: .005, release: .11 });
-    },
-
-    impact(t) {
-      tone(t, { from: 130, to: 26, peak: 0.9, attack: 0.012, release: 2.4, wet: 0.4 });
-      tone(t, { type: 'triangle', from: 70, to: 30, peak: 0.35, attack: 0.02, release: 1.8 });
-      noiseShot(t, { from: 4200, to: 120, peak: 0.55, attack: 0.01, release: 2.6, wet: 0.8 });
-      for (let i = 0; i < 6; i++) {
-        noiseShot(t + 0.18 + i * 0.13 + Math.random() * 0.08, { from: 3800, to: 1200, type: 'highpass', peak: 0.12, attack: 0.004, release: 0.09, wet: 0.5 });
+    // adventure is how much of the orchestra to play, 0 to 1.
+    flight(speed, slowmo, approach, reading, velocity, adventure, fighting) {
+      if (!api.on) return;
+      const rush = Math.min(1,Math.abs(speed)/6)*(1-slowmo*.65);
+      const mix = approach*Math.PI/2;
+      const volume = reading ? .21 : .34+.23*rush;
+      const time = ac.currentTime;
+      cabin.volume.setTargetAtTime(volume*Math.cos(mix),time,.35);
+      cabin.source.playbackRate.setTargetAtTime(.98+.36*rush,time,.24);
+      solar.volume.setTargetAtTime(.36*Math.sin(mix)*(reading ? .65 : 1),time,.35);
+      // Scroll speed excludes idle engine drift. Ease out the air after a flick.
+      const air = reading ? 0 : Math.min(1,Math.abs(velocity)/2.2);
+      if (wind) {
+        const target = .98*Math.sqrt(air);
+        wind.volume.setTargetAtTime(target,time,target>wind.volume.value ? .055 : .26);
+        wind.source.playbackRate.setTargetAtTime(.77+.55*air,time,.11);
+      }
+      // Re-arm only after coasting so one long swipe doesn't fire a string of passes.
+      if (air<.14) cruising = true;
+      if (cruising && air>.47) {
+        cruising = false;
+        const gap = time-lastPass;
+        if (gap>1.05) {
+          const weight = Math.min(1,Math.abs(velocity)/3);
+          const rate = (velocity<0 ? 1.46 : 1.23)-weight*.24;
+          play('pass',(.68+.47*weight)*Math.min(1,gap/1.9),rate+.16*Math.random());
+        }
+      }
+      // Carries the reading pages, and the cockpit once the score has played out.
+      const piece = fighting && battle.ready ? battle : journey;
+      const orchestra = adventure>0 && piece.ready;
+      glow(reading ? .14 : score || orchestra ? 0 : .1,time);
+      for (const each of [journey,battle]) each.play(each===piece ? adventure*(each===battle ? .75 : 1)*(time<duckUntil ? .75 : 1) : 0,time);
+      if (score) {
+        const duck = time<duckUntil;
+        const level = orchestra ? 0 : reading ? .06 : duck ? .38 : .64-.09*air;
+        score.volume.setTargetAtTime(level,time,duck ? .09 : .55);
       }
     },
-
-    reveal(t) {
-      t += 0.25;
-      [523.25, 783.99, 1046.5].forEach((f, i) => tone(t + i * 0.09, { type: 'triangle', from: f, peak: 0.07, attack: 0.01, release: 1.4, wet: 0.9 }));
-    },
-
-    whoosh(t, strength = 1) {
-      noiseShot(t, { from: 180, to: 3200, type: 'bandpass', peak: 0.35 * strength, attack: 0.5, release: 1.1, wet: 0.6 });
-      tone(t, { type: 'sawtooth', from: 60, to: 420, peak: 0.05 * strength, attack: 0.6, release: 0.7 });
-    },
-
-    talk(t, chars) {
-      const n = Math.min(14, Math.max(4, Math.round(chars / 7)));
-      for (let i = 0; i < n; i++) {
-        tone(t + i * 0.055, { type: 'square', from: 380 + Math.random() * 300, peak: 0.035, attack: 0.005, release: 0.04 });
-      }
-    },
-
-    fire(t) {
-      noiseShot(t, { from: 900, to: 5200, type: 'bandpass', peak: 0.3, attack: 0.02, release: 0.45, wet: 0.3 });
-      tone(t, { type: 'sawtooth', from: 220, to: 900, peak: 0.06, attack: 0.01, release: 0.3 });
-    },
-
-    pop(t) {
-      tone(t, { from: 160, to: 45, peak: 0.45, attack: 0.008, release: 0.6, wet: 0.3 });
-      noiseShot(t, { from: 3000, to: 200, peak: 0.3, attack: 0.005, release: 0.55, wet: 0.5 });
-    },
-
-    reload(t, rounds = 0) {
-      noiseShot(t, { from: 2600, to: 900, type: 'bandpass', peak: 0.28, attack: 0.003, release: 0.06 });
-      tone(t + 0.02, { type: 'square', from: 220, to: 140, peak: 0.05, attack: 0.003, release: 0.05 });
-      noiseShot(t + 0.16, { from: 3400, to: 1400, type: 'bandpass', peak: 0.34, attack: 0.003, release: 0.08, wet: 0.2 });
-      tone(t + 0.17, { type: 'square', from: 300, to: 180, peak: 0.06, attack: 0.003, release: 0.06 });
-      for (let i = 0; i < rounds; i++) tone(t + 0.3 + i * 0.045, { type: 'square', from: 2300, to: 1900, peak: 0.018, attack: 0.002, release: 0.02 });
-    },
-
-    dock(t) {
-      tone(t, { from: 90, to: 40, peak: 0.6, attack: 0.008, release: 0.5, wet: 0.3 });
-      tone(t + 0.01, { type: 'square', from: 520, to: 330, peak: 0.06, attack: 0.003, release: 0.12, wet: 0.4 });
-      noiseShot(t, { from: 2400, to: 700, type: 'bandpass', peak: 0.3, attack: 0.003, release: 0.12 });
-      noiseShot(t + 0.22, { from: 5000, to: 1500, type: 'highpass', peak: 0.12, attack: 0.05, release: 0.9, wet: 0.3 });
-    },
-
-    signal(t) {
-      noiseShot(t, { from: 2600, to: 1800, type: 'bandpass', peak: 0.22, attack: 0.01, release: 0.5 });
-      [0.12, 0.26, 0.4].forEach((d, i) => tone(t + d, { from: i === 2 ? 1560 : 1170, peak: 0.08, attack: 0.004, release: 0.09, wet: 0.5 }));
-      tone(t + 0.55, { type: 'sawtooth', from: 300, to: 1400, peak: 0.04, attack: 0.02, release: 0.35, wet: 0.5 });
-    },
-
-    flare(t) {
-      noiseShot(t, { from: 300, to: 5000, type: 'bandpass', peak: 0.3, attack: 0.08, release: 0.5, wet: 0.8 });
-      tone(t + 0.1, { type: 'triangle', from: 330, to: 55, peak: 0.18, attack: 0.05, release: 2.6, wet: 0.9 });
-      tone(t + 0.1, { from: 165, to: 30, peak: 0.25, attack: 0.05, release: 2.8, wet: 0.6 });
-    },
-
-    plug(t) {
-      tone(t, { type: 'sawtooth', from: 180, to: 700, peak: 0.04, attack: 0.05, release: 0.25 });
-      noiseShot(t + 0.3, { from: 4000, to: 1500, type: 'bandpass', peak: 0.3, attack: 0.002, release: 0.05 });
-      noiseShot(t + 0.32, { from: 6000, to: 3000, type: 'highpass', peak: 0.14, attack: 0.002, release: 0.18, wet: 0.3 });
-      tone(t + 0.42, { type: 'square', from: 660, peak: 0.05, attack: 0.004, release: 0.08 });
-      tone(t + 0.52, { type: 'square', from: 990, peak: 0.05, attack: 0.004, release: 0.12, wet: 0.3 });
-    },
-
-    shutter(t) {
-      tone(t, { from: 500, to: 1800, peak: 0.05, attack: 0.25, release: 0.1 });
-      noiseShot(t + 0.36, { from: 5000, to: 2000, type: 'bandpass', peak: 0.35, attack: 0.002, release: 0.04 });
-      noiseShot(t + 0.44, { from: 3500, to: 1500, type: 'bandpass', peak: 0.28, attack: 0.002, release: 0.06, wet: 0.2 });
-    },
-
-    chimes(t) {
-      [659.25, 783.99, 987.77].forEach((f, i) => {
-        tone(t + i * 0.09, { type: 'triangle', from: f, peak: 0.1, attack: 0.004, release: 1.2, wet: 0.8 });
-        tone(t + i * 0.09, { from: f * 2.01, peak: 0.025, attack: 0.004, release: 0.6, wet: 0.6 });
+    meter(bars,now) {
+      if (now<nextMeter) return;
+      nextMeter = now+75;
+      analyser.getByteFrequencyData(spectrum);
+      const bands = [0,2,6,48];
+      bars.forEach((bar,i)=>{
+        let peak=0;
+        for(let k=bands[i];k<bands[i+1];k++) peak=Math.max(peak,spectrum[k]);
+        bar.style.transform='scaleY('+(.18+.82*peak/255).toFixed(2)+')';
       });
-      noiseShot(t + 0.28, { from: 6000, to: 2500, type: 'highpass', peak: 0.1, attack: 0.002, release: 0.25 });
     },
 
-    airlock(t) {
-      tone(t, { from: 70, to: 32, peak: 0.6, attack: 0.02, release: 1.4, wet: 0.5 });
-      noiseShot(t, { from: 900, to: 200, peak: 0.35, attack: 0.01, release: 0.5, wet: 0.5 });
-      noiseShot(t + 0.25, { from: 7000, to: 2500, type: 'highpass', peak: 0.16, attack: 0.08, release: 1.1, wet: 0.4 });
-      tone(t + 0.05, { type: 'square', from: 140, to: 90, peak: 0.05, attack: 0.004, release: 0.2 });
+    click: () => play('switch',.38),
+    radioOpen: () => play('lock',.47,1.25),
+    radioClose: () => play('switch',.44,.74),
+    odo: () => play('scan',.17,1.25),
+    signal: () => play('scan',.26),
+    pop: () => play('switch',.26,1.32),
+    reload: () => play('lock',.57),
+    shutter: () => play('snap',.32,1.28),
+    whoosh: (strength=1) => {
+      if (api.on && ac.currentTime-lastPass>.65) play('pass',.98*strength,1.16);
     },
-
-    odo(t) {
-      for (let i = 0; i < 4; i++) tone(t + 0.15 + i * 0.24, { type: 'square', from: 1500, to: 1100, peak: 0.035, attack: 0.002, release: 0.04 });
+    impact: () => play('boom',.82),
+    reveal: () => play('charge',.23,1.25),
+    fire: () => blaster(.94),
+    shot: heavy => heavy ? cannon() : blaster(1.08+.1*Math.random()),
+    hit: () => { play('glass',.36,1.2); play('snap',.34,.8); tone(190,.2,.16,0,'sine',.4); },
+    explode: () => {
+      play('boom',.85,.86);
+      play('thrust',.42,.7,.05);
+      play('glass',.24,.7,.12);
+      tone(120,.3,.6,0,'sine',.3);
     },
-
-    shot(t) {
-      tone(t, { type: 'square', from: 940, to: 210, peak: .045, attack: .003, release: .11 });
-      noiseShot(t, { from: 3600, to: 900, type: 'bandpass', peak: .09, attack: .003, release: .09 });
+    hurt: () => play('boom',.58,1.42),
+    attack: boss => attacks[boss]?.(),
+    // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
+    story(mission, from, to) {
+      if (to<from) {
+        if (Math.floor(to)<Math.floor(from)) play('switch',.16,.9);
+        return;
+      }
+      stories[mission].findLast(([at]) => from<at && at<=to)?.[1]();
     },
-
-    hit(t) {
-      tone(t, { from: 210, to: 70, peak: .2, attack: .003, release: .13 });
-      noiseShot(t, { from: 2600, to: 500, peak: .13, attack: .003, release: .12 });
-    },
-
-    hurt(t) {
-      tone(t, { type: 'sawtooth', from: 330, to: 60, peak: .13, attack: .005, release: .4, wet: .3 });
-      noiseShot(t, { from: 1500, to: 160, peak: .34, attack: .005, release: .4, wet: .3 });
-    },
-
-    attack(t, boss) {
-      const from = [1240, 520, 780, 95, 1500, 300, 620, 210][boss];
-      const to = [620, 980, 390, 45, 900, 460, 1240, 70][boss];
-      tone(t, { type: boss === 3 || boss === 7 ? 'sine' : 'triangle', from, to, peak: .13, attack: .03, release: .42, wet: .5 });
-      noiseShot(t, { from: from * 2, to: to * 2, type: 'bandpass', peak: .1, attack: .03, release: .3, wet: .4 });
-    },
-
-    click(t) {
-      tone(t, { type: 'square', from: 880, to: 1320, peak: 0.04, attack: 0.004, release: 0.07 });
-    }
+    dock: () => play('lock',.63,.7),
+    flare: () => play('thrust',.54,1.18),
+    plug: () => play('snap',.37,.85),
+    chimes: () => play('glass',.28,.72),
+    airlock: () => play('thrust',.55,.84)
   };
-
-  for (const [name, play] of Object.entries(EFFECTS)) {
-    VMAudio[name] = (...args) => { if (live()) play(now(), ...args); };
-  }
-
-  window.VMAudio = VMAudio;
 })();

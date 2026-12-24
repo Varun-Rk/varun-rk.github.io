@@ -314,7 +314,7 @@ window.createArmory = ({T, mount, renderer, scene, camera, group, mesh, box, tub
     return {el,node,pose:build[i](node)};
   });
   function fit(w,h) {
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2,4096/h,Math.sqrt(2200000/(w*h))));
+    renderer.setPixelRatio(Math.min(4096/h,window.VMQuality.ratio(w,h,2200000)));
     renderer.setSize(w,h,false);
     for(const view of views){
       const {el}=view, card=el.parentElement;

@@ -525,19 +525,86 @@ window.createBattleEffects = kit => {
     };
   }
 
-  // A cream fuselage and a red nose, with the same profile as the drawn shot.
-  function rocket() {
-    const g=node(root), hull=node(g);
-    cylinder(hull,white,0,-3,0,6.3,23);
-    cylinder(hull,red,0,14,0,0,12,6.3);
-    cylinder(hull,black,0,-13,0,6.6,4);
-    for(const s of [-1,1])
-      facet(hull,red,[s*5,-4,0],[s*11,-17,0],[s*4,-14,0]);
-    bake(hull);
-    const jet=node(g,0,-15,0);
-    cylinder(jet,0xff8526,0,-13,0,5.5,26,0,true,7);
-    cylinder(jet,bright,0,-7,3,3.1,14,0,true,7);
-    return {g,hull,jet};
+  // Shots and blasts sit in their own group, so they can be warmed up before the first fight.
+  const arms=new T.Group();
+  function own(mesh) {
+    mesh.material=mesh.material.clone();
+    return mesh;
+  }
+
+  // A laser bolt pointing along +Y, with its tip at the origin.
+  function laserBolt() {
+    const g=node(arms);
+    // Inked like the ships: a dark outline, the boss color, then a white-hot core.
+    cylinder(g,0x0e0a16,0,-37,-9,7.4,82,4.6,true,8);
+    const sheath=own(cylinder(g,cyan,0,-36,0,5.2,76,2.8,true,8));
+    cylinder(g,bright,0,-28,6,2.3,54,1.1,true,6);
+    const tip=glow(g,cyan);
+    tip.scale.setScalar(30);
+    tip.position.z=-12;
+    return (b,w,h,unit)=>{
+      g.visible=!!b;
+      if (!b) return;
+      g.position.set(b.x-w/2,h/2-b.y,unit*245);
+      g.rotation.z=-b.a-Math.PI/2;
+      // Stretch out of the barrel, then thin with distance.
+      const k=unit*b.power*(1-.38*Math.min(1,b.age*3));
+      g.scale.set(k,k*Math.min(1.25,.2+b.age*17),k);
+      sheath.material.color.set(b.color);
+      tip.material.uniforms.tint.value.set(b.color);
+    };
+  }
+
+  function star(g,c,spikes,inner,z) {
+    const points=[];
+    const at=i=>{
+      const a=i*Math.PI/spikes, r=i%2 ? inner : 1-.24*Math.abs(Math.sin(i*2.7));
+      return [r*Math.cos(a),r*Math.sin(a),0];
+    };
+    for(let i=0;i<spikes*2;i++) points.push(0,0,0,...at(i),...at((i+1)%(spikes*2)));
+    return own(part(g,geometry(points),c,0,0,z,true));
+  }
+
+  // The comic "pow": an inked starburst with a hot center, over a soft flash and a thin ring.
+  function blast() {
+    const g=node(arms), pow=node(g);
+    star(pow,0x0e0a16,11,.6,0).scale.setScalar(1.13);
+    const body=star(pow,lemon,11,.56,2), core=star(pow,bright,9,.5,4);
+    core.scale.setScalar(.56);
+    const halo=glow(g,lemon), ring=glass(rim(g,bright,1,.013,0,true),1);
+    halo.position.z=-4;
+    return (b,w,h)=>{
+      g.visible=!!b && b.age>=0;
+      if (!g.visible) return;
+      const u=b.age/b.life, grow=1-(1-Math.min(1,u*3.2))**3;
+      g.position.set(b.x-w/2,h/2-b.y,330);
+      size(pow,b.r*(grow+.18*Math.sin(Math.PI*Math.min(1,u*3.2)))*(1-smooth((u-.42)/.5)));
+      pow.rotation.z=b.spin+u*.5;
+      body.material.color.set(b.color);
+      size(halo,b.r*(1.5+1.1*u));
+      halo.material.uniforms.tint.value.set(b.color);
+      halo.material.uniforms.power.value=.95*(1-u)**2;
+      size(ring,b.r*(.5+2.1*(1-(1-u)**2)));
+      ring.material.opacity=(1-u)**2;
+    };
+  }
+
+  // A flash on each cannon.
+  function muzzles() {
+    return [-1,1].map(side=>{
+      const g=node(arms), flare=star(g,lemon,7,.42,3), halo=glow(g,cyan);
+      return (f,w,h,unit)=>{
+        const k=f && !f.over ? f.muzzle : 0;
+        g.visible=k>.05;
+        if (!g.visible) return;
+        const {x,y}=f.gun(side);
+        g.position.set(x-w/2,h/2-y,unit*250);
+        size(flare,unit*25*k);
+        flare.rotation.z=f.t*30*side;
+        size(halo,unit*62*k);
+        halo.material.uniforms.tint.value.set(f.finisher ? lemon : f.view.accent);
+      };
+    });
   }
 
   // One dynamic mesh for all of the tumbling comic-book chips. Their centers
@@ -557,7 +624,9 @@ window.createBattleEffects = kit => {
       let n=0;
       for(const p of sparks) {
         const u=p.age/p.life, r=p.r*(1-u);
-        const a=p.spin+p.age*5, pitch=p.age*9+p.spin;
+        // Streaks point along their flight. Chips tumble.
+        const a=p.streak ? -Math.atan2(p.vy,p.vx) : p.spin+p.age*5, pitch=p.age*9+p.spin;
+        const long=p.streak ? 5 : 1;
         const cs=Math.cos(a), sn=Math.sin(a), cp=Math.cos(pitch), sp=Math.sin(pitch);
         const x=p.x-w/2, y=h/2-p.y, z=140+Math.sin(p.spin*7)*u*420;
         points[0].set(1,0,0);
@@ -566,7 +635,8 @@ window.createBattleEffects = kit => {
         points[3].set(-.25,.1,.77);
         for(const q of points) {
           const v=q.y*cp-q.z*sp;
-          q.set(x+r*(cs*q.x-sn*v),y+r*(sn*q.x+cs*v),z+r*(q.y*sp+q.z*cp));
+          const u=q.x*long;
+          q.set(x+r*(cs*u-sn*v),y+r*(sn*u+cs*v),z+r*(q.y*sp+q.z*cp));
         }
         tint.set(p.color);
         for(let j=0;j<tri.length;j++) {
@@ -584,7 +654,7 @@ window.createBattleEffects = kit => {
   function shockwave() {
     const g=node(root);
     const rings=[1,.72,.45].map((scale,i)=>{
-      const m=rim(g,[cyan,white,lemon][i],1,[.044,.034,.029][i],0,true);
+      const m=rim(g,[cyan,white,lemon][i],1,[.013,.01,.008][i],0,true);
       glass(m,1);
       m.rotation.set(.24+i*.27,0,.33*i);
       return {m,scale};
@@ -604,43 +674,50 @@ window.createBattleEffects = kit => {
   }
 
   const builders=[split,shock,stopTime,gravity,fold,rails,tractor,freeze];
-  const cache=[], missiles=[];
-  let current, debris, wave;
-  return (f,pose,w,h,fx)=>{
+  const cache=[], bolts=[], blasts=[];
+  let current, debris, wave, flashes;
+  // Enough for held fire and the final chain of blasts, built once.
+  function prepareArms() {
+    if (!flashes) {
+      flashes=muzzles();
+      bolts.push(...list(12,laserBolt));
+      blasts.push(...list(9,blast));
+    }
+    return arms;
+  }
+  function prepare(i) {
+    if (!debris) {
+      debris=chips();
+      wave=shockwave();
+    }
+    if (!cache[i]) {
+      const g=node(root);
+      cache[i]={g,index:i,draw:builders[i](g)};
+      root.remove(g);
+    }
+    return cache[i].g;
+  }
+  const draw=(f,pose,w,h,fx)=>{
     // Detach the effect tree between battles so normal flight never traverses it.
     if (!fx) {
       if (root.parent) scene.remove(root);
       return;
     }
     if (!root.parent) scene.add(root);
-    if (!debris) {
-      debris=chips();
-      wave=shockwave();
-    }
-    const {unit,bolts,sparks,charge}=fx;
+    prepare(f?.st.idx ?? 0);
+    if (prepareArms().parent!==root) root.add(arms);
+    const {unit,sparks,charge}=fx;
     debris(sparks,w,h);
     wave(f,w,h);
-    while(missiles.length<bolts.length) missiles.push(rocket());
-    missiles.forEach(({g,hull,jet},i)=>{
-      const b=bolts[i];
-      g.visible=!!b;
-      if (!b) return;
-      g.position.set(b.x-w/2,h/2-b.y,unit*245);
-      g.rotation.z=-b.a-Math.PI/2;
-      g.scale.setScalar(unit);
-      hull.rotation.y=f.t*10;
-      jet.scale.y=1+.22*Math.sin(f.t*39);
-    });
+    bolts.forEach((show,i)=>show(fx.bolts[i],w,h,unit));
+    blasts.forEach((show,i)=>show(fx.booms[i],w,h));
+    for (const flash of flashes) flash(f,w,h,unit);
     if (current && (current.index!==f?.st.idx || f.over)) {
       root.remove(current.g);
       current=null;
     }
     if (!f || f.over) return;
     const i=f.st.idx;
-    if (!cache[i]) {
-      const g=node(root);
-      cache[i]={g,index:i,draw:builders[i](g)};
-    }
     current=cache[i];
     if (!current.g.parent) root.add(current.g);
     const boss=f.view.boss || f.boss;
@@ -650,4 +727,5 @@ window.createBattleEffects = kit => {
     const s=i===0 ? pose.s : 100*unit;
     current.draw({f,s,w,charge,t:f.t,e:f.e});
   };
+  return Object.assign(draw,{prepare,prepareArms});
 };
