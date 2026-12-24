@@ -134,7 +134,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     });
     const dust=Array.from({length:12},()=>gem(root,blade,near));
     let cracked=null;
-    return ({a,t,fight,shatter=0})=>{
+    const animate=({a,t,fight,shatter=0})=>{
       const u=fight?.ray?.u ?? 0;
       const heat=fight && !shatter ? smooth(u/.18)*(1-smooth((u-.3)/.2)) : 0;
       const flare=fight ? smooth((u-.18)/.06)*(1-smooth((u-.3)/.4)) : 0;
@@ -170,38 +170,194 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         g.scale.setScalar(Math.max(.001,(.1+.07*Math.sin(i*4))*smooth((a-.4)/.25)*(1-shatter)));
       });
     };
+    return Object.assign(animate,{falls:true});
   }
+  // A manta with a scorpion's tail. It passes overhead, turns in the distance and comes back.
   function manta(root){
-    const wings=[];
+    const live={clock:{value:0},heat:{value:0},hurt:{value:0},torn:{value:0},flap:{value:1}};
+    const body=node(root);
+    const wings=new T.Mesh(new T.PlaneGeometry(2,1,64,12),new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:live,
+      vertexShader:`varying vec2 q; varying vec3 v; uniform float clock,flap;
+        void main(){
+          q=vec2(position.x,position.y+.5);
+          float s=abs(q.x);
+          // A broad leading plane folds into a swept, flexible trailing edge.
+          float lead=1.44-2.34*s-.18*sin(3.1416*s);
+          float trail=-1.56+.66*s+.34*sin(3.1416*s);
+          float fold=min(q.y*3.,(1.-q.y)*1.5);
+          float beat=clock*1.95-2.25*s-.65*q.y;
+          float lift=flap*(.62*sin(beat)+.14*sin(beat*2.));
+          vec3 p=vec3(3.62*q.x,.34*fold*(1.-s),mix(lead,trail,q.y));
+          p.y+=s*s*(.12+lift);
+          p.x*=1.-.055*s*lift*lift;
+          vec4 eye=modelViewMatrix*vec4(p,1.);
+          v=eye.xyz; gl_Position=projectionMatrix*eye;
+        }`,
+      fragmentShader:`varying vec2 q; varying vec3 v; uniform float heat,hurt,torn;
+        void main(){
+          float s=abs(q.x), c=q.y;
+          // Ragged bites out of the trailing edge.
+          float bite=.55+.3*abs(fract(q.x*5.3+.2)-.5)*2.+.2*step(q.x,.1);
+          if(torn>.5 && s>.3 && c>bite) discard;
+          vec3 n=normalize(cross(dFdx(v),dFdy(v))); if(n.z<0.) n=-n;
+          float light=.68+.32*max(0.,dot(n,normalize(vec3(-.3,.82,.48))));
+          vec3 color=mix(vec3(1.,.27,.12),vec3(.68,.13,.26),step(.333,c))*light;
+          vec3 glow=mix(vec3(1.,.74,.24),vec3(.66,1.,1.),heat);
+          color=mix(color,glow,step(c,.042));
+          // Five tapered slashes on each side of the fold.
+          float h=(c-.333)/.4;
+          float stripe=abs(fract((s-.18-.074*h)*11.)-.5);
+          float gill=step(0.,h)*step(h,1.)*step(stripe,.18*(1.-h))*step(.18,s-.074*h)*step(s-.074*h,.634);
+          color=mix(color,mix(vec3(1.,.91,.69),glow,heat),gill);
+          color=mix(color,glow,heat*.85*step(abs(c-.333),.019));
+          float rim=min(min(c,1.-c)*(1.15-s),(1.-s)*.7);
+          if(torn>.5 && s>.3) rim=min(rim,(bite-c)*.7);
+          color=mix(vec3(.04,.03,.1),color,smoothstep(.012,.02,rim));
+          gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+        }`
+    }));
+    wings.frustumCulled=false;
+    body.add(wings);
+    // The wings meet at the nose, with a dark ridge and an eye on either side.
+    const eyes=[], whiteLight=new T.Color(0xffffff);
     for(const side of [-1,1]){
-      const wing=node(root);
-      wing.scale.x=side;
-      wings.push(wing);
-      const nose=[0,0,1.35], ridge=[.61,.36,.25], tail=[0,0,-1.58], tip=[3.6,.16,-.88];
-      facet(wing,red,nose,ridge,tip);
-      facet(wing,0x9c234e,tip,ridge,tail);
-      facet(wing,white,nose,[.28,.01,1.1],tip);
-      facet(wing,iron,nose,[0,.53,.11],ridge);
-      facet(wing,black,tail,ridge,[0,.53,.11]);
-      facet(wing,0xffbb3c,nose,[.95,.12,.39],[2.96,.15,-.48],true);
-      for(let i=0;i<5;i++){
-        const x=.76+.31*i;
-        facet(wing,0xffecb5,[x,.35-i*.021,.18-i*.115],[x+.13,.34-i*.021,.14-i*.115],[x+.38,.29-i*.021,-.44-i*.08],true);
+      const half=node(body);
+      half.scale.x=side;
+      const nose=[0,0,1.46], top=[0,.59,.12], ridge=[.62,.39,.26], tail=[0,.08,-1.53];
+      facet(half,iron,nose,top,ridge);
+      facet(half,black,tail,ridge,top);
+      facet(half,0x28304c,nose,ridge,[.62,0,.26]);
+      facet(half,0x28304c,tail,[.62,0,.26],ridge);
+      // Place each lens in the plane of its cheek using the two edges from the nose.
+      const lens=(scale,lift,color)=>{
+        const points=[[.18,.54],[.23,.58],[.48,.65],[.44,.56],[.26,.51],[.19,.51]];
+        const vertices=points.flatMap(([x,y])=>{
+          const r=.32+(x-.32)*scale, t=.57+(y-.57)*scale-r;
+          return nose.map((v,i)=>v+r*(ridge[i]-v)+t*(top[i]-v)+(i===1?lift:0));
+        });
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+        geo.setIndex([0,1,2,0,2,3,0,3,4,0,4,5]);
+        return part(half,geo,color,0,0,0,true);
+      };
+      lens(1.34,.009,black);
+      const eye=lens(1,.018,gold);
+      eye.material=eye.material.clone();
+      eyes.push(eye);
+    }
+    const spot=()=>root.position.clone().set(0,0,0);
+    const base=spot(), one=spot(), two=spot(), tip=spot(), at=spot(), last=spot();
+    // The tail is one whip along a curve, so it can coil over the wing and reach the ship.
+    const whip=new T.Mesh(new T.PlaneGeometry(2,1,2,56),new T.ShaderMaterial({
+      side:T.DoubleSide,
+      uniforms:{clock:live.clock,heat:live.heat,hurt:live.hurt,a:{value:base},b:{value:one},c:{value:two},d:{value:tip}},
+      vertexShader:`varying vec2 q; varying float along; uniform vec3 a,b,c,d;
+        void main(){
+          float k=position.y+.5, j=1.-k;
+          vec3 p=a*j*j*j+b*3.*j*j*k+c*3.*j*k*k+d*k*k*k;
+          vec3 way=(b-a)*j*j+(c-b)*2.*j*k+(d-c)*k*k;
+          vec2 across=normalize(vec2(-way.y,way.x)+vec2(1e-5,0.));
+          q=vec2(position.x,k); along=k*(length(b-a)+length(c-b)+length(d-c));
+          p.xy+=across*position.x*mix(.155,.055,pow(k,.8));
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader:`varying vec2 q; varying float along; uniform float clock,heat,hurt;
+        void main(){
+          float x=q.x, k=q.y;
+          // Dark articulated plates with a charge moving down the spine.
+          vec3 color=mix(vec3(.12,.15,.25),vec3(.32,.38,.5),step(0.,x));
+          float joint=fract(k*18.);
+          float pulse=smoothstep(.45,1.,fract(along*.45-clock*(1.+heat)));
+          vec3 glow=mix(vec3(1.,.68,.17),vec3(.65,1.,1.),heat);
+          color=mix(color,glow,step(.67,fract(k*6.))*(.7+.3*pulse));
+          color=mix(color,glow,heat*step(abs(x),.23));
+          color*=.45+.55*step(.09,joint);
+          color=mix(vec3(.04,.03,.1),color,step(abs(x),mix(.84,.7,k)));
+          gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+        }`
+    }));
+    whip.frustumCulled=false;
+    root.add(whip);
+    const sting=new T.Mesh(new T.PlaneGeometry(1,1.6),new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:live,
+      vertexShader:`varying vec2 q;
+        void main(){ q=position.xy+vec2(0.,.5); gl_Position=projectionMatrix*modelViewMatrix*vec4(position.xy+vec2(0.,.5),0.,1.); }`,
+      fragmentShader:`varying vec2 q; uniform float heat,hurt;
+        void main(){
+          float x=abs(q.x), y=q.y;
+          float width=min(.088+.55*y,.29*(1.25-y));
+          if(x>width) discard;
+          vec3 color=mix(vec3(.13,.19,.33),vec3(.4,.53,.68),step(0.,q.x));
+          vec3 glow=mix(vec3(1.,.71,.19),vec3(.73,1.,1.),heat);
+          color=mix(color,glow,step(width-.035,x));
+          color=mix(color,glow,step(x,.035)*heat);
+          gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+        }`
+    }));
+    root.add(sting);
+    let lean=1, before=0, resting=null;
+    const animate=({a,t,fight,shatter=0,w,h,u})=>{
+      const dt=Math.min(.05,Math.max(0,t-before)); before=t;
+      const back=smooth((a-.32)/.24);
+      if(shatter){
+        // Falls out of the blast, spinning.
+        resting ||= {x:root.position.x,y:root.position.y,s:root.scale.x};
+        root.position.set(resting.x+w*.1*shatter,resting.y-h*.95*shatter*shatter,-1450);
+        root.scale.setScalar(resting.s*(1-.45*shatter));
+      } else resting=null;
+      if(a<.6){
+        const near=1-Math.pow(1-Math.min(1,a/.32),2.2);
+        const k=back>0 ? mix(.3,1,back) : 6.2*Math.pow(.3/6.2,near);
+        root.scale.setScalar(u*.119*k);
+        root.position.x=w*(back>0 ? mix(-.17,0,back)-.1*Math.sin(back*Math.PI) : mix(.16,-.17,near));
+        root.position.y=h*(back>0 ? mix(.25,.075,back) : mix(1.05,.25,near));
       }
-      box(wing,ice,.26,.2,.94,.18,.1,.18,true);
-    }
-    const tail=[];
-    let link=node(root,0,0,-1.22);
-    for(let i=0;i<12;i++){
-      link=node(link,0,0,-.24);
-      box(link,i%3===2?gold:iron,0,0,.12,.18-i*.011,.13-i*.008,.28);
-      tail.push(link);
-    }
-    return ({a,t})=>{
-      root.rotation.set(.73+.27*a,-.74+1.55*a,-.33+.46*a);
-      wings.forEach((wing,i)=>wing.rotation.z=(i?1:-1)*.41*Math.sin(t*1.83+a*4));
-      tail.forEach((joint,i)=>joint.rotation.y=.12*Math.sin(t*2-i*.51));
+      const yaw=Math.PI*(1-back), turn=Math.sin(back*Math.PI);
+      const u1=fight?.whip?.u ?? 0, side=fight?.whip?.side ?? 1;
+      const coil=fight ? smooth(u1/.2)*(1-smooth((u1-.25)/.06)) : 0;
+      const stab=fight ? smooth((u1-.25)/.07)*(1-smooth((u1-.62)/.2)) : 0;
+      lean+=(side-lean)*Math.min(1,dt*7);
+      live.clock.value=t;
+      live.heat.value=Math.max(coil,stab*(.6+.4*Math.sin(t*26)));
+      live.hurt.value=fight?.hit || 0;
+      live.torn.value=fight?.finisher || shatter ? 1 : 0;
+      live.flap.value=1-.75*shatter;
+      for(const eye of eyes) eye.material.color.set(gold).multiplyScalar(.32+.68*smooth((a-.48)/.1)).lerp(whiteLight,live.heat.value);
+      root.rotation.set(0,0,-.75*turn+.1*Math.sin(t*1.2)*back+shatter*5.5);
+      body.rotation.set(.82-.12*coil+.1*stab,yaw,0);
+      // Follow the actual end of the ridge throughout the turn and pitch.
+      base.set(0,.12,-1.43).applyQuaternion(body.quaternion);
+      const sway=Math.sin(t*2.4), reach=root.scale.x;
+      const curl=smooth((a-.44)/.13)*(1-shatter)*smooth(u1/.2)*(1-smooth((u1-.75)/.19));
+      one.copy(base).multiplyScalar(1.52);
+      two.copy(base).multiplyScalar(2.03);
+      tip.copy(base).multiplyScalar(2.48);
+      two.x+=.32*sway;
+      tip.x+=.64*Math.sin(t*2.4-.85);
+      one.lerp(last.set(lean*.28,2.45,-.5),curl);
+      two.lerp(last.set(lean*2.48,2.48,1.5),curl);
+      tip.lerp(last.set(lean*2.55,1.47,2.4),curl);
+      const bladeScale=.48+.23*coil+.34*stab;
+      if(fight && !shatter){
+        // Undo the bank and place the blade point, not its socket, on the ship.
+        const roll=root.rotation.z, cos=Math.cos(roll), sin=Math.sin(roll);
+        const dx=(fight.x-fight.boss.x)/reach, dy=(fight.boss.y-fight.y)/reach;
+        const angle=.56*lean+roll;
+        at.set(dx*cos+dy*sin,dy*cos-dx*sin,2.8);
+        last.set(Math.sin(angle),Math.cos(angle),0);
+        at.addScaledVector(last,1.25*bladeScale);
+        tip.lerp(at,stab);
+        // Swing around the wing and follow the final approach angle.
+        one.lerp(last.set(lean*3.3,2,-.5),stab);
+        two.lerp(last.multiplyScalar(2.5).add(at),stab);
+      }
+      sting.position.copy(tip);
+      // Align the blade with the tangent at the end of the whip.
+      sting.rotation.z=Math.atan2(two.x-tip.x,tip.y-two.y);
+      sting.scale.setScalar(bladeScale);
     };
+    return Object.assign(animate,{falls:true});
   }
   function hourglass(root){
     for(const side of [-1,1]){
@@ -398,9 +554,9 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
   function draw(frame,ship,pose,t,w,h,fight){
     if(!frame){
       if(fight) steer(ship,pose,fight);
-      if(fight?.over && current && current===cache[0]){
+      if(fight?.over && current?.animate.falls){
         card.hidden=true;
-        current.animate({a:1,t,fight,shatter:1-fight.k});
+        current.animate({a:1,t,fight,shatter:1-fight.k,w,h,u:Math.min(w,h)});
         return;
       }
       if(current) current.root.visible=false;
@@ -433,7 +589,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     card.style.opacity=String(smooth(a/.11)*smooth((.95-a)/.19));
     root.position.set(w*px,h*py,-1450);
     root.scale.setScalar(u*size*(.28+.72*fly+pass*.52)*fade);
-    animate({a,t,fight});
+    animate({a,t,fight,w,h,u});
     if(fight){
       root.position.x+=fight.dx;
       root.position.y+=fight.dy;

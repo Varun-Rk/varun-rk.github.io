@@ -556,6 +556,11 @@
         [.31, .39, .47, .55].forEach((x, i) => { if (crossed(IMPACT * x)) Audio.clink(i); });
         if (crossed(IMPACT * .645)) { Audio.clink(6); Audio.engage(); state.shake = Math.max(state.shake, .4); }
       }
+      if (st.idx === 1 && !reduce && Battle) {
+        // The ray passes overhead, then comes about.
+        if (crossed(IMPACT * .04)) { Audio.flyby(); state.shake = Math.max(state.shake, .45); }
+        if (crossed(IMPACT * .42)) Audio.whoosh(.8);
+      }
       if (crossed(IMPACT + 0.03)) Audio.reveal();
     } else if (st.type === 'cockpit') {
       if (reduce) return;

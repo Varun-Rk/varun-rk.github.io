@@ -69,7 +69,22 @@
       }
     },
     { name: 'Stinger shock', word: 'Zapped!', win: 'Grounded!',
-      move(f, e) { f.pose.roll = f.held * 9 * e; f.pose.y = Math.sin(f.t * 31) * 7 * U * e; }
+      // The tail coils over one wing, then stabs down. Each sting spins the ship once.
+      lead(f) {
+        const EVERY = 1.9, RUN = 1.6, HIT = RUN * .32;
+        const at = f.landed ? f.held + HIT : HIT * clamp(f.t / CAST), n = Math.floor(at / EVERY);
+        if (f.whip?.n !== n) {
+          f.whip = { n, side: n % 2 ? -1 : 1 };
+          if (n) Audio.sting();
+        }
+        f.whip.u = (at - n * EVERY) / RUN;
+      },
+      move(f, e) {
+        const { u, side } = f.whip, spin = clamp((u - .32) / .42);
+        f.whip.shock = clamp((u - .3) / .03) * clamp((.78 - u) / .2) * e;
+        f.pose.roll = -side * TAU * (1 - (1 - spin) ** 3);
+        f.pose.y = Math.sin(f.t * 31) * 7 * U * f.whip.shock + H * .035 * Math.sin(spin * Math.PI);
+      }
     },
     { name: 'Time stop', word: 'Frozen in time!', win: 'Time’s up!',
       // The ship only moves on each tick of the clock.

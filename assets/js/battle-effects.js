@@ -298,21 +298,21 @@ window.createBattleEffects = kit => {
         },.28);
       };
     }
-    const link=arc(0xff554c,13);
-    const forks=list(6,i=>({arc:arc(i%2?0xff554c:cyan,5),a:vec(),b:vec()}));
-    const flash=glow(g,cyan);
-    return ({e,s,t})=>{
-      const beat=Math.floor(t*13);
-      link(start,cast,s*.061*(1+.16*Math.sin(t*15)),beat);
-      flash.position.copy(cast);
-      flash.position.z+=s*1.23;
-      size(flash,s*(.99+.28*Math.sin(16*t)));
+    const forks=list(8,i=>({arc:arc(i%2?0xff554c:cyan,6),a:vec(),b:vec()}));
+    const flash=glow(g,cyan), charge=echo(g,0x9ff6ff), at=vec();
+    return ({f,s,t,pose})=>{
+      const {shock=0}=f.whip, beat=Math.floor(t*13);
+      at.copy(player);
+      flash.position.copy(at).z+=s*1.23;
+      size(flash,s*(1.5+.25*Math.sin(16*t))*shock);
+      at.z+=40;
+      charge(at,shock>.02 ? pose.s*1.03 : 0,shock*(.45+.3*Math.sin(t*22)),0);
       forks.forEach(({arc,a,b},i)=>{
-        const angle=i*tau/6+t*.89+.21*Math.cos(i*4+beat);
-        const r=(1.26+.28*Math.sin(beat*1.87+i))*s;
-        a.set(Math.cos(angle)*s*.32,Math.sin(angle)*s*.32,.64*s).add(cast);
-        b.set(Math.cos(angle)*r,Math.sin(angle)*r,1.18*s).add(cast);
-        arc(a,b,s*.038*e,i+beat);
+        const angle=i*tau/8+t*.89+.21*Math.cos(i*4+beat);
+        const r=(1.5+.45*Math.sin(beat*1.87+i))*s;
+        a.set(Math.cos(angle)*s*.32,Math.sin(angle)*s*.32,.64*s).add(player);
+        b.set(Math.cos(angle)*r,Math.sin(angle)*r,1.18*s).add(player);
+        arc(a,b,s*.05*shock,i+beat);
       });
     };
   }
@@ -837,7 +837,7 @@ window.createBattleEffects = kit => {
     player.copy(ship.position);
     cast.lerpVectors(start,player,charge);
     const s=i===0 ? pose.s : 100*unit;
-    current.draw({f,s,w,h,charge,t:f.t,e:f.e});
+    current.draw({f,s,w,h,pose,charge,t:f.t,e:f.e});
   };
   return Object.assign(draw,{prepare,prepareArms});
 };

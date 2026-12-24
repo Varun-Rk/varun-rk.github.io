@@ -216,7 +216,7 @@
 
   const attacks = [
     () => refract(),
-    () => { play('pass',.7,1.4); play('shot',.36,1.32,.15); },
+    () => sting(),
     () => { play('lock',.64,.72); play('charge',.29,.79,.09); },
     () => play('thrust',.85,.68),
     () => { play('pass',.52,1.7); play('snap',.25,1.45,.17); },
@@ -241,6 +241,16 @@
     source.onended = () => voices.delete(source);
     source.start(time);
     source.stop(end);
+  }
+
+  // A whip crack, then a buzz.
+  function sting() {
+    play('charge',.2,1.7);
+    play('pass',.75,1.7,.2);
+    play('snap',.4,.8,.42);
+    play('blaster',.4,.6,.44);
+    tone(96,.1,.55,.45,'sawtooth',.7);
+    tone(143,.07,.5,.47,'square',.6);
   }
 
   // White light, then one note for each colour.
@@ -445,7 +455,7 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
-    express, refract,
+    express, refract, sting,
     clink: n => play('glass',.2+.03*n,1.5-.12*n),
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {
