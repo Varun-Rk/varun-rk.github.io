@@ -68,6 +68,15 @@
   fairing(red,[[-.55,.46,.46,.53],[.36,.56,.32,.43],[1.8,.28,.12,.52]]);
   box(ship,black,0,.51,1.85,.55,.22,1.18);
   const flames = [];
+  const exhaust = [];
+  function burns(mesh, boosted) {
+    mesh.material = mesh.material.clone();
+    exhaust.push({ color: mesh.material.color, calm: mesh.material.color.clone(), boosted: new T.Color(boosted) });
+    return mesh;
+  }
+  function heatExhaust(heat) {
+    for (const { color, calm, boosted } of exhaust) color.lerpColors(calm, boosted, heat);
+  }
   for (const side of [-1,1]) {
     const pod = new T.Group();
     pod.scale.x = side;
@@ -110,10 +119,10 @@
     tube(1.64,.62,.62,.36,red);
     tube(2.06,.49,.61,.48,iron);
     tube(2.44,.55,.44,.36,black);
-    tube(2.66,.42,.42,.1,0x00dfff,true);
+    burns(tube(2.66,.42,.42,.1,0x00dfff,true),0xff3a1c);
     tube(2.73,.32,.36,.08,0xe0ffff,true);
-    for (const [radius,length,color] of [[.32,1.72,0x00bfff],[.265,1.28,0xf2ffff]]) {
-      flames.push({mesh:tube(2.75,.001,radius,length,color,true),length});
+    for (const [radius,length,color,boosted] of [[.32,1.72,0x00bfff,0xff2412],[.265,1.28,0xf2ffff,0xffd9a0]]) {
+      flames.push({mesh:burns(tube(2.75,.001,radius,length,color,true),boosted),length});
     }
     const fin=box(pod,red,1.55,.92,1.68,.14,1.38,1.04);
     fin.rotation.set(.55,0,-.28);
@@ -528,7 +537,7 @@
     camera.zoom=zoom;
     camera.updateProjectionMatrix();
   }
-  const launchFilm=window.createLaunch({T,renderer,scene,camera,ship,flames,earth,atmosphere});
+  const launchFilm=window.createLaunch({T,renderer,scene,camera,ship,flames,heatExhaust,earth,atmosphere});
   let w,h;
   function resize(width,height){
     w=width;h=height;
@@ -564,6 +573,7 @@
       ship.rotation.y*=1-inside;
       ship.rotation.z*=1-inside;
     }
+    heatExhaust(s.boost);
     for(const {mesh,length} of flames){
       mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08);
       mesh.position.z=2.75+length*mesh.scale.y/2;
@@ -605,7 +615,8 @@
     const shot=reduce ? {zoom:1,x:0,y:0} : window.VMLaunch.push(s.lean,progress,w,h);
     aim(shot.zoom);
     camera.position.set(shot.x+Math.sin(time*67)*rattle,shot.y+Math.sin(time*83)*rattle,5000);
-    const rush=reduce || inside || s.chapter?.id==='ch-engine' || s.chapter?.type==='sun' ? 0
+    const rush=reduce || inside || s.chapter?.type==='sun' ? 0
+      : s.chapter?.id==='ch-engine' ? s.boost
       : Math.max(s.roll?.swell || 0,s.cruise,s.boost,smooth(s.warp*1.5-.2));
     if(rush>.01) launchFilm.tunnel(rush,time,w,h);
     renderer.autoClear=rush<=.01;

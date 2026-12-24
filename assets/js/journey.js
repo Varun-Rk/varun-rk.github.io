@@ -17,7 +17,7 @@
   const IMPACT = Space.IMPACT;
   const film = window.VMLaunch;
   // Open flight before each boss, in screens: longest where one mission follows another.
-  const CRUISE = 1.8, CRUISE_AFTER_CHAPTER = .5;
+  const CRUISE = 1.44, CRUISE_AFTER_CHAPTER = .4;
   const TIMING = {
     cockpit: { in0: 0, in1: 0, r0: 0, r1: 0.63, out: 0.86 },
     meteor: { in0: IMPACT + 0.01, in1: IMPACT + 0.09, r0: IMPACT + 0.1, r1: 0.85, out: 0.87 },
@@ -47,7 +47,7 @@
       side: i % 2 ? 1 : -1,
       top: 0, h: 0, p: -1, prev: -1, overflow: 0, R: 0,
       key: '', live: false,
-      hold: 0, play: 0, watched: false, cleared: false
+      hold: 0, read: 0, play: 0, watched: false, cleared: false
     };
     if (type === 'meteor') {
       st.idx = meteorCount++;
@@ -61,7 +61,7 @@
   const last = stages[stages.length - 1];
 
   const state = {
-    lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null, cruise: 0, boost: 0,
+    lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null, cruise: 0, boost: 0, kick: 1,
     time: 0, dt: 16, speed: 0.8, slowmo: 0, warp: 0, shake: 0, flash: 0, focus: 0, progress: 0,
     pointer: { x: 0, y: 0 },
     stages: stages.map(st => ({
@@ -126,7 +126,11 @@
       st.base = Math.round((st.len / 100) * vh + st.overflow * 1.6);
       if (st === last) st.base += vh;
       if (st.steps && !reduce) st.hold = Math.round(st.steps * vh * STEP_SCROLL);
-      st.h = st.base + st.hold;
+      const T = timing(st.type), reading = st.base * (T.r1 - T.r0);
+      // A card that fits the screen has nothing to pan, so scrolling on moves it out of the way.
+      st.read = reduce || !['meteor', 'planet', 'cargo'].includes(st.type) ? reading
+        : Math.min(reading, Math.max(st.overflow * 1.3, st.hold ? 0 : vh * .2));
+      st.h = st.base + st.hold - reading + st.read;
       st.gap = 0;
       if (st.type === 'meteor' && !reduce) st.gap = Math.round(vh * (stages[st.i - 1].type === 'meteor' ? CRUISE : CRUISE_AFTER_CHAPTER));
       st.el.style.height = st.gap + st.h + 'px';
@@ -385,13 +389,17 @@
   const holdStart = st => st.top + st.base * timing(st.type).r0;
 
   function scrollAt(st, p, afterHold = p > timing(st.type).r0) {
-    return st.top + st.base * p + (afterHold ? st.hold : 0);
+    const { r0, r1 } = timing(st.type);
+    return st.top + st.base * (Math.min(p, r0) + Math.max(0, p - r1)) + st.read * clamp((p - r0) / (r1 - r0)) + (afterHold ? st.hold : 0);
   }
 
   function progressOf(st, y) {
-    const span = st === last ? Math.max(1, st.base - vh) : st.base;
-    const held = st.hold ? clamp(y - holdStart(st), 0, st.hold) : 0;
-    return clamp((y - held - st.top) / span, -1, 2);
+    if (st === last) return clamp((y - st.top) / Math.max(1, st.base - vh), -1, 2);
+    const { r0, r1 } = timing(st.type);
+    const past = y - holdStart(st);
+    if (past <= st.hold) return clamp((y - st.top - Math.max(0, past)) / st.base, -1, 2);
+    const read = past - st.hold;
+    return read < st.read ? lerp(r0, r1, read / st.read) : Math.min(2, r1 + (read - st.read) / st.base);
   }
 
   // Where the boss stops and the fight starts: close enough to fill the sky, before its flyby.
@@ -752,9 +760,8 @@
     if (st.hold) return holdStart(st);
     if (st.type === 'chapter') return st.top + st.h * .5;
     if (st === last) return maxScroll;
-    // A tall mission must open at the title, before the pan down the page starts.
-    if ((st.type === 'meteor' || st.type === 'belt' || st.type === 'cargo') && st.overflow) return st.top + st.h * timing(st.type).r0;
-    return st.top + st.h * (timing(st.type).r0 + 0.02);
+    // A tall card must open at the title, before the pan down the page starts.
+    return holdStart(st) + (st.overflow && st.type !== 'planet' ? 0 : st.read * .03);
   }
 
   // The cards are pinned. Moving the browser's scroll position moves the card
@@ -1097,20 +1104,21 @@
     side = -side;
     stunt = { t: -150, heard: false };
   }
-  // Leaving a mission kicks the engines; scrolling on through the gap keeps them lit.
-  let kick = Infinity, lastGap = null;
-  function moveBoost(gap, forward, dt) {
-    if (gap && gap !== lastGap && forward && !Battle?.active) {
+  // A mission card leaving kicks the engines; scrolling on through the open stretch keeps them lit.
+  const KICK = 2200, CARD_GONE = .95;
+  let kick = Infinity;
+  function moveBoost(leaving, dt) {
+    if (leaving && !reduce && !Battle?.active) {
       kick = 0;
-      state.shake = Math.max(state.shake, .22);
+      state.shake = Math.max(state.shake, .3);
       Audio.boost();
     }
-    lastGap = gap;
     kick += dt;
-    const t = clamp(kick / 1500), surge = kick < 1500 ? clamp(t * 6) * (1 - t) ** 1.2 * 1.25 : 0;
-    const target = Battle?.active ? 0 : Math.max(clamp(surge), state.cruise * .8);
+    const surge = kick < KICK ? clamp(kick / 220) * (1 - easeInOut(clamp((kick / KICK - .45) / .55))) : 0;
+    const target = Battle?.active ? 0 : Math.max(surge, state.cruise * .8);
     state.boost += (target - state.boost) * (1 - Math.exp(-dt / 110));
     if (state.boost < .001) state.boost = 0;
+    state.kick = Battle?.active ? 1 : clamp(kick / 1500);
   }
   function moveRoll(dt) {
     state.roll = null;
@@ -1310,7 +1318,7 @@
     const sx = (Math.random() - 0.5) * 16 * state.shake;
     const sy = (Math.random() - 0.5) * 16 * state.shake;
 
-    let slow = 0, focus = 0, active = null, stretch = 0, gap = null;
+    let slow = 0, focus = 0, active = null, stretch = 0, leaving = false;
     for (const st of stages) {
       st.prev = st.p;
       st.p = progressOf(st, y);
@@ -1324,10 +1332,8 @@
       slow = Math.max(slow, slowmoOf(st));
       const cruising = st.gap && y < st.top && y >= st.top - st.gap;
       if (!active && (cruising || st.p >= 0 && (st.p < 1 || st === last))) active = st;
-      if (cruising && st.gap > vh) {
-        gap = st;
-        stretch = Math.sin((st.top - y) / st.gap * Math.PI);
-      }
+      if (cruising && st.gap > vh) stretch = Math.sin((st.top - y) / st.gap * Math.PI);
+      if (st.type === 'meteor' && st.prev < CARD_GONE && st.prev > 0 && st.p >= CARD_GONE && st.p < 1.4) leaving = true;
       const s = state.stages[st.i];
       s.p = st.p;
       if (st.p < .02) s.dead = false;
@@ -1337,7 +1343,7 @@
     state.slowmo = lerp(state.slowmo, slow, follow(0.06, dt));
     state.focus = lerp(state.focus, focus, follow(0.08, dt));
     state.cruise = lerp(state.cruise, stretch * clamp(Math.abs(vel) * 1.6), follow(0.05, dt));
-    moveBoost(gap, !jumped && vel > 0, dt);
+    moveBoost(leaving, dt);
     const cruise = 1.1 * (1 - state.slowmo * 0.92);
     state.speed = reduce ? 0 : clamp(cruise + vel * 3.2 * (1 - state.slowmo * 0.6) + state.warp * 6, -5, 9);
 

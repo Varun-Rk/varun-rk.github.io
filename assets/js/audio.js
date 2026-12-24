@@ -410,7 +410,7 @@
     deploy: () => { play('lock',.6,.6); play('charge',.3,1.2,.12); },
     engage: () => { play('lock',.75,.8); play('charge',.4,.8,.08); },
     count: () => { tone(330,.16,.3); tone(660,.05,.2); },
-    ignite: () => { play('charge',.5,.52); play('thrust',.5,.62,.25); tone(46,.4,2,0,'sine',1.9); },
+    ignite: () => { play('charge',.5,.52); play('thrust',.5,.62,.25); play('boom',.55,.62,.12); play('boom',.22,.9,.42); tone(46,.4,2,0,'sine',1.9); },
     flyby: () => { play('pass',1.15,.86); play('thrust',.6,1.1); },
     // The orchestra's first big entrance is 22.3 seconds into the recording.
     drop() {

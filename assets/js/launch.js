@@ -24,7 +24,7 @@
     at: progress => (progress - CUT) / SPAN
   };
 
-  window.createLaunch = ({ T, renderer, scene, camera, ship, flames, earth, atmosphere }) => {
+  window.createLaunch = ({ T, renderer, scene, camera, ship, flames, heatExhaust, earth, atmosphere }) => {
     const set = new T.Group();
     scene.add(set);
 
@@ -86,16 +86,16 @@
     // Engine bloom with the sideways streak of a cinema lens.
     const flare = new T.ShaderMaterial({
       transparent: true, depthWrite: false, side: T.DoubleSide,
-      uniforms: { power: { value: 0 } },
+      uniforms: { power: { value: 0 }, heat: { value: 0 } },
       vertexShader: `varying vec2 p; void main(){ p=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `uniform float power; varying vec2 p;
+      fragmentShader: `uniform float power, heat; varying vec2 p;
         void main(){
           vec2 q=p*vec2(6.,1.);
           float halo=pow(max(0.,1.-length(q)),2.4);
           float streak=pow(max(0.,1.-abs(p.x)),3.)*exp(-abs(p.y)*46.);
           float core=smoothstep(.2,.02,length(q));
           float a=clamp((halo*.75+streak*.9+core)*power,0.,1.);
-          gl_FragColor=vec4(mix(vec3(.12,.66,1.),vec3(.93,1.,1.),clamp(core+streak*.5+halo*halo,0.,1.)),a);
+          gl_FragColor=vec4(mix(mix(vec3(.12,.66,1.),vec3(1.,.16,.06),heat),mix(vec3(.93,1.,1.),vec3(1.,.9,.72),heat),clamp(core+streak*.5+halo*halo,0.,1.)),a);
         }`
     });
     const blooms = [-1, 1].map(side => {
@@ -105,22 +105,94 @@
       return { mesh, side };
     });
 
-    // Low in front of the ship: it hangs over the planet, lights up, and passes the lens.
+    const sparks = new T.Group();
+    set.add(sparks);
+    const effect = (uniforms, body) => new T.ShaderMaterial({
+      transparent: true, depthWrite: false, side: T.DoubleSide, uniforms,
+      vertexShader: 'varying vec2 at; void main(){ at=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec2 at;
+        float hash(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453); }
+        float noise(vec2 p){
+          vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
+        }
+        // A drawn edge: hard, but one pixel soft.
+        float under(float limit,float x){ float e=fwidth(x)+.0005; return 1.-smoothstep(limit-e,limit+e,x); }
+        ${body}`
+    });
+
+    // Inked flames, flat to the camera and laid along each engine's exhaust.
+    const PLUME = 15;
+    const plumes = [-1, 1].map(side => {
+      const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), effect({ clock: { value: 0 }, seed: { value: side * 3 } }, `uniform float clock, seed;
+        void main(){
+          float s=1.-at.y, v=at.x*2.-1.;
+          v+=(noise(vec2(s*4.-clock*9.,seed))-.5)*.3*s;
+          float width=.6*pow(1.-s,.85)*(.62+.55*smoothstep(0.,.1,s))+.0001;
+          float d=abs(v)/width+(noise(vec2(v*5.+seed,s*4.5-clock*12.))-.5)*(.12+1.25*s)+(noise(vec2(v*9.-seed,s*9.-clock*19.))-.5)*.45*s;
+          vec3 c=vec3(.043,.047,.09);
+          c=mix(c,vec3(.93,.2,.07),under(.84,d));
+          c=mix(c,vec3(1.,.5,.08),under(.64,d));
+          c=mix(c,vec3(1.,.83,.26),under(.43,d+s*.12));
+          c=mix(c,vec3(.93,1.,1.),under(.24,d+s*.3));
+          gl_FragColor=vec4(c,under(1.,d)*under(.97,s));
+        }`));
+      mesh.renderOrder = 6;
+      mesh.matrixAutoUpdate = false;
+      sparks.add(mesh);
+      return { mesh, side };
+    });
+
+    // Shock rings left hanging in the ship's wake. They thin out and break up instead of fading.
+    const rings = Array.from({ length: 6 }, (_, i) => {
+      const mesh = new T.Mesh(new T.PlaneGeometry(2, 2), effect({ age: { value: 0 }, seed: { value: i * 5 } }, `uniform float age, seed;
+        void main(){
+          vec2 p=at*2.-1.; float r=length(p), a=atan(p.y,p.x);
+          float wide=.17*pow(1.-age,1.2)*(.75+.5*noise(vec2(a*2.5,seed)));
+          float mid=.88, d=abs(r-mid);
+          float broken=step(age*1.5-.62,noise(vec2(a*4.,seed+age*2.)));
+          vec3 c=mix(vec3(.043,.047,.09),r>mid ? vec3(.36,.87,1.) : vec3(1.,.98,.92),under(wide*.5,d));
+          gl_FragColor=vec4(c,under(wide*.5+.013,d)*broken);
+        }`));
+      mesh.renderOrder = 5;
+      sparks.add(mesh);
+      return mesh;
+    });
+    const surge = t => clamp((t - .3) / .7) ** 3;
+    const axis = ship.position.clone(), across = axis.clone(), facing = axis.clone(), nozzle = axis.clone();
+
+    // Off the ship's tail as its engines light, then swinging in front so it tears past the lens.
     function flyby(t, time, w, h) {
-      const go = clamp((t - .3) / .7) ** 3, z = -29 * go, burn = smooth((t - .04) / .34);
-      const rumble = .05 * burn;
-      ship.position.set(Math.sin(time * 47) * rumble * .4, .5 * go + Math.sin(time * 53) * rumble, z);
-      ship.rotation.set(-.03, 0, mix(.2, -.12, smooth(t)), 'ZXY');
-      ship.scale.setScalar(1);
+      const go = surge(t), z = -29 * go, burn = smooth((t - .04) / .2), swing = smooth((t - .3) / .42);
+      const kick = smooth((t - .04) / .06) * (1 - smooth((t - .12) / .2));
+      const rumble = .05 * burn + .09 * kick;
       const portrait = w < h;
-      lens.position.set(portrait ? 3.2 : 5, -1.9, portrait ? -24 : -19);
-      lens.position.x += Math.sin(time * 61) * rumble * go * 3;
-      lens.position.y += Math.sin(time * 71) * rumble * go * 3;
-      lens.up.set(-.13, 1, 0);
-      lens.lookAt(portrait ? .3 : 1.2, .3 + go, Math.max(z, lens.position.z + 7));
-      focus(portrait ? 46 : 33, w / h);
+      ship.position.set(Math.sin(time * 47) * rumble * .4, .5 * go + Math.sin(time * 53) * rumble, z - .5 * kick);
+      ship.rotation.set(mix(.05, -.03, swing), 0, mix(-.3, -.12, swing), 'ZXY');
+      ship.scale.setScalar(1);
+      lens.position.set(mix(portrait ? 20 : 16, portrait ? 3.2 : 5, swing), mix(4.5, -1.9, swing), mix(5, portrait ? -24 : -19, swing));
+      // Swings wide so the wing never clips the lens.
+      lens.position.x += 5 * Math.sin(swing * Math.PI);
+      lens.position.x += Math.sin(time * 61) * rumble * (.6 + go * 3);
+      lens.position.y += Math.sin(time * 71) * rumble * (.6 + go * 3);
+      lens.up.set(mix(0, -.13, swing), 1, mix(-.4, 0, swing));
+      lens.lookAt(mix(0, portrait ? .3 : 1.2, swing), .3 + go, mix(portrait ? 1.2 : 4.6, Math.max(z, lens.position.z + 7), swing));
+      focus(mix(portrait ? 56 : 36, portrait ? 46 : 33, swing), w / h);
       warp.uniforms.fade.value = 0;
-      return { burn: burn * (1 + 2.6 * go), bloom: burn * .85, size: 3.2 + 3 * burn };
+
+      // Four as the engines light, then two as the ship tears away.
+      [.05, .1, .16, .23, .54, .66].forEach((from, i) => {
+        const age = (t - from) / (i < 4 ? .36 : .3), ring = rings[i];
+        ring.visible = age > 0 && age < 1;
+        if (!ring.visible) return;
+        ring.position.set(0, .1 + .5 * surge(from), -29 * surge(from) + 3.4 + 9 * (1 - (1 - age) ** 2));
+        // Turned toward the lens, which starts level with them and would see them edge-on.
+        ring.rotation.y = .6 * (1 - swing);
+        ring.scale.setScalar(.8 + (i < 4 ? 4.2 : 6) * (1 - (1 - age) ** 2.4));
+        ring.material.uniforms.age.value = age;
+      });
+      return { burn: .02, bloom: burn * .6 + kick * .5, size: 3 + 2 * burn + 5 * kick,
+        fire: burn * (.72 + .5 * kick + .7 * go + .05 * Math.sin(time * 37)) };
     }
 
     // Behind the ship: it bursts ahead, rolls once under the title, boosts, then settles where the visitor flies it.
@@ -146,7 +218,8 @@
       warp.uniforms.reach.value = 6 + 150 * rush + 170 * boost;
       warp.uniforms.fade.value = rush;
       const calm = smooth((u - .55) / .4);
-      return { burn: mix(2.2, .95, calm) + 3 * boost, bloom: Math.max(1 - calm, boost), size: mix(6, 3.5, calm) + 5 * boost };
+      for (const ring of rings) ring.visible = false;
+      return { burn: mix(2.2, .95, calm) + 3 * boost, bloom: Math.max(1 - calm, boost), size: mix(6, 3.5, calm) + 5 * boost, heat: boost };
     }
 
     // The same star tunnel behind ordinary flight, for rolls and jumps.
@@ -161,6 +234,7 @@
       warp.uniforms.reach.value = 6 + 130 * amount;
       warp.uniforms.fade.value = amount;
       for (const { mesh } of blooms) mesh.visible = false;
+      sparks.visible = false;
       set.visible = true;
       renderer.render(set, lens);
       set.visible = false;
@@ -202,6 +276,26 @@
         mesh.quaternion.copy(lens.quaternion);
         mesh.scale.set(engine.size, engine.size, 1);
       }
+      sparks.visible = true;
+      axis.set(0, 0, 1).transformDirection(ship.matrixWorld);
+      for (const { mesh, side } of plumes) {
+        mesh.visible = engine.fire > .01;
+        if (!mesh.visible) continue;
+        nozzle.set(side * 1.36, .06, 2.65).applyMatrix4(ship.matrixWorld);
+        facing.copy(lens.position).sub(nozzle);
+        across.crossVectors(axis, facing).normalize();
+        facing.crossVectors(across, axis).normalize();
+        const long = PLUME * engine.fire, wide = 2.9;
+        nozzle.addScaledVector(axis, long / 2);
+        // The top of the plane sits on the nozzle.
+        mesh.matrix.set(
+          across.x * wide, -axis.x * long, facing.x, nozzle.x,
+          across.y * wide, -axis.y * long, facing.y, nozzle.y,
+          across.z * wide, -axis.z * long, facing.z, nozzle.z, 0, 0, 0, 1);
+        mesh.material.uniforms.clock.value = time % 100;
+      }
+      heatExhaust(engine.heat || 0);
+      flare.uniforms.heat.value = engine.heat || 0;
       flare.uniforms.power.value = engine.bloom;
       warp.uniforms.aspect.value = w / h;
       renderer.autoClear = false;

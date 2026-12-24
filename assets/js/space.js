@@ -359,6 +359,31 @@
     ctx.globalAlpha = 1;
   }
 
+  // Sonic booms bursting around the ship. The lower edge is heavier because it passes closest.
+  function drawShocks(kick, x, y, size) {
+    if (!(kick < 1) || reduce) return;
+    ctx.save();
+    [[.03, 1], [.17, .8]].forEach(([from, weight]) => {
+      const age = (kick - from) / .36;
+      if (age <= 0 || age >= 1) return;
+      const r = size * (.7 + 8.5 * (1 - (1 - age) ** 1.7));
+      const wide = size * .5 * weight * Math.min(1, age * 8) * (1 - age) ** 1.5;
+      const cy = y + r * .16;
+      const crescent = (outer, inner, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(x, cy, r + outer, (r + outer) * .92, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, cy - (outer + inner) * .42, Math.max(0, r - inner), Math.max(0, (r - inner) * .92), 0, 0, Math.PI * 2);
+        ctx.fill('evenodd');
+      };
+      const ink = Math.min(size * .035, wide * .4);
+      crescent(ink, wide + ink, '#0b0c17');
+      crescent(0, wide, '#5cdeff');
+      crescent(-wide * .3, wide * .85, '#fffaeb');
+    });
+    ctx.restore();
+  }
+
   function drawSpeedLines(amount, toward) {
     if (amount <= 0.01 || reduce) return;
     const big = Math.hypot(W, H);
@@ -1929,13 +1954,14 @@
 
     drawSpeedLines((1-approachSun)*(s.warp * (orbit ? .2 : 1) + clamp((Math.abs(s.speed) - 2.2) / 4)), sunNear > 0.5 ? { x: sunX, y: sunY } : vp);
 
-    const shipS = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140) * lerp(1, 0.62, sunNear) * (1 - .3 * s.boost);
+    const shipS = clamp(Math.min(W, H * 1.25) * 0.14, 46, 140) * lerp(1, 0.62, sunNear) * (1 - .42 * s.boost);
     const bob = reduce ? 0 : Math.sin(s.time * 0.0021) * shipS * 0.04;
     const shipX = W / 2 + s.pointer.x * W * 0.06 + dodge * W * 0.1;
-    const shipY = H * lerp(0.79, 0.9, s.focus) + bob + sunNear * H * 0.02 - s.boost * H * .075;
+    const shipY = H * lerp(0.79, 0.9, s.focus) + bob + sunNear * H * 0.02 - s.boost * H * .16;
     const bank = s.pointer.x * 0.16 + dodge * 0.28 + (reduce ? 0 : Math.sin(s.time * 0.0013) * 0.025);
-    const thrust = clamp(0.55 + Math.abs(s.speed) * 0.14 + s.warp * 0.6, 0.4, 1.6) + s.boost * 2.2;
+    const thrust = clamp(0.55 + Math.abs(s.speed) * 0.14 + s.warp * 0.6, 0.4, 1.6) + s.boost * 3.6;
     ship.x = shipX; ship.y = shipY; ship.s = shipS;
+    drawShocks(s.kick, shipX, shipY, shipS);
     let rendered = false;
     if (orbit) {
       try {
