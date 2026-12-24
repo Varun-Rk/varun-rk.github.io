@@ -221,8 +221,8 @@
     () => play('thrust',.85,.68),
     () => { play('pass',.52,1.7); play('snap',.25,1.45,.17); },
     () => express(),
-    () => { play('scan',.23,.72); play('charge',.39,1.1,.16); },
-    () => { play('boom',.63,.78); play('glass',.37,.56,.12); }
+    () => grab(),
+    () => hail()
   ];
 
   function tone(pitch, gain, length=.18, delay=0, type='triangle', slide=1) {
@@ -251,6 +251,26 @@
     play('blaster',.4,.6,.44);
     tone(96,.1,.55,.45,'sawtooth',.7);
     tone(143,.07,.5,.47,'square',.6);
+  }
+
+  // Tentacles lash and clamp, the eye scans, then a confident chime and a throw.
+  function grab() {
+    play('pass',.6,1.9);
+    play('lock',.6,.7,.44);
+    play('scan',.32,.8,.8);
+    tone(740,.08,.1,1.3);
+    tone(988,.08,.22,1.42);
+    play('pass',.7,1.4,1.95);
+  }
+
+  // Spears crackle off the rings, then thud in one after another.
+  function hail() {
+    play('glass',.3,1.5);
+    play('pass',.5,1.9,.2);
+    for (let i=0;i<7;i++) {
+      play(i%2?'glass':'snap',.3,.7+i*.07,.45+i*.13);
+      tone(190-i*12,.09,.16,.45+i*.13,'triangle',.5);
+    }
   }
 
   // White light, then one note for each colour.
@@ -455,7 +475,7 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
-    express, refract, sting,
+    express, grab, hail, refract, sting,
     clink: n => play('glass',.2+.03*n,1.5-.12*n),
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {

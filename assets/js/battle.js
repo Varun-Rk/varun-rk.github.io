@@ -9,7 +9,11 @@
   const TAU = Math.PI * 2, INK = '#0e0a16', PAPER = '#fbf1dc', YELLOW = '#ffd23f';
   const HP = 2, FIRE_MS = 280, HELP_AFTER = 5;
   const CAST = .45; // seconds from the wind-up to the attack landing
+  const RELEASE = 1.95; // seconds into a grab when the ship is thrown
+  const SPEARS = 7, SPEAR_GAP = .13;
+  const GUESSES = ['Forklift', 'Shopping cart', 'Pigeon'];
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const ease = v => (v = clamp(v), v * v * (3 - 2 * v));
   const touch = matchMedia('(pointer: coarse)').matches;
 
   const canvas = document.createElement('canvas');
@@ -131,17 +135,56 @@
         f.pose.y = Math.sin(f.t * 61) * 8 * U * wash;
       }
     },
-    { name: 'Tractor beam', word: 'Caught!', win: 'Blinded!',
-      move(f, e) {
-        f.x += (f.boss.x - f.x) * .07 * e;
-        f.pose.y = -H * .1 * e + Math.sin(f.t * 4) * 12 * U * e;
-        f.pose.roll = Math.sin(f.t * 2.4) * .42 * e;
-        f.pose.sx = f.pose.sy = 1 - .16 * e;
+    { name: 'Object detection', word: 'Grabbed!', wordY: 95, win: 'Blinded!',
+      // Tentacles haul the ship up to the eye, which labels it wrongly and throws it back.
+      lead(f) {
+        const EVERY = 2.7, at = f.landed ? f.held + CAST : f.t, n = Math.floor(at / EVERY);
+        if (f.grab?.n !== n) {
+          f.grab = { n, side: n % 2 ? -1 : 1, guess: GUESSES[n % GUESSES.length] };
+          if (n) Audio.grab();
+        }
+        f.grab.t = at - n * EVERY;
+      },
+      move(f, e, dt) {
+        const g = f.grab, lift = ease((g.t - .5) / .3) * (1 - ease((g.t - RELEASE) / .12));
+        const toss = clamp((g.t - RELEASE) / .6), thrown = toss > 0 && !g.thrown;
+        g.lift = lift;
+        g.thrown = toss > 0;
+        f.x += (f.boss.x - f.x) * (1 - Math.exp(-dt * 6 * lift));
+        if (toss) f.x = clamp(f.x + g.side * W * .5 * (1 - toss) * dt, 60 * U, W - 60 * U);
+        f.pose.y = -H * .15 * lift + H * .06 * Math.sin(toss * Math.PI) + Math.sin(f.t * 43) * 4 * U * lift;
+        f.pose.roll = Math.sin(f.t * 9) * .3 * lift + g.side * TAU * (1 - (1 - toss) ** 3);
+        return thrown ? .35 : 0;
       }
     },
-    { name: 'Deep freeze', word: 'Frozen!', win: 'Ka-boom!',
-      // Locked in ice, the ship can only slide.
-      move(f, e) { f.x += (f.iceX - f.x) * e; f.iceX += clamp(f.goal - f.iceX, -1.6, 1.6); f.pose.roll = .13 * e; }
+    { name: 'Ice barrage', word: 'Frozen!', win: 'Ka-boom!',
+      // Spears break off the rings and land one after another. Every hit freezes more of the ship.
+      lead(f) {
+        const EVERY = 2.8, at = f.landed ? f.held + CAST : f.t, n = Math.floor(at / EVERY);
+        f.hail ??= { n: 0, hits: 0, ice: 0, kick: 0, side: 1 };
+        if (f.hail.n !== n) {
+          Object.assign(f.hail, { n, hits: 0 });
+          Audio.hail();
+        }
+        f.hail.t = at - n * EVERY;
+      },
+      move(f, e, dt) {
+        const h = f.hail, hits = Math.min(SPEARS, 1 + Math.floor((h.t - CAST) / SPEAR_GAP)), struck = hits > h.hits;
+        if (struck) {
+          h.hits = hits;
+          h.kick = 1;
+          h.side = -h.side;
+          burst(f.x, f.y, 9, '#d9f6ff', 1);
+        }
+        h.kick = Math.max(0, h.kick - dt * 5);
+        h.ice += ((h.n ? 1 : hits / SPEARS) - h.ice) * (1 - Math.exp(-dt * 14));
+        // Locked in ice, the ship can only slide.
+        f.iceX += clamp(f.goal - f.iceX, -96 * dt, 96 * dt) + h.side * W * .12 * h.kick * dt;
+        f.x += (f.iceX - f.x) * e;
+        f.pose.roll = .13 * e + h.side * .3 * h.kick;
+        f.pose.y = H * .03 * h.kick;
+        return struck ? .22 : 0;
+      }
     }
   ];
 
@@ -301,13 +344,13 @@
       jolt = .7;
       f.x0 = f.iceX = f.stuck = from;
       burst(f.x, f.y, 18, f.view.accent, 1);
-      words.push({ text: f.attack.word, x: f.x, y: f.y - 150 * U, age: 0, size: clamp(62 * U, 34, 66) });
+      words.push({ text: f.attack.word, x: f.x, y: f.y + (f.attack.wordY ?? -150) * U, age: 0, size: clamp(62 * U, 34, 66) });
       Audio.hurt();
     }
     if (f.landed) {
       f.held += dt;
       f.e = Math.min(1, f.e + dt * 5);
-      f.attack.move(f, f.e, dt);
+      jolt = Math.max(jolt, f.attack.move(f, f.e, dt) || 0);
     }
     f.pose.y += f.muzzle * 9 * U;
     f.v = clamp((f.x - from) / Math.max(dt, .001) / W, -1, 1);
@@ -356,16 +399,15 @@
 
   // Keep the reticle, detection label and lettering crisp above the 3D scene.
   function drawFight(f) {
-    if (f.st.idx === 6 && f.landed) {
-      const w = 128 * U, h = 84 * U, y = f.y;
-      ctx.globalAlpha = f.e;
-      const label = `Spaceship ${Math.min(99, Math.round(61 + f.held * 50))}%`;
-      ctx.font = `700 ${Math.round(clamp(17 * U, 13, 18))}px ui-monospace, monospace`;
+    if (f.st.idx === 6 && f.landed && f.grab.t > .8 && f.grab.t < RELEASE) {
+      const { t, guess } = f.grab, sure = Math.min(97, Math.round(31 + (t - .8) * 130));
+      const w = 128 * U, y = f.y + 90 * U, label = `${guess} ${sure}%`;
+      ctx.font = `700 ${Math.round(clamp(24 * U, 16, 26))}px ui-monospace, monospace`;
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      const lw = ctx.measureText(label).width + 16;
-      ctx.fillStyle = '#73faff'; ctx.fillRect(f.x - w - 3, y - h - 28, lw, 26);
-      ctx.fillStyle = INK; ctx.fillText(label, f.x - w + 5, y - h - 14);
-      ctx.globalAlpha = 1;
+      const lw = ctx.measureText(label).width + 20;
+      ctx.fillStyle = INK; ctx.fillRect(f.x - w - 4, y - 4, lw + 8, 42);
+      ctx.fillStyle = sure > 96 ? YELLOW : '#73faff'; ctx.fillRect(f.x - w, y, lw, 34);
+      ctx.fillStyle = INK; ctx.fillText(label, f.x - w + 10, y + 18);
     }
     if (f.mark) {
       const x = touch ? f.boss.x : aim.x, y = touch ? f.boss.y : aim.y, far = 34 + 12 * (1 - f.mark);

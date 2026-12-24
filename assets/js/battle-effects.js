@@ -244,13 +244,14 @@ window.createBattleEffects = kit => {
 
   // Sweep a beveled profile along moving points. Keep a continuous highlight
   // on the front of the curve even when a bolt runs steeply into the distance.
-  function filament(g,n,c,highlight=bright) {
+  function filament(g,n,c,highlight=bright,band=null) {
     const path=list(n+1,()=>vec()), tris=[], colors=[];
     const profile=[[-1,0],[-.83,.5],[-.31,.92],[.31,.92],[.83,.5],[1,0],[0,-1]];
     const m=profile.length, edge=new T.Color(c), core=new T.Color(highlight);
     const geo=new T.BufferGeometry();
     const coords=new T.Float32BufferAttribute(new Float32Array((n+1)*m*3),3);
     for(let i=0;i<=n;i++) {
+      if (band) core.copy(edge.set(band(i))).multiplyScalar(1.3);
       for(let j=0;j<m;j++) {
         const k=i*m+j, next=i*m+(j+1)%m;
         if (i) tris.push(k-m,k,next,k-m,next,next-m);
@@ -531,53 +532,73 @@ window.createBattleEffects = kit => {
     };
   }
 
-  function tractor(g) {
-    // Offset the cone's cross sections so the beam can lean while the
-    // pickup rings remain horizontal.
-    const segments=32;
-    const indices=[];
-    for(let j=0;j<segments;j++) {
-      const k=(j+1)%segments;
-      indices.push(j,k,j+segments,j+segments,k,k+segments);
-    }
-    const cone=glass(part(g,geometry(new Float32Array(segments*6),indices),cyan,0,0,0,true),.22);
-    cone.frustumCulled=false;
-    const points=cone.geometry.attributes.position;
-    const hoops=list(6,i=>rim(g,i%3?cyan:0xff9036,1,.022,0,true));
-    const scan=node(g),corners=node(scan);
+  function seize(g) {
+    const BANDS=22, REST=.58;
+    const arms=list(3,i=>({
+      // Each band has its own pair of rings, which keeps the colors from blending.
+      draw:filament(g,BANDS*2-1,iron,bright,k=>k>=BANDS*2-4 ? cyan : k&2 ? 0xd9781f : 0x302c49),
+      from:vec(), hold:vec(), x:[-.72,.1,.78][i], turn:i%2?-1:1
+    }));
+    const fan=glass(part(g,geometry(new Float32Array(9)),cyan,0,0,0,true),.24);
+    fan.frustumCulled=false;
+    const sheet=fan.geometry.attributes.position;
+    const scan=node(g), corners=node(scan);
     for(const x of [-1,1]) for (const y of [-1,1]) {
-      box(corners,cyan,x*1.14,y*.84,0,.31,.041,.039,true);
-      box(corners,cyan,x*1.265,y*.71,0,.041,.31,.039,true);
+      box(corners,cyan,x*1.14,y*.84,0,.31,.05,.039,true);
+      box(corners,cyan,x*1.265,y*.71,0,.05,.31,.039,true);
     }
     bake(corners);
-    const stripe=box(scan,0xe6ffff,0,0,0,2.54,.033,.056,true);
-    return ({e,s,t,charge})=>{
-      start.z=-s*3.4;
-      end.copy(player);
-      end.y-=s*.79;
-      end.z+=s*.94;
-      end.lerpVectors(start,end,charge);
-      const width=s*(.22+1.28*charge);
-      for(let i=0;i<segments;i++) {
-        const a=i*tau/segments, u=Math.cos(a), v=Math.sin(a);
-        points.setXYZ(i,start.x+.22*s*u,start.y+.04*s*v,start.z-.22*s*v);
-        points.setXYZ(i+segments,end.x+width*u,end.y+width*.22*v,end.z-width*v);
-      }
-      points.needsUpdate=true;
-      hoops.forEach((ring,i)=>{
-        const k=1-(t*.71+i/hoops.length)%1;
-        ring.position.lerpVectors(start,end,k);
-        size(ring,mix(s*.22,width,k));
-        ring.rotation.x=1.35;
+    const stripe=box(scan,0xe6ffff,0,0,0,2.54,.045,.056,true);
+    const flare=glow(g,cyan), eye=vec();
+    return ({f,s:unit,t,pose})=>{
+      const s=Math.min(unit,pose.s*1.15);
+      const {t:now}=f.grab, held=smooth((now-.3)/.2);
+      const reach=smooth(now/.42)*(1-smooth((now-1.95)/.3));
+      const looking=smooth((now-.75)/.12)*(1-smooth((now-1.85)/.1));
+      eye.copy(start);
+      eye.y+=f.boss.ry*mix(.42,.12,smooth((now-.2)/.2));
+      eye.z+=s*3;
+      arms.forEach(({draw,from,hold,x,turn},i)=>{
+        from.copy(start);
+        from.x+=(i-1)*f.boss.rx*.5;
+        from.y-=f.boss.ry*.05;
+        from.z=-1450;
+        hold.copy(player);
+        hold.x+=x*s;
+        hold.y+=s*.62;
+        draw(reach>.02 ? f.boss.rx*.085 : 0,(p,_,ring)=>{
+          const v=Math.ceil(ring/2)/BANDS*reach;
+          if(v<REST) {
+            const k=v/REST, loose=Math.sin(k*Math.PI);
+            p.lerpVectors(from,hold,k);
+            // Stay behind the shell until clear of its rim.
+            p.z=mix(from.z,hold.z,k*k);
+            p.x+=loose*s*((i-1)*.9+(1-held*.75)*Math.sin(k*7-now*15+i*2)*.7);
+            p.z+=loose*s*.8;
+          } else {
+            const k=(v-REST)/(1-REST), a=k*tau*1.6;
+            p.copy(hold);
+            p.x+=turn*k*s*.6;
+            p.y-=s*.62*(1-Math.cos(a));
+            p.z+=s*.62*Math.sin(a);
+          }
+        },.45);
       });
       scan.position.copy(player);
       scan.position.z+=s*1.54;
-      size(scan,s*e);
-      stripe.position.y=.78*Math.sin(t*5);
+      size(scan,s*looking);
+      const y=.78*Math.sin(t*8);
+      stripe.position.y=y;
+      fan.visible=looking>.02;
+      sheet.setXYZ(0,eye.x,eye.y,eye.z);
+      for(const side of [-1,1])
+        sheet.setXYZ(side<0?1:2,player.x+side*s*1.27*looking,player.y+y*s*looking,player.z+s*1.5);
+      sheet.needsUpdate=true;
+      flare.position.copy(eye);
+      size(flare,s*(.9*looking+1.8*smooth(now/.2)*(1-smooth((now-.25)/.3))));
     };
   }
-
-  function freeze(g) {
+  function hail(g) {
     const ice=node(g),shell=node(ice),cracks=node(ice);
     const outline=[[-1.31,.37],[-.72,.91],[.06,.82],[.84,.99],[1.36,.31],[1.19,-.51],[.57,-.78],[-.51,-.79],[-1.16,-.52]];
     const front=outline.map(([x,y])=>[x*.83,y*.85,.88]);
@@ -612,31 +633,41 @@ window.createBattleEffects = kit => {
       }
     }
     bake(cracks);
-    const flakes=list(18,i=>{
-      const piece=node(g);
-      for (const side of [-1,1])
-        cylinder(piece,i%2?cyan:white,0,side*.108,0,0,.216,.084,false,4).rotation.z=side<0?Math.PI:0;
-      return bake(piece);
+    const spears=list(7,i=>{
+      const spear=node(g);
+      cylinder(spear,0x85ebff,0,.34,0,0,.92,.17,false,5);
+      cylinder(spear,0x2e8df5,0,-.36,0,.17,.48,.06,false,5);
+      cylinder(spear,bright,.05,.3,.14,0,.7,.035,true,4);
+      return {spear:bake(spear),order:i*3%7,rest:vec(),hit:vec(),way:vec()};
     });
-    return ({f,e,s,t,charge})=>{
-      size(ice,e*Math.max(s,ship.scale.x*4.2*1.13));
+    const puff=glow(g,0x9fe9ff);
+    return ({f,s,t})=>{
+      const {t:now,ice:grown,kick}=f.hail;
+      size(ice,mix(.45,1,grown)*smooth(grown*8)*Math.max(s,ship.scale.x*4.2*1.13));
       ice.position.copy(player);
       ice.position.z+=s*.36;
-      ice.rotation.set(.093+.063*Math.sin(t*1.87),.17*Math.sin(t*1.68),.083);
+      ice.rotation.set(.093+.063*Math.sin(t*1.87),.17*Math.sin(t*1.68),.083-f.pose.roll+.13);
       cracks.visible=f.hp===1;
       teeth.forEach((m,i)=>m.scale.y=.65+.59*Math.cos(i*5.5)**2);
-      flakes.forEach((m,i)=>{
-        const k=(i/18+t*.86)%1*charge, a=t*3+i*2.4;
-        m.position.lerpVectors(start,player,k);
-        m.position.x+=Math.cos(a)*s*(.26+1.18*k);
-        m.position.y+=Math.sin(a)*s*.32;
-        m.position.z+=Math.sin(a)*s*1.21;
-        m.rotation.set(t+i,i*3,-a);
-        size(m,s*(.7+.22*Math.sin(t+i)));
+      puff.position.copy(player).z+=s*1.4;
+      size(puff,s*2.1*kick);
+      spears.forEach(({spear,order,rest,hit,way},i)=>{
+        const lands=.45+order*.13, grow=smooth((now-order*.025)/.16);
+        const k=Math.min(1,Math.max(0,(now-lands+.22)/.22)), fly=k*k;
+        const a=Math.PI*(1.08+.84*i/6), x=Math.cos(a)*f.boss.rx, y=Math.sin(a)*f.boss.rx*.3;
+        rest.set(x*.92-y*.39,x*.39+y*.92,0).add(start).z=player.z+s*1.4;
+        hit.set((i-3)*s*.36,(i%2?.5:-.12)*s,s*.75).add(player);
+        way.subVectors(hit,rest).normalize();
+        spear.quaternion.setFromUnitVectors(up,way);
+        // Stop with the tip buried and the shaft standing out.
+        hit.addScaledVector(way,-s*.72);
+        spear.position.lerpVectors(rest,hit,fly);
+        spear.position.y+=(1-k)*s*.07*Math.sin(t*30+i*2);
+        size(spear,s*mix(1.7,1.15,fly)*grow*(1-smooth((now-2.6)/.2)));
+        if(k>0 && k<1) spear.scale.y*=1.9;
       });
     };
   }
-
   // Shots and blasts sit in their own group, so they can be warmed up before the first fight.
   const arms=new T.Group();
   function own(mesh) {
@@ -785,7 +816,7 @@ window.createBattleEffects = kit => {
     };
   }
 
-  const builders=[split,shock,stopTime,gravity,fold,rails,tractor,freeze];
+  const builders=[split,shock,stopTime,gravity,fold,rails,seize,hail];
   const cache=[], bolts=[], blasts=[];
   let current, debris, wave, flashes;
   // Enough for held fire and the final chain of blasts, built once.

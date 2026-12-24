@@ -507,7 +507,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     eye.rotation.x=Math.PI/2;
     cylinder(eye,black,0,0,0,.63,.69,.32);
     cylinder(eye,ice,0,.19,0,.5,.5,.08,true);
-    cylinder(eye,black,0,.25,0,.29,.29,.08);
+    const pupil=cylinder(eye,black,0,.25,0,.29,.29,.08);
     const chains=[];
     for(let i=0;i<9;i++){
       let joint=node(root);
@@ -521,8 +521,12 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       }
       chains.push(chain);
     }
-    return ({a,t})=>{
-      root.rotation.set(.09+.12*Math.sin(t),.7-1.5*a,.14*Math.sin(t*1.3));
+    return ({a,t,fight})=>{
+      const now=fight?.grab?.t ?? 0, looking=smooth((now-.7)/.15)*(1-smooth((now-1.85)/.15));
+      // Rears back before the lash, then leans in for a closer look.
+      const lunge=fight ? .3*smooth((now-.2)/.2)*(1-smooth((now-1.9)/.3))-.22*smooth(now/.12)*(1-smooth((now-.15)/.15)) : 0;
+      pupil.scale.set(1+.45*looking,1,1+.45*looking);
+      root.rotation.set(lunge+.09+.12*Math.sin(t),.7-1.5*a,.14*Math.sin(t*1.3));
       chains.forEach((chain,i)=>chain.forEach((joint,j)=>{
         joint.rotation.z=(j===0?.31:0)+.29*Math.sin(t*2+i*.64-j*.62);
       }));
