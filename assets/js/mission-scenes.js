@@ -823,7 +823,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     }
     const ball=football();
 
-    // An origami bird from the Paper Migration encounter opens into newsprint.
+    // An origami bird from the paper encounter opens into newsprint.
     const origami=group(root);
     function fold(g,color,a,b,d) {
       const geo=new T.BufferGeometry();
@@ -1243,7 +1243,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     });
     const [event,ad]=tickets;
 
-    // The Night Express carries only the mobile event. Ad metrics travel on
+    // The train carries only the mobile event. Ad metrics travel on
     // the gold line above it, independently of the Kafka consumer.
     const train=group(root);
     const cab=[[-.33,-.76],[3.81,-.76],[4.16,-.45],[4.16,-.15],[3.36,.78],[3.01,.96],[-.33,.96]];

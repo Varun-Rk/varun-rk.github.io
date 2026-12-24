@@ -608,7 +608,7 @@
     ()=>warm(effects.prepareArms()),
     ...heavens.children.map(child=>()=>warm(child,heavens)),
     ...scene.children.filter(child=>!child.isLight && child!==ship && child!==earth && child!==launchFilm.set).map(child=>()=>warm(child)),
-    ...window.encounterTitles.flatMap((_,i)=>[()=>warm(encounter?.prepare(i)),()=>warm(effects.prepare(i))])
+    ...Array.from({length:8},(_,i)=>i).flatMap(i=>[()=>warm(encounter?.prepare(i)),()=>warm(effects.prepare(i))])
   ];
   window.VMOrbit={resize,draw,jobs, available: () => !context.isContextLost(), canEncounter: () => !!encounter && !context.isContextLost()};
 })();

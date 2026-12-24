@@ -547,7 +547,6 @@ html:not(.js) :is(.finale-glare, .finale-ring, .finale-white, .finale-line, .fin
 .credits-roll dt {
   grid-column: 1; justify-self: end; max-width: 11em; text-align: right; font: 400 clamp(16px, 1.55vw, 28px)/1.15 var(--hand); opacity: .72;
 }
-.credits-roll .tall { grid-row: span 3; }
 .credits-roll dd { grid-column: 2; margin: 0; font: 400 clamp(23px, 2.7vw, 50px)/1.1 var(--display); letter-spacing: .03em; text-transform: uppercase; }
 .credits-roll dt:not(:first-child), .credits-roll dt:not(:first-child) + dd { margin-top: 4.5vh; }
 .credits-roll small { display: block; margin: .1em 0 .5em; font: 400 clamp(16px, 1.55vw, 28px)/1.15 var(--hand); letter-spacing: 0; text-transform: none; opacity: .72; }

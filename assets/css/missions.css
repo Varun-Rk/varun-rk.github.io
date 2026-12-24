@@ -336,7 +336,7 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
   border: 3px solid var(--ink);
 }
 .encounter-title b {
-  display: block; margin-top: .12em; font: 400 clamp(38px,5.6vw,94px)/1 var(--display);
+  display: block; max-width: 6em; margin-top: .12em; font: 400 clamp(32px,4.2vw,72px)/1 var(--display);
   color: var(--paper); -webkit-text-stroke: .065em var(--ink); paint-order: stroke fill;
   text-shadow: .04em .055em var(--ink), .075em .095em var(--accent);
 }

@@ -677,7 +677,7 @@
       play.className = 'play-encounter';
       play.inert = true;
       play.innerHTML = '<b></b><span></span>';
-      const title = Space.prism ? window.encounterTitles[st.idx] : 'Encounter '+st.code;
+      const title = 'Encounter '+st.code;
       play.querySelector('b').textContent = title;
       play.querySelector('span').textContent = name;
       play.setAttribute('aria-label','Play '+title+' for '+name);

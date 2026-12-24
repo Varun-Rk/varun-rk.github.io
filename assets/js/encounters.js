@@ -1,7 +1,5 @@
 // Flight sequences share the ship's WebGL context. Scroll controls the pass,
 // while small local movements keep each scene alive when the reader stops.
-window.encounterTitles = ['Prism storm','The sky ray','Borrowed time','Gravity well',
-    'Paper migration','The night express','The watcher','Blue giant'];
 window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black, red}) => {
   const tau = Math.PI*2, gold=0xffb339, ice=0x73faff;
   const card = document.createElement('div');
@@ -572,8 +570,8 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       current.root.visible=true;
       card.hidden=false;
       card.innerHTML='<small></small><b></b>';
-      card.firstChild.textContent=i ? st.num+'  /  '+st.label : 'Incoming: blast from the past';
-      card.lastChild.textContent=window.encounterTitles[i];
+      card.firstChild.textContent=i ? st.num : 'Incoming: blast from the past';
+      card.lastChild.textContent=st.label;
       card.style.setProperty('--accent',st.accent);
     }
     const {root,animate}=current;
