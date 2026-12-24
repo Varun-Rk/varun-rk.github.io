@@ -18,8 +18,8 @@
   const film = window.VMLaunch;
   const finale = window.VMFinale;
   const room = window.VMEngineRoom, field = window.VMAsteroidField;
-  // Open flight before each boss, in screens: longest where one mission follows another.
-  const CRUISE = 1.44, CRUISE_AFTER_CHAPTER = .4;
+  // Open flight before each boss and after the launch, in screens: longest where one mission follows another.
+  const CRUISE = 1.44, CRUISE_AFTER_CHAPTER = .4, CRUISE_AFTER_LAUNCH = .8;
   const TIMING = {
     cockpit: { in0: 0, in1: 0, r0: 0, r1: 0.63, out: 0.86 },
     meteor: { in0: IMPACT + 0.01, in1: IMPACT + 0.09, r0: IMPACT + 0.1, r1: 0.85, out: 0.87 },
@@ -137,6 +137,7 @@
       if (st === last) st.h += vh;
       st.gap = 0;
       if (st.type === 'meteor' && !reduce) st.gap = Math.round(vh * (stages[st.i - 1].type === 'meteor' ? CRUISE : CRUISE_AFTER_CHAPTER));
+      if (st.i === 1 && !reduce) st.gap = Math.round(vh * CRUISE_AFTER_LAUNCH);
       st.el.style.height = st.gap + st.h + 'px';
       // Keep native fragment alignment in sync with readPoint on initial load.
       if (st.type === 'chapter' || st.type === 'meteor' || st.type === 'belt' || st.type === 'cargo' || st.id === 'about') st.el.style.scrollMarginTop = (st.top - st.gap - readPoint(st)) + 'px';
@@ -1190,6 +1191,17 @@
     if (scrollY < end || scrollY > end + vh * .5) window.scrollTo({ top: end + 1, behavior: 'instant' });
     return end;
   }
+  // The launch plays itself, so the first flight after it has to hand control back to scrolling.
+  const keepFlying = $('.keep-flying');
+  let movedAt = 0;
+  function promptScroll(y, speed, now) {
+    if (Math.abs(speed) > .02) movedAt = now;
+    const from = stages[1].top - stages[1].gap - 1;
+    const waiting = filming === null && y >= from && y < readPoint(byId('about')) - vh * .3 &&
+      (y < from + vh * .5 || now - movedAt > 1500);
+    keepFlying.classList.toggle('on', waiting);
+  }
+
   // The last scene plays itself once scrolling reaches it. Scrolling back stops it, a click skips it.
   let closing = null, furthest = 0;
   function playFinale(y, scrollY, from, jumped, dt) {
@@ -1375,6 +1387,7 @@
     const rawV = (y - lastY) / dt;
     lastY = y;
     vel = lerp(vel, clamp(rawV, -12, 12), follow(0.15, dt));
+    promptScroll(y, rawV, now);
 
     state.time = now;
     state.progress = clamp(y / maxScroll);
@@ -1486,7 +1499,7 @@
     const inFlight = !reduce && !menu.open && !Battle?.active && !indoors &&
       (active?.type === 'cockpit' || active?.type === 'chapter' || focus < .55);
     const flying = Battle?.active || ['chapter','meteor'].includes(active?.type) || (active?.type === 'cockpit' && !indoors);
-    const adventure = reading || (active?.type === 'cockpit' && indoors) ? 0 : flying ? 1 : active === last && !reduce ? ending.music : .4;
+    const adventure = menu.open || (active?.type === 'cockpit' && indoors) ? 0 : reading ? .4 : flying ? 1 : active === last && !reduce ? ending.music : .4;
     Audio.flight(state.speed, state.slowmo, approach, reading, inFlight ? vel : 0, adventure, !!Battle?.active,
       !reduce && (active?.type === 'cockpit' && active.p >= film.CUT && active.p < film.HIT || active === last && ending.silent));
     if (!reduce && Audio.on) Audio.meter(bars,now);

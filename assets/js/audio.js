@@ -412,10 +412,10 @@
           play('pass',(.68+.47*weight)*Math.min(1,gap/1.9),rate+.16*Math.random());
         }
       }
-      // Carries the reading pages, and the cockpit once the score has played out.
       const piece = fighting && battle.ready ? battle : journey;
       const orchestra = adventure>0 && piece.ready;
-      glow(reading ? .14 : score || orchestra ? 0 : .1,time);
+      // Carries the project menu, and the cockpit once the score has played out. Its chords clash with the orchestra.
+      glow(orchestra ? 0 : reading ? .14 : score ? 0 : .1,time);
       for (const each of [journey,battle]) each.play(each===piece ? adventure*(each===battle ? .75 : 1)*(time<duckUntil ? .75 : 1) : 0,time);
       if (score) {
         const duck = time<duckUntil;

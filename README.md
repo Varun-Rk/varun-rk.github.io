@@ -63,8 +63,8 @@ to make models work on the factory floor.
 | 08 | Process Monitoring for Chemical Manufacturing | Exact phase-change timing (liquid to powder), live at <100ms across three streams |
 
 **How it works** plays at your scrolling speed. A ring fills around the current step
-and finished steps get a checkmark. With sound on, each moment has its own effect. A soft pad
-swells and fades behind it. Choose **Skip** to jump to the end, scroll back to rewind, pick a
+and finished steps get a checkmark. With sound on, each moment has its own effect,
+and the music plays on quietly behind it. Choose **Skip** to jump to the end, scroll back to rewind, pick a
 numbered step to jump to it, or press **Replay** to start over. Drag the model or use the cube button to
 turn it. With reduced motion enabled, nothing is held and the steps show still frames.
 

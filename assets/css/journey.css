@@ -345,6 +345,15 @@ html:has(.menu[open]) { overflow: hidden; }
 }
 .toast.on { opacity: 1; transform: translate(-50%, 0) rotate(-2deg); }
 
+.keep-flying {
+  position: fixed; left: 50%; top: calc(var(--top) + 2vh); z-index: 60; margin: 0;
+  transform: translate(-50%, -20px); opacity: 0; white-space: nowrap;
+  -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill;
+  transition: opacity .3s, transform .3s; pointer-events: none;
+}
+.keep-flying.on { opacity: 1; transform: translate(-50%, 0); }
+html:not(.js) .keep-flying { display: none; }
+
 /* ---------- stages ---------- */
 
 main { position: relative; z-index: 1; }
