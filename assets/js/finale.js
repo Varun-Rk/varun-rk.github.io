@@ -25,7 +25,7 @@
           visible: e < .62,
           size: .28 * mix(1, .82, drift) * (1 + .12 * smooth((e - .38) / .06)) * Math.exp(-3.4 * dive),
           y: mix(mix(.58, .55, drift), .48, smooth(dive * 1.4)),
-          pitch: .95 * smooth((e - .03) / .3), roll: .5 * Math.sin(Math.PI * clamp(e / .42)),
+          pitch: -.2 * smooth((e - .3) / .14), roll: .5 * Math.sin(Math.PI * clamp(e / .42)),
           boost: smooth((e - .39) / .05)
         },
         // Share of the orchestra: a swell into the dive, nothing in the white, then back under the card.
