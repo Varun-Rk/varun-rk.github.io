@@ -97,14 +97,13 @@
           if(here>0. && next<=0.){ mine=i; d=here; over=-next; hub=p-c; }
         }
         if(mine<0.) discard;
-        // Brushed metal: the sheen follows each blade's own curve and slides as the camera moves.
+        // Painted steel: hard glints follow each blade's own curve and slide as the camera moves.
         float grain=atan(hub.y,hub.x);
-        float sheen=pow(.5+.5*cos(grain*2.-2.1+look.x*1.4+look.y),5.);
-        float fine=.5+.5*sin(length(hub)*260.);
-        vec3 c=mix(vec3(.1,.115,.24),vec3(.24,.3,.5),smoothstep(.1,.5,sheen));
-        c=mix(c,vec3(.52,.72,.88),smoothstep(.62,.95,sheen)*.75);
-        c*=.93+.07*fine*(1.-smoothstep(.2,1.,fwidth(length(hub)*260.)));
-        c*=mix(.42,1.,smoothstep(0.,.15,over));
+        float sheen=.5+.5*cos(grain*2.-2.1+look.x*1.4+look.y);
+        vec3 c=mix(vec3(.10,.115,.25),vec3(.19,.235,.44),1.-under(.70,sheen));
+        c=mix(c,vec3(.34,.45,.70),1.-under(.93,sheen));
+        // The next blade throws a hard shadow.
+        c*=mix(1.,.5,under(.07,over));
         c=mix(c,mix(vec3(.45,.6,.8),vec3(1.,.74,.3),smoothstep(.55,.1,r)),under(.02,d));
         c=mix(INK,c,smoothstep(.0,.0+fwidth(d)*1.6,d-.003)*smoothstep(0.,fwidth(over)*2.,over));
         gl_FragColor=vec4(c,1.);

@@ -60,70 +60,26 @@ window.createPortWorlds = ({T, renderer, camera, mesh, group, box, tube, hoop, i
     });
   }
 
-  function fuselage(hull) {
-    const shape = [
-      [-.87,.24],[-.74,.32],[-.59,.36],[-.25,.45],[.12,.47],
-      [.42,.43],[.62,.36],[.68,.34],[.88,.24],[1.03,.14],[1.19,0]
-    ];
-    const point=([y,r],a)=>[sin(a)*r,y,cos(a)*r];
-    facets(hull,face=>{
-      for (let j=0;j<shape.length-1;j++) {
-        const bottom=shape[j], top=shape[j+1];
-        const color=j>=7||j===1 ? red : j===0 ? steel : white;
-        for (let i=0;i<20;i++) {
-          const a=i*tau/20, b=(i+1)*tau/20;
-          face(point(bottom,a),point(bottom,b),point(top,a),color);
-          if (top[1]) face(point(bottom,b),point(top,b),point(top,a),color);
-        }
-      }
-    });
-  }
-
-
-  function rocket() {
-    const course=group(root), hull=group(course);
-    fuselage(hull);
-
-    // Swept stabilizers, with a bevel down the leading edge.
-    for (const side of [-1,1]) {
-      const fin=group(hull);
-      fin.rotation.y=side<0 ? Math.PI : 0;
-      const points=[
-        [.31,-.08,0],[.68,-.49,0],[.77,-1.02,0],[.48,-.8,0],[.27,-.72,0],
-        [.54,-.58,.14],[.54,-.58,-.14]
-      ];
-      const geo=new T.BufferGeometry();
-      geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
-      const faces=[];
-      for (let i=0;i<5;i++) faces.push(i,5,(i+1)%5,i,(i+1)%5,6);
-      geo.setIndex(faces);
-      geo.computeVertexNormals();
-      mesh(fin,geo,red,0,0,0);
-    }
-    const glass=group(hull,0,.14,.425);
-    for (const [r,z,c] of [[.31,0,ink],[.265,.036,gold],[.211,.074,ink],[.17,.1,0x12c8f4]]) {
-      tube(glass,c,0,0,z,r,.055,r,c===0x12c8f4).rotation.x=Math.PI/2;
-    }
-    box(glass,white,.045,.05,.13,.06,.13,.02,true).rotation.z=-.6;
-    for (const x of [-1,0,1]) box(hull,steel,.11*x,-.4,.415,.065,.12,.03);
-    tube(hull,ink,0,-.88,0,.32,.16,.25);
-    tube(hull,gold,0,-.97,0,.33,.06,.33,true);
-    const plume=group(hull,0,-.99);
-    tube(plume,0xff531f,0,-.51,0,.01,1.02,.29,true);
-    tube(plume,0xffcf37,0,-.39,.09,.01,.78,.24,true);
-    tube(plume,0xfff79a,0,-.24,.18,.01,.48,.15,true);
-    const sparks=Array.from({length:6},(_,i) => box(plume,i%2?gold:white,0,0,0,.045,.12,.045,true));
+  // The ship itself, seen from above with its nose along the route.
+  function pilotShip() {
+    const course=group(root), hull=group(course), {ship,flames}=window.buildShip({T,part:mesh,box});
+    ship.rotation.x=Math.PI/2;
+    ship.scale.setScalar(.27);
+    hull.add(ship);
+    const lines=[];
+    ship.traverse(node=>{ if(node.isLineSegments) lines.push(node); });
     return ({x,y,angle,bank,thrust,size},t) => {
       course.position.set(x,-y,138);
-      course.scale.setScalar(size);
+      // At phone size the ink would swallow the paint.
+      const small=size<26;
+      for (const line of lines) line.visible=!small;
+      course.scale.setScalar(small ? size*1.45 : size);
       course.rotation.z=-angle*Math.PI/180;
-      hull.rotation.set(.19+.07*sin(3*t),.26*sin(t*1.6)+bank*.65,0);
-      plume.scale.y=.48+.07*sin(22*t)+.58*thrust;
-      sparks.forEach((p,i) => {
-        const age=(i/6+t*1.6)%1;
-        p.position.set(.3*sin(i*8+age),-.32-1.2*age,.04);
-        p.scale.setScalar(1-age);
-      });
+      hull.rotation.set(-.3+.05*sin(3*t),.14*sin(t*1.6)+bank*.65,0);
+      for (const {mesh:flame,length} of flames) {
+        flame.scale.y=.6+.07*sin(22*t)+.8*thrust;
+        flame.position.z=2.75+length*flame.scale.y/2;
+      }
     };
   }
 
@@ -267,7 +223,7 @@ window.createPortWorlds = ({T, renderer, camera, mesh, group, box, tube, hoop, i
       spoke.rotation.z=tau*i/19;
       tube(spoke,i%2 ? gold : 0xff6f25,0,1.02,-.24,.17,.33+(i%3)*.089,.01,true);
     }
-    // The same red scouts as Mission 02, orbiting their current home.
+    // The same red scouts as Flashback 02, orbiting their current home.
     const fleet=group(world);
     fleet.rotation.set(.35,0,.32,'ZXY');
     const units=Array.from({length:3},()=>{
@@ -290,7 +246,7 @@ window.createPortWorlds = ({T, renderer, camera, mesh, group, box, tube, hoop, i
     };
   }
 
-  const fly=rocket();
+  const fly=pilotShip();
   const worlds=[home,uplink,observatory,vision,refinery,layerFive].map(build=>{
     const body=group(root);
     return {body, animate:build(body)};

@@ -764,6 +764,60 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     S:[15,16,16,14,1,1,30], T:[31,4,4,4,4,4,4],
     U:[17,17,17,17,17,17,14], W:[17,17,17,21,21,21,10], Y:[17,17,10,4,4,4,4]
   };
+  // Arabic, Persian and Urdu headlines, 64 cells wide with 16 hex digits a row.
+  // They are drawn here because joined letters can't be spaced one at a time.
+  const headlines={
+    // Arabic: fashion
+    fashion:'000000000000000e000008000000001e00001800000000200000380000078033000038000007c03f000038000007c018'+
+      '000038000003c00100003800000080030000380000000007000038000000000707e03800080000070fe038001c000007'+
+      '1fc038001c0000073fc038003e001007600038003e003807600038001e003c07e00038001f007e07fcf838000f003e07'+
+      'fff83c000f001e077ff03fffff000e073f803fffff000e077c003fffff00060770003fffff000607e0001fffff000e06'+
+      '8000000000000e040000000000001e000000000000003c000000000001007c000000000631c0fc000000000ffcfff800'+
+      '0000000f787ff00000000002103fe00000000000001fc00000000000000f8000',
+    // Persian: clothing
+    clothing:'0000000018000000000018001c0000000002180008000000000e180012000000007c18003f00000001e0180019000000'+
+      '03c018000000300003e018000000780401f018000040f80e0038181818c0fc0e801e181010c19c07c007181010c18c07'+
+      'ffff1ffff8c1efffffff1fffffc1ffff7ffe1fffffc1ffff3ffe1f8f87c03ffe0000000000000c000000000000001c4c'+
+      '00000000002078ec00000000001ff84400000000000ff018000000000007c01c0000000000000008',
+    // Urdu: fashion
+    fashionUrdu:'000000008000003000000000e000003c00000000e0000038018000004000000801e000011800000003e00003dc000000'+
+      '01c00001cc00003c000000008000007c000000000000006e000000000000c086000000000100e187000202008301e1e3'+
+      '000706018700e1fb200f06018700f0ff400706018300703f40070e038300701fc003ffffffffffff8003ffffffffffff'+
+      '8003ffffffffffff8003f3f83ffffffec003000000000000c00f000000000000e07e000000000000fffc0000000cc000'+
+      '7ff80000001fe0007fe00000000ce0001f00000000004000',
+    // Arabic: technology
+    tech:'02000000000000007700000300660000ff800003c07f011073000007803203b800000001800007fc0040000000000198'+
+      '00c000000003000000c00000000f800000c00000000fc00003c002001019c0040fc003003830e00c184007003830e01e'+
+      '30400780783c601e204007803c3f601e784003801c3fe00f7fc003801c0fe00f7fe003c01c03e0077f7fffffffffffff'+
+      '1e7fffffffffffff003fffffffffffff003fffffffffffff000000000000000000000000000000000000000000000000'+
+      '00004400000000000000e600000000000000ff000000000000006600000000000000000000000000',
+    // Persian: technology
+    techPersian:'0000000000000008000000000020e01c000000000060e00c00000000006040000000000000600008000000002060001c'+
+      '000700007060003e001f0000f860082700390000fc601c63006001819c601c7b40c001c18c600c7f40c001c1ec600c1f'+
+      '00f800c1fc7fffff80fe00c1fc7fffff803e00403c7fffffc00e00c00c3ffffce01c00c018000000f9f801c038000000'+
+      '7ff0c780700000003fc07f3ff00000001e003f1fe000000000001c07c00000000000000000000000',
+    // Urdu: news
+    newsUrdu:'000000000000060000000000000007800000000000000700000000000000030000000000000000000000000000000000'+
+      '0000040000200e000000060000303f8000080e0000703fc000180700803801f0401c0701c03800f8401c0301c018007e'+
+      '800fff01ffffffff800fff00ffffffff800fff007fffffff800fff007fffffffc00c000060000000c0780000c0000000'+
+      'fff86481c1800000ffe07eff81c000007f80667f81c000000c00003f004000000000000c00000000'
+  };
+  function headline(g,word,color,x,y,z,width) {
+    const vertices=[], rows=headlines[word].match(/.{16}/g);
+    rows.forEach((row,j)=>{
+      const bits=[...row].map(d=>parseInt(d,16).toString(2).padStart(4,'0')).join('');
+      const v=rows.length/2-j, b=v-1.04;
+      for(const run of bits.matchAll(/1+/g)) {
+        const a=run.index-32, u=a+run[0].length;
+        vertices.push(a,b,0,u,b,0,u,v,0, a,b,0,u,v,0,a,v,0);
+      }
+    });
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    const type=mesh(g,geo,color,x,y,z,true);
+    type.scale.set(width/64,width/64,1);
+    return type;
+  }
   function letters(g,text,color,x,y,z,width,height) {
     const vertices=[];
     for(let i=0;i<text.length;i++) {
@@ -784,44 +838,24 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
   }
 
   function newsroom() {
-    // Truncate an icosahedron to give the football its twelve black pentagons
-    // and twenty cream hexagons. Reuse the same two meshes throughout the shot.
-    function football() {
-      const ball=group(root), corners=[], dark=[], light=[];
-      const phi=(1+Math.sqrt(5))/2;
-      for(const a of [-1,1]) for(const b of [-phi,phi]) {
-        corners.push(ball.position.clone().set(0,a,b),ball.position.clone().set(a,b,0),ball.position.clone().set(b,0,a));
-      }
-      const cut=(a,b)=>a.clone().lerp(b,1/3).normalize();
-      function panel(vertices,face) {
-        const [a,b,d]=face;
-        if(b.clone().sub(a).cross(d.clone().sub(a)).dot(a)<0) face.reverse();
-        for(let i=2;i<face.length;i++) {
-          for(const p of [face[0],face[i-1],face[i]]) vertices.push(p.x,p.y,p.z);
-        }
-      }
-      corners.forEach((a,i)=>{
-        const near=corners.filter(b=>b!==a && b.distanceToSquared(a)<4.1);
-        const axis=near[0].clone().cross(a), across=a.clone().cross(axis).setLength(axis.length());
-        const angle=b=>Math.atan2(b.dot(axis),b.dot(across));
-        near.sort((b,d)=>angle(b)-angle(d));
-        panel(dark,near.map(b=>cut(a,b)));
-        near.forEach((b,k)=>{
-          const d=near[(k+1)%5];
-          if(i<corners.indexOf(b) && i<corners.indexOf(d)) {
-            panel(light,[cut(a,b),cut(b,a),cut(b,d),cut(d,b),cut(d,a),cut(a,d)]);
-          }
-        });
-      });
-      for(const vertices of [light,dark]){
-        const geo=new T.BufferGeometry();
-        geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-        geo.computeVertexNormals();
-        mesh(ball,geo,vertices===dark?ink:ivory,0,0,0);
-      }
-      return ball;
+    // The dress in the photo leaves the page, lands on the rail and ends up
+    // beside its category. The origin sits at its middle for the spins.
+    const hook=1.22;
+    const dress=group(root), pink=0xff4f9a, plum=0xb52a72;
+    mesh(dress,new T.TorusGeometry(.13,.035,6,14,Math.PI*1.35),gold,0,hook-.13,0,true).rotation.z=-.5;
+    stroke(dress,gold,0,hook-.26,0,.87,0,.07);
+    for(const side of [-1,1]) {
+      stroke(dress,gold,0,.9,side*.5,.72,0,.085);
+      shell(dress,pink,side*.45,.52,0,side>0
+        ? [[-.16,-.14],[.24,-.19],[.3,.02],[.04,.24],[-.16,.24]]
+        : [[-.24,-.19],[.16,-.14],[.16,.24],[-.04,.24],[-.3,.02]],.3);
     }
-    const ball=football();
+    shell(dress,pink,0,0,0,[[-.36,.06],[.36,.06],[.47,.72],[.2,.78],[0,.58],[-.2,.78],[-.47,.72]],.34);
+    shell(dress,pink,0,0,0,[[-.92,-1.12],[.92,-1.12],[.36,.02],[-.36,.02]],.44);
+    for(const x of [-1,0,1]) stroke(dress,plum,x*.17,-.1,x*.52,-1,.235,.055);
+    box(dress,yellow,0,.03,.02,.8,.15,.5,true);
+    box(dress,ivory,0,-1.08,.02,1.84,.1,.48,true);
+    batch(dress);
 
     // An origami bird from the paper encounter opens into newsprint.
     const origami=group(root);
@@ -843,18 +877,26 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     fold(origami,c,[-.08,-.23,1.02],head,[.71,-.4,.78]);
     fold(origami,ivory,[.71,-.4,.78],head,[1.27,.97,1.03]);
     fold(origami,gold,head,[1.86,.81,1.11],[1.21,.86,1.03]);
-    const extras=[red,ice,yellow,0xa680ff].map(color=>memo(root,color));
+    const extras=[[red,'techPersian'],[ice,'newsUrdu'],[yellow,'tech'],[0xa680ff]].map(([color,word])=>{
+      const sheet=memo(root,color);
+      box(sheet,color,0,.42,.1,1.58,.96,.06,true);
+      if(word) headline(sheet,word,ink,0,.42,.15,1.34);
+      else letters(sheet,'NEWS',ink,0,.42,.15,1.3,.5);
+      return sheet;
+    });
     const paper=group(root);
     box(paper,ivory,.09,-.09,-.11,3.87,4.72,.11).rotation.z=-.046;
     box(paper,ivory,0,0,0,3.92,4.8,.16);
     box(paper,ink,0,2.12,.12,3.54,.095,.06,true);
     box(paper,red,0,1.23,.13,3.54,1.26,.07,true);
-    letters(paper,'¡GOL!',ivory,0,1.23,.18,3.28,.88);
-    box(paper,ice,0,.11,.13,3.54,.71,.07,true);
-    letters(paper,'MATCH DAY',ink,0,.11,.18,3.12,.43);
-    box(paper,0x166554,-.72,-1.22,.13,2.08,1.62,.07,true);
-    for(const x of [-1.43,-.76,-.09]) box(paper,0x249666,x,-1.22,.18,.31,1.6,.04,true);
-    for(let i=0;i<5;i++) box(paper,steel,1.11,-.52-i*.33,.12,i===4 ? .85 : 1.25,.145,.05,true);
+    headline(paper,'fashion',ivory,0,1.23,.18,2.16);
+    box(paper,ice,-.92,.06,.13,1.7,.84,.07,true);
+    headline(paper,'clothing',ink,-.92,.06,.18,1.4);
+    box(paper,yellow,.92,.06,.13,1.7,.84,.07,true);
+    headline(paper,'fashionUrdu',ink,.92,.06,.18,1.4);
+    box(paper,0x33246e,-.72,-1.32,.13,2.08,1.6,.07,true);
+    for(const x of [-1.43,-.76,-.09]) box(paper,0x49369a,x,-1.32,.18,.31,1.58,.04,true);
+    for(let i=0;i<5;i++) box(paper,steel,1.11,-.62-i*.33,.12,i===4 ? .85 : 1.25,.145,.05,true);
 
     const cursor=group(root);
     const pointer=new T.BufferGeometry();
@@ -880,25 +922,25 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     box(scanner,ink,0,0,0,4.06,.18,.11,true);
     box(scanner,c,0,0,.08,4.06,.085,.08,true);
     for(const x of [-2,2]) box(scanner,gold,x,0,.11,.31,.39,.34);
-    function ticket(color,text) {
+    function ticket(color,word) {
       const tile=group(root);
       box(tile,ink,0,0,0,3.43,1.56,.27);
       box(tile,color,0,0,.14,3.24,1.37,.13,true);
-      letters(tile,text,ink,0,0,.23,2.94,text.length>6 ? .55 : .86);
+      if(word in headlines) headline(tile,word,ink,0,0,.23,2.16);
+      else letters(tile,word,ink,0,0,.23,2.94,.64);
       return tile;
     }
-    const detected=['ES','EN'].map((text,i)=>{
-      const color=i?ice:red;
-      const tile=ticket(color,i?'MATCH DAY':'¡GOL!');
+    const detected=[['AR','fashion',red],['FA','clothing',ice],['UR','fashionUrdu',yellow]].map(([code,word,color],i)=>{
+      const tile=ticket(color,word);
       const tag=group(i?tile:root,-2.36,0);
       box(tag,ink,0,0,0,1.46,1.07,.23);
       box(tag,color,0,0,.14,1.27,.89,.08,true);
-      letters(tag,text,ink,0,0,.21,.96,.55);
+      letters(tag,code,ink,0,0,.21,.96,.55);
       return {tile,tag};
     });
-    const result=ticket(c,'GOAL!');
+    const result=ticket(c,'FASHION');
 
-    // Only the Spanish ticket docks with the local translation model.
+    // Only the Arabic ticket docks with the local translation model.
     const chip=group(root);
     for(let i=0;i<4;i++){
       const edge=group(chip);
@@ -918,47 +960,38 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       return {wire,bits};
     });
 
-    const goal=group(root);
-    box(goal,ink,0,-1.73,.06,4.59,.3,2.7);
-    box(goal,0x137c62,0,-1.56,.06,4.5,.15,2.6);
-    for(let j=-2;j<=2;j++) box(goal,0x36c276,j*.91,-1.46,.06,.43,.05,2.58,true);
-    box(goal,ivory,0,-1.42,.89,4.18,.053,.09,true);
+    // A boutique rail. Its hangers share one swing when the dress lands.
+    const shop=group(root), rail=1.42;
+    box(shop,ink,0,-1.73,.06,4.59,.3,2.1);
+    box(shop,0x4a2f9c,0,-1.56,.06,4.5,.15,2);
+    box(shop,c,0,-1.62,1.09,4.4,.07,.06,true);
     for(const side of [-1,1]) {
-      box(goal,steel,side*2,0,-.85,.096,2.95,.1);
-      for(let j=-2;j<=2;j++) box(goal,ivory,side*2,.57*j,0,.052,.052,1.74,true);
-      const post=box(goal,ivory,side*2,0,.9,.2,3.09,.21);
-      box(post,red,0,-1.18,0,.21,.49,.22,true);
-      box(goal,ivory,side*2,1.49,0,.15,.15,1.9);
+      tube(shop,steel,side*2.05,0,0,.09,3);
+      tube(shop,ivory,side*2.05,-1.42,0,.21,.12);
+      tube(shop,gold,side*2.05,1.55,0,.16,.17,.11,true);
     }
-    box(goal,ivory,0,1.49,.9,4.23,.21,.21);
-    box(goal,steel,0,1.49,-.85,4.1,.12,.11);
-    for(let j=-4;j<=4;j++) box(goal,ivory,j*.4,1.49,0,.045,.052,1.7,true);
-    const sign=group(goal,0,2.03,.9);
-    box(sign,ink,0,0,0,3.66,.94,.17);
-    letters(sign,'SPORTS',c,0,0,.13,3.16,.57);
-
-    // Adjacent strands share the same deflection. The edge knots stay tied
-    // to the frame while the center stretches with the impact and rebounds.
-    const net=new T.BufferGeometry(), knots=[], strands=[], faces=[];
-    for(let j=0;j<=8;j++) for(let i=0;i<=10;i++){
-      const x=(i-5)*.4, y=(j-4)*.37, v=strands.length/3;
-      strands.push(x-.022,y,0, x+.022,y,0, x,y-.022,0, x,y+.022,0);
-      knots.push((Math.sin(i*Math.PI/10)*Math.sin(j*Math.PI/8))**2);
-      if(j) faces.push(v-44,v-43,v+1, v-44,v+1,v);
-      if(i) faces.push(v-2,v+2,v+3, v-2,v+3,v-1);
-    }
-    const cords=new T.Float32BufferAttribute(strands,3);
-    net.setAttribute('position',cords);
-    net.setIndex(faces);
-    const fabric=mesh(goal,net,ivory,0,0,-.85,true);
-    fabric.material=fabric.material.clone();
-    fabric.material.side=T.DoubleSide;
-    box(goal,glass,0,0,-1.86,4,2.98,.04,true);
+    tube(shop,ivory,0,rail,0,.07,4.1).rotation.z=Math.PI/2;
+    const shirts=[[-1.52,mint],[1.52,yellow]].map(([x,color])=>{
+      const shirt=group(shop,x,rail,0);
+      mesh(shirt,new T.TorusGeometry(.12,.032,6,12,Math.PI*1.35),gold,0,-.05,0,true).rotation.z=-.5;
+      stroke(shirt,gold,0,-.15,0,-.37,0,.06);
+      shell(shirt,color,0,0,0,[[-.36,-1.62],[.36,-1.62],[.36,-.52],[.13,-.36],[-.13,-.36],[-.36,-.52]],.28);
+      for(const side of [-1,1]) shell(shirt,color,side*.39,-.68,0,side>0
+        ? [[-.1,-.2],[.17,-.26],[.2,-.02],[-.1,.23]]
+        : [[-.17,-.26],[.1,-.2],[.1,.23],[-.2,-.02]],.25);
+      box(shirt,ivory,0,-1.02,.16,.72,.13,.03,true);
+      box(shirt,ink,0,-1.22,.16,.72,.07,.03,true);
+      batch(shirt);
+      return shirt;
+    });
+    const sign=group(shop,0,2.13,.1);
+    box(sign,ink,0,0,0,3.86,.94,.17);
+    letters(sign,'FASHION',c,0,0,.13,3.38,.57);
     const streaks=list(3,i=>box(root,i===1?ivory:yellow,0,0,0,1.33-(i%2)*.36,.114,.087,true));
     const cheer=list(12,i=>box(root,[gold,c,ice,ivory][i%4],0,0,0,.126,.34,.093,true));
 
-    // The goal turns into a publisher's scoreboard. A single new segment
-    // lights in Sports and the ball settles beside the matching row.
+    // The rail gives way to the publisher's report. A single new segment
+    // lights in Fashion and the dress settles beside the matching row.
     const board=group(root);
     box(board,ink,0,0,0,8.58,5.06,.57);
     box(board,ivory,0,0,.29,8.34,4.83,.14);
@@ -966,18 +999,18 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       box(board,steel,side*4.34,0,0,.3,4.53,.76);
       box(board,c,side*4.34,0,.41,.17,3.79,.09,true);
     }
-    const rows=['SPORTS','BUSINESS','TECH'].map((name,i)=>{
+    const rows=['FASHION','TECH','NEWS'].map((name,i)=>{
       const row=group(board,0,(1-i)*1.53,.41);
-      const color=[c,yellow,ice][i];
+      const color=[c,ice,yellow][i];
       box(row,glass,0,0,0,8.05,1.38,.14,true);
-      letters(row,name,color,-1.45,0,.15,i===2 ? 1.48 : 2.38,.53);
+      letters(row,name,color,-1.45,0,.15,i ? 1.4 : 2.38,.53);
       const icon=group(row,-3.34,0,.23);
-      if(i===1) {
-        hoop(icon,ivory,.22,.26,.064).rotation.x=0;
-        box(icon,gold,0,0,0,1.02,.68,.31);
-        box(icon,ink,0,0,.17,1.05,.088,.07,true);
-        box(icon,ivory,0,0,.22,.18,.21,.07,true);
-      } else if(i===2) {
+      if(i===2) {
+        box(icon,ivory,0,0,0,.98,.98,.16);
+        box(icon,red,0,.31,.1,.8,.18,.05,true);
+        box(icon,ink,-.21,-.12,.1,.38,.44,.05,true);
+        for(let j=0;j<3;j++) box(icon,steel,.23,.06-j*.18,.1,.35,.08,.05,true);
+      } else if(i===1) {
         for(let j=-1;j<=1;j++){
           box(icon,ivory,0,j*.27,0,1.03,.11,.1,true);
           box(icon,ivory,j*.27,0,0,.11,1.03,.1,true);
@@ -1032,10 +1065,10 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       const scan=smooth(1.05,1.78,t);
       size(scanner,during(t,.93,1.09,1.65,1.83));
       scanner.position.y=2-3.91*scan;
-      paper.localToWorld(anchor.set(-.72,-1.22,.38));
-      ball.position.copy(anchor);
-      size(ball,.67*paper.scale.x);
-      ball.rotation.set(.43,turn+.07*Math.sin(u*3),-.16);
+      paper.localToWorld(anchor.set(-.72,-1.32,.4));
+      dress.position.copy(anchor);
+      size(dress,.62*paper.scale.x);
+      dress.rotation.copy(paper.rotation);
 
       const route=smooth(1.8,2.16,t);
       const load=during(t,1.91,2.2,2.77,3.03);
@@ -1043,18 +1076,18 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       const translated=smooth(2.31,2.56,t);
       const match=smooth(2.79,3.15,t);
       detected.forEach(({tile},i)=>{
-        const emerge=smooth(1.09+i*.178,1.34+i*.178,t);
+        const emerge=smooth(1.09+i*.14,1.34+i*.14,t);
         const hide=i ? smooth(1.77,2.04,t) : smooth(2.74,2.96,t);
         const travel=i ? 0 : route;
         tile.position.set(mix(-.52+2.96*emerge,-3.17,travel)*w,
-          1.03-i*2.04+.86*Math.sin(Math.PI*travel)-i*1.14*hide,1.21);
-        tile.rotation.set(.135,-.14+.37*swivel+.25*travel,.057-.108*i-.13*Math.sin(Math.PI*travel));
-        size(tile,emerge*(1-hide)*(1-.11*travel));
+          1.5-i*1.62-.47*travel+.86*Math.sin(Math.PI*travel)-i*.6*hide,1.21);
+        tile.rotation.set(.135,-.14+.37*swivel+.25*travel,.057-.057*i-.13*Math.sin(Math.PI*travel));
+        size(tile,emerge*(1-hide)*(.94-.05*travel));
       });
       size(chip,load);
       chip.position.set(0,-.15-.13*Math.sin(dock*Math.PI),0);
       chip.rotation.set(.19,turn-.17+.19*dock,-.08+.15*dock);
-      // The ES tag releases from the headline and plugs into the CPU.
+      // The AR tag releases from the headline and plugs into the CPU.
       const {tile,tag}=detected[0];
       const detach=smooth(1.72,1.93,t);
       tile.localToWorld(tag.position.set(-2.36,0,0));
@@ -1080,30 +1113,28 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
 
       const play=during(t,2.94,3.25,3.85,4.16);
       const shot=Math.max(0,Math.min(1,(t-3.24)/.39));
-      const impact=during(t,3.63,3.72,3.72,3.94);
-      const stretch=.84*impact-.13*during(t,3.91,3.98,3.98,4.12);
-      size(goal,play);
-      goal.position.set(2.22*w,-.48,0);
-      goal.rotation.set(.24,turn-.48,.02);
-      if(goal.visible) {
-        knots.forEach((weight,j)=>{
-          for(let k=0;k<4;k++) cords.setZ(j*4+k,-stretch*weight);
-        });
-        cords.needsUpdate=true;
-      }
+      const impact=during(t,3.6,3.68,3.7,3.94);
+      const since=Math.max(0,t-3.63);
+      const swing=.34*Math.exp(-since*6)*Math.sin(since*26);
+      size(shop,play);
+      shop.position.set(2.22*w,-.48,0);
+      shop.rotation.set(.16,turn-.3,.02);
+      shirts.forEach((shirt,i)=>shirt.rotation.set(.35*swing,i?-.5:.5,.8*swing));
       size(sign,1+.11*impact);
       if(t>=2.9) {
-        const lift=smooth(3.01,3.23,t);
-        goal.localToWorld(anchor.set(0,0,-.03-stretch));
-        ball.position.set(-2.66*w,1.12-2.49*lift,1.44).lerp(anchor,shot);
-        ball.position.y+=2.37*shot*(1-shot);
-        ball.position.z+=3.44*shot*(1-shot);
-        size(ball,lift*(.98-.2*shot));
-        ball.scale.z*=1-.095*impact;
-        ball.rotation.set(.42+shot*1.2,turn-1.9*shot,-shot*tau);
+        const lift=smooth(3.01,3.23,t), scale=lift*(1.02+.13*shot);
+        size(dress,scale);
+        dress.rotation.set(mix(.1,shop.rotation.x,shot),turn*(1-shot)+shop.rotation.y*shot-tau*smooth(0,1,shot),
+          -.3*Math.sin(shot*Math.PI)+swing);
+        // Hang from the hook, so the swing pivots on the rail.
+        const pivot=dress.position.clone().set(0,hook*scale,0).applyQuaternion(dress.quaternion);
+        shop.localToWorld(anchor.set(0,rail+.06,0)).sub(pivot);
+        dress.position.set(-2.66*w,1.12-2.49*lift,1.44).lerp(anchor,shot);
+        dress.position.y+=2.37*shot*(1-shot);
+        dress.position.z+=3.44*shot*(1-shot);
       }
       streaks.forEach((dash,i)=>{
-        dash.position.copy(ball.position);
+        dash.position.copy(dress.position);
         dash.position.x-=1.57-.13*Math.abs(i-1);
         dash.position.y+=(i-1)*.33;
         size(dash,during(t,3.26,3.4,3.56,3.66));
@@ -1123,11 +1154,11 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       if(t>3.85) {
         const transfer=smooth(3.85,4.34,t);
         board.localToWorld(anchor.set(-3.34,1.53,.93));
-        ball.position.lerp(anchor,transfer);
-        ball.position.y+=1.96*Math.sin(Math.PI*transfer);
-        ball.position.z+=3.42*Math.sin(Math.PI*transfer);
-        ball.rotation.z+=transfer*tau;
-        size(ball,mix(.78,.55*report,transfer)+.33*Math.sin(Math.PI*transfer));
+        dress.position.lerp(anchor,transfer);
+        dress.position.y+=1.96*Math.sin(Math.PI*transfer);
+        dress.position.z+=3.42*Math.sin(Math.PI*transfer);
+        dress.rotation.y=mix(dress.rotation.y,board.rotation.y,transfer)+transfer*tau;
+        size(dress,mix(1.15,.52*report,transfer)+.2*Math.sin(Math.PI*transfer));
       }
       rows.forEach((row,i)=>row.forEach((bar,j)=>{
         bar.scale.y=.02+.98*smooth(4.03+.028*j+.02*i,4.22+.028*j+.02*i,t);
@@ -1138,7 +1169,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       plus.rotation.x=(1-score)*Math.PI/2;
       if(t<1) label('5 languages',0,3.07,during(t,.32,.49,.82,1));
       else if(t<2) label('Mixed page!',1.95*w,2.82,during(t,1.03,1.2,1.8,2));
-      else if(t<3) label('Spanish to English',0,3.03,during(t,2.12,2.34,2.75,2.96));
+      else if(t<3) label('Arabic to English',0,3.03,during(t,2.12,2.34,2.75,2.96));
       else if(t<4) label('Keyword match!',0,2.93,during(t,3.09,3.26,3.78,4));
       else label('Visits by topic',0,3.04,during(t,4.09,4.23,4.75,4.93));
     };

@@ -221,7 +221,7 @@
       endPan = Math.min(st.overflow, inset + last - visible*.43);
       mount.style.height = Math.ceil(Math.min(vh+180, last+width*.7+90)) + 'px';
 
-      // A cubic with vertical end tangents and linear Y. The rocket can
+      // A cubic with vertical end tangents and linear Y. The ship can
       // follow this exact path without getPointAtLength reads on every frame.
       let path = `M${route[0].x+left} ${first}`;
       for (let i=1; i<route.length; i++) {

@@ -302,7 +302,21 @@ window.createBattleEffects = kit => {
     const forks=list(8,i=>({arc:arc(i%2?0xff554c:cyan,6),a:vec(),b:vec()}));
     const flash=glow(g,cyan), charge=echo(g,0x9ff6ff), at=vec();
     return ({f,s,t,pose})=>{
-      const {shock=0}=f.whip, beat=Math.floor(t*13);
+      const {shock=0}=f.whip, beat=Math.floor(t*13), end=f.death;
+      if (end) {
+        // Its own charge crawls out from the wound to both wingtips.
+        const zap=smooth((end.t-end.STAB)/.05)*(1-smooth((end.t-end.LIMP)/.1)), {rx,ry}=f.boss;
+        flash.position.copy(start).z+=300;
+        size(flash,rx*(1.1+.2*Math.sin(t*31))*zap);
+        charge(player,0,0,0);
+        forks.forEach(({arc,a,b},i)=>{
+          const side=i%2?1:-1, near=.12+.28*Math.floor(i/2), jump=Math.sin(beat*2.3+i*4);
+          a.set(start.x+side*rx*near*.9,start.y+ry*(.35*Math.sin(beat+i)),start.z+600);
+          b.set(start.x+side*rx*(near+.36),start.y+ry*(.55*jump-.15),start.z+640);
+          arc(a,b,s*.055*zap,i+beat);
+        });
+        return;
+      }
       at.copy(player);
       flash.position.copy(at).z+=s*1.23;
       size(flash,s*(1.5+.25*Math.sin(16*t))*shock);
@@ -342,12 +356,13 @@ window.createBattleEffects = kit => {
     const pulse=rim(g,violet,1,.021,0,true);
     const ghost=vec();
     return ({f,e,s,t,w,charge})=>{
-      const tick=f.tick || 0;
+      const end=f.death, broken=end ? smooth((end.t-end.STRIKE)/.12) : 0;
+      const tick=(f.tick || 0)-(end ? 16*smooth((end.t-end.REWIND)/(end.RETURN-end.REWIND)) : 0);
       watch.position.copy(player);
       // The hands need clearance in front of both engines at maximum tilt.
       watch.position.z+=s*1.94;
       watch.rotation.set(.46+.12*Math.sin(t),.32*Math.sin(t*2),-.12);
-      size(watch,charge===1 ? s*(1+.53*(1-e)) : 0);
+      size(watch,charge===1 ? s*(1+.53*(1-e))*(1-broken) : 0);
       hands[0].rotation.z=-tick*tau/12;
       hands[1].rotation.z=1.11+tick*tau/40;
       pulse.position.copy(start);
@@ -357,7 +372,7 @@ window.createBattleEffects = kit => {
         const x=f.ghosts[i];
         ghost.set((x || 0)-w/2,player.y,-110-i);
         const show=x!==undefined && Math.abs(ghost.x-player.x)>s*.39;
-        copy(ghost,show?s*.88:0,.16+i*.085,0);
+        copy(ghost,show?s*.88*(1-broken):0,.16+i*.085,0);
       });
     };
   }
@@ -369,24 +384,29 @@ window.createBattleEffects = kit => {
     const jets=list(3,i=>filament(g,18,[0xff942b,gold,lemon][i],bright));
     // Red-shifted afterimages, replaying where the ship was a moment ago.
     const echoes=[0xff5a2a,0xe0322a,0x9c1f3a].map(c=>echo(g,c).copy);
+    const tail=filament(g,16,0xff942b,bright);
     let past=[], flow=0, before=0;
     return ({f,s,t,charge})=>{
-      const {t:now=0,heat=0,shut=0,blast=0,crush=0,freed}=f.hole || {};
+      const {heat=0,blast=0,crush=0,ride=0,lure=0}=f.hole || {};
       if (t<before) { past=[]; flow=0; }
       flow+=(t-before)*(.7+2.4*heat);
       before=t;
       past.push({t,seen:ship.visible,at:ship.position.clone(),turn:ship.quaternion.clone(),scale:ship.scale.clone()});
-      while (past.length>1 && past[0].t<t-.3) past.shift();
-      const trail=freed ? 0 : smooth((now-.75)/.2)*(1-smooth((now-2)/.3));
+      while (past.length>1 && past[0].t<t-.5) past.shift();
+      const at=age=>past.findLast(p=>p.t<=t-age) || past[0];
+      tail(s*.13*ride,(p,_,i)=>{
+        p.copy(at(i*.026).at);
+        p.z-=30+i*4;
+      },.96);
       echoes.forEach((copy,i)=>{
         const old=past.findLast(p=>p.t<=t-.06*(i+1));
-        copy.visible=trail>.01 && !!old?.seen;
+        copy.visible=ride>.01 && !!old?.seen;
         if (!copy.visible) return;
         copy.position.copy(old.at);
         copy.position.z-=60*(i+1);
         copy.quaternion.copy(old.turn);
         copy.scale.copy(old.scale);
-        for (const m of copy.children) m.material.opacity=trail*(.55-.14*i);
+        for (const m of copy.children) m.material.opacity=ride*(.55-.14*i);
       });
       jets.forEach((jet,i)=>jet(s*(.2-.05*i)*blast,(p,u)=>{
         p.lerpVectors(player,start,u);
@@ -394,9 +414,9 @@ window.createBattleEffects = kit => {
         p.x+=wave;
         p.y+=wave*.4;
       },.6));
-      const draw=(1-shut)*(1-crush)*(now<1.7 ? 1 : smooth((now-2.1)/.6))*(freed ? 0 : 1);
+      const draw=(1-crush)*lure;
       end.copy(player);
-      end.y-=s*.79*(1-smooth((now-.9)/.4));
+      end.y-=s*.79;
       end.z+=s*.8;
       paths.forEach((trace,i)=>{
         const phase=(flow+i/12)%1;
@@ -689,74 +709,128 @@ window.createBattleEffects = kit => {
       size(flare,s*(.9*looking+1.8*smooth(now/.2)*(1-smooth((now-.25)/.3))));
     };
   }
-  function hail(g) {
-    const ice=node(g),shell=node(ice),cracks=node(ice);
-    const outline=[[-1.31,.37],[-.72,.91],[.06,.82],[.84,.99],[1.36,.31],[1.19,-.51],[.57,-.78],[-.51,-.79],[-1.16,-.52]];
-    const front=outline.map(([x,y])=>[x*.83,y*.85,.88]);
-    const back=outline.map(([x,y])=>[x*.9,y*.9,-.67]);
-    const border=outline.map(([x,y])=>[x,y,0]);
-    const faces=[];
-    for(let i=0;i<outline.length;i++) {
-      const j=(i+1)%outline.length;
-      const a=front[i],b=front[j],p=border[i],q=border[j],r=back[i],v=back[j];
-      facet(shell,i%2?0x2e8df5:0x1955ce,p,r,q);
-      facet(shell,0x4edaff,r,q,v);
-      facet(shell,i%2?0x85ebff:0xcbffff,p,q,a);
-      facet(shell,0x4eabf5,a,b,q);
-      rod(shell,bright,a,b,.015,true);
-      rod(shell,cyan,p,q,.025,true);
-      faces.push(...a,...b,.04,.01,1.06);
+  // What the ship is trapped in: a sagging globe of liquid that sets into rock, then bursts
+  // into granules that storm round the ship before the maw draws the powder in.
+  function engulf(g) {
+    const uniforms={clock:{value:0},wrap:{value:0},sway:{value:0},set:{value:0},crack:{value:0}};
+    const globe=new T.Mesh(new T.PlaneGeometry(2.7,2.7),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms,
+      vertexShader:`varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p; uniform float clock,wrap,sway,set,crack;
+        const vec3 ACID=vec3(.62,1.,.08), INK=vec3(.012,.01,.035);
+        vec2 hash(vec2 v){return fract(sin(vec2(dot(v,vec2(127.1,311.7)),dot(v,vec2(269.5,183.3))))*43758.5453);}
+        void main(){
+          float a=atan(p.y,p.x), l=length(p);
+          float wet=.98+.03*sin(a*3.+clock*4.)+.022*sin(a*5.-clock*6.);
+          float r=mix(wet,1.-.07*abs(sin(a*3.5+.6))-.03*abs(sin(a*8.)),set);
+          float d=l-r;
+          if(d>.05) discard;
+          float rim=l/r;
+          vec3 color=mix(vec3(.1,.34,.12),ACID*.8,smoothstep(.55,1.,rim));
+          float alpha=mix(.26,.72,smoothstep(.45,.98,rim));
+          // Tar settles in the bottom and slops from side to side.
+          float level=-.5+.16*sin(p.x*2.6+clock*2.4)+p.x*sway*.55;
+          float tar=1.-smoothstep(level-.012,level+.012,p.y);
+          color=mix(color,vec3(.03,.035,.1),tar*.92); alpha=mix(alpha,.88,tar);
+          float line=1.-smoothstep(.015,.035,abs(p.y-level));
+          color=mix(color,ACID,line); alpha=max(alpha,line);
+          for(int i=0;i<7;i++){
+            float k=float(i), rise=fract(clock*(.35+.06*k)+k*.37);
+            vec2 at=vec2(.62*sin(k*2.4)+.05*sin(clock*5.+k),mix(-.75,.75,rise));
+            float b=abs(length(p-at)-(.035+.03*fract(k*.61)));
+            float ring=(1.-smoothstep(.008,.02,b))*(1.-smoothstep(.7,.85,length(at)));
+            color=mix(color,vec3(.93,1.,.75),ring); alpha=max(alpha,ring*.9);
+          }
+          float shine=step(abs(l-.8*r),.045)*step(abs(a-2.2),.42)+step(length(p-vec2(-.12,.8)),.05);
+          color=mix(color,vec3(1.),min(1.,shine)); alpha=max(alpha,min(1.,shine)*.95);
+          // Sets from the bottom up.
+          float climb=mix(-1.25,1.25,set)+.09*sin(p.x*9.)-p.y;
+          if(set>0. && climb>0.){
+            vec2 v=p*2.9+4., cell=floor(v), id=cell; float near=9., next=9.;
+            for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+              vec2 c=cell+vec2(float(x),float(y)), o=c+.15+.7*hash(c)-v;
+              float q=length(o);
+              if(q<near){next=near;near=q;id=c;} else next=min(next,q);
+            }
+            float seam=(next-near)*.5;
+            vec3 n=normalize(vec3(p/r,sqrt(max(.02,1.-rim*rim)))+vec3((hash(id+7.)-.5)*.9,0.));
+            float lit=dot(n,normalize(vec3(-.5,.7,.52)));
+            color=mix(vec3(.09,.09,.15),vec3(.24,.25,.35),step(.05,lit));
+            color=mix(color,vec3(.5,.53,.64),step(.5,lit));
+            color=mix(color,vec3(.84,.87,.92),step(.86,lit));
+            color=mix(color,INK,step(seam,.03));
+            // Every blow drives the cracks further down from the top.
+            float split=step(length(p-vec2(0.,.95)),crack*2.4);
+            color=mix(color,mix(ACID,vec3(1.,1.,.8),step(seam,.025)),split*step(seam,.03+.05*crack));
+            color=mix(color,vec3(.9,1.,.7),1.-smoothstep(.03,.07,climb));
+            alpha=1.;
+          }
+          float edge=smoothstep(-.05,-.03,d);
+          color=mix(color,INK,edge); alpha=max(alpha,edge);
+          gl_FragColor=vec4(color,alpha*(1.-smoothstep(.02,.045,d))*min(1.,wrap*2.));
+        }`
+    }));
+    g.add(globe);
+
+    const position=[], seed=[], luck=n=>Math.abs(Math.sin(n*12.9898)*43758.5453)%1;
+    for(let i=0;i<900;i++) for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
+      position.push(x,y,0);
+      seed.push(luck(i+1),luck(i+901),luck(i+1801));
     }
-    bake(shell);
-    glass(part(ice,geometry(faces),0x84eaff,0,0,0,true),.34);
-    glass(facet(ice,bright,front[0],front[1],[.12,-.48,1.06],true),.31);
-    glass(facet(ice,bright,front[3],front[4],[.1,-.39,1.06],true),.34);
-    const teeth=list(6,i=>cylinder(ice,i%2?cyan:0x99deff,-.85+i*.36,-.79,.17,.133,.49,0,false,5));
-    for (const chain of [
-      [[-.24,.69],[.06,.17],[-.21,-.05],[.09,-.63]],
-      [[.06,.17],[.5,.016],[.59,.125],[1.08,.05]],
-      [[-.21,-.05],[-.63,-.11],[-1.02,.16]]
-    ]) {
-      for(let i=1;i<chain.length;i++) {
-        const seg=(c,z,w)=>rod(cracks,c,[...chain[i-1],z],[...chain[i],z],w,true);
-        seg(black,1.09,.036);
-        seg(0xdfffff,1.14,.017);
-      }
-    }
-    bake(cracks);
-    const spears=list(7,i=>{
-      const spear=node(g);
-      cylinder(spear,0x85ebff,0,.34,0,0,.92,.17,false,5);
-      cylinder(spear,0x2e8df5,0,-.36,0,.17,.48,.06,false,5);
-      cylinder(spear,bright,.05,.3,.14,0,.7,.035,true,4);
-      return {spear:bake(spear),order:i*3%7,rest:vec(),hit:vec(),way:vec()};
-    });
-    const puff=glow(g,0x9fe9ff);
+    const geo=geometry(position);
+    geo.setAttribute('seed',new T.Float32BufferAttribute(seed,3));
+    const wind={age:{value:0},feed:{value:0},maw:{value:vec()}};
+    const storm=new T.Mesh(geo,new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:wind,
+      vertexShader:`attribute vec3 seed; varying vec3 tint; varying vec2 q; varying float big;
+        uniform float age,feed; uniform vec3 maw;
+        void main(){
+          q=position.xy;
+          // Bursts out, is caught by the whirl, and passes in front of the ship and behind it.
+          float out_=1.-exp(-age*7.), a=seed.x*6.2832+age*(6.+5.*seed.z)*out_;
+          float reach=mix(.5+.5*seed.y,1.15+1.5*seed.y*seed.y,out_);
+          vec3 p=vec3(cos(a)*reach,sin(a)*reach*.42+(seed.z-.5)*1.1*out_,sin(a)*-1.6);
+          p.xy+=normalize(vec2(cos(a),sin(a)))*.7*exp(-age*5.)*out_*seed.z;
+          float pull=smoothstep(0.,1.,(age-.5-.38*seed.z)/.42)*feed;
+          float grind=smoothstep(.25,.75,age-.2*seed.y);
+          big=1.-grind;
+          vec3 path=mix(p,maw+vec3(0.,(seed.x-.5)*.5,0.),pull);
+          path.xy+=sin(pull*3.1416)*vec2(cos(seed.x*6.2832+age*6.),sin(seed.x*6.2832+age*6.))*.45;
+          float gone=max(smoothstep(.9,1.,pull),(1.-feed)*smoothstep(.12,.5,age-.15*seed.z));
+          float size=mix(.035+.06*fract(seed.x*7.3+seed.z),.014+.016*seed.x,grind)*(1.-gone);
+          float roll=seed.z*6.+age*16.*(seed.x-.5);
+          path.xy+=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*position.xy*vec2(1.,.6+.4*seed.x)*size;
+          tint=fract(seed.x*31.7+seed.y*17.3)<.18?vec3(.62,1.,.08):mix(vec3(.3,.32,.43),vec3(.88,.91,.96),step(.45,seed.x));
+          tint=mix(tint,vec3(.75,1.,.3),pull);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(path,1.);
+        }`,
+      fragmentShader:`varying vec3 tint; varying vec2 q; varying float big;
+        void main(){gl_FragColor=vec4(max(abs(q.x),abs(q.y))>.74 && big>.35 ? vec3(.012,.01,.035) : tint,1.);}`
+    }));
+    storm.frustumCulled=false;
+    g.add(storm);
     return ({f,s,t})=>{
-      const {t:now,ice:grown,kick}=f.hail;
-      size(ice,mix(.45,1,grown)*smooth(grown*8)*Math.max(s,ship.scale.x*4.2*1.13));
-      ice.position.copy(player);
-      ice.position.z+=s*.36;
-      ice.rotation.set(.093+.063*Math.sin(t*1.87),.17*Math.sin(t*1.68),.083-f.pose.roll+.13);
-      cracks.visible=f.hp===1;
-      teeth.forEach((m,i)=>m.scale.y=.65+.59*Math.cos(i*5.5)**2);
-      puff.position.copy(player).z+=s*1.4;
-      size(puff,s*2.1*kick);
-      spears.forEach(({spear,order,rest,hit,way},i)=>{
-        const lands=.45+order*.13, grow=smooth((now-order*.025)/.16);
-        const k=Math.min(1,Math.max(0,(now-lands+.22)/.22)), fly=k*k;
-        const a=Math.PI*(1.08+.84*i/6), x=Math.cos(a)*f.boss.rx, y=Math.sin(a)*f.boss.rx*.3;
-        rest.set(x*.92-y*.39,x*.39+y*.92,0).add(start).z=player.z+s*1.4;
-        hit.set((i-3)*s*.36,(i%2?.5:-.12)*s,s*.75).add(player);
-        way.subVectors(hit,rest).normalize();
-        spear.quaternion.setFromUnitVectors(up,way);
-        // Stop with the tip buried and the shaft standing out.
-        hit.addScaledVector(way,-s*.72);
-        spear.position.lerpVectors(rest,hit,fly);
-        spear.position.y+=(1-k)*s*.07*Math.sin(t*30+i*2);
-        size(spear,s*mix(1.7,1.15,fly)*grow*(1-smooth((now-2.6)/.2)));
-        if(k>0 && k<1) spear.scale.y*=1.9;
-      });
+      const {wrap,set,crack,grain}=f.brew;
+      const wide=Math.max(s,ship.scale.x*4.2);
+      globe.visible=wrap>.02;
+      uniforms.clock.value=t;
+      uniforms.wrap.value=wrap;
+      uniforms.sway.value=Math.sin(t*3.4);
+      uniforms.set.value=set;
+      uniforms.crack.value=crack;
+      globe.position.copy(player);
+      globe.position.z+=s*1.6;
+      globe.rotation.z=set*-f.pose.roll;
+      // The rock closes in until the wingtips stick out of it.
+      const r=wide*mix(1.42,.9,set)*mix(.35,1,wrap), slop=.05*Math.sin(t*5)*(1-set);
+      globe.scale.set(r*(1+slop),r*(1-slop),1);
+      storm.visible=grain>0 && grain<1.5;
+      wind.age.value=grain;
+      wind.feed.value=f.death ? 0 : 1;
+      storm.position.copy(player);
+      size(storm,wide);
+      wind.maw.value.copy(start).sub(player).multiplyScalar(1/wide);
+      wind.maw.value.z=-1.6;
     };
   }
   // Shots and blasts sit in their own group, so they can be warmed up before the first fight.
@@ -907,7 +981,7 @@ window.createBattleEffects = kit => {
     };
   }
 
-  const builders=[split,shock,stopTime,gravity,fold,rails,seize,hail];
+  const builders=[split,shock,stopTime,gravity,fold,rails,seize,engulf];
   const cache=[], bolts=[], blasts=[];
   let current, debris, wave, flashes;
   // Enough for held fire and the final chain of blasts, built once.

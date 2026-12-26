@@ -11,9 +11,11 @@
   const CAST = .45; // seconds from the wind-up to the attack landing
   const RELEASE = 1.95; // seconds into a grab when the ship is thrown
   // Seconds into each swallow when the ship starts to fall, vanishes, is thrown out and steadies.
-  const FALL = .9, GONE = 1.4, SPIT = 1.7, STEADY = 2.3, SWALLOW = 2.8;
-  const COLLAPSE = .55;
-  const SPEARS = 7, SPEAR_GAP = .13;
+  const FALL = .95, GONE = 2.2, SPIT = 2.6, STEADY = 3.35, SWALLOW = 3.95;
+  // The prism's end: when its first beam breaks out, the gap to each of the other six, and the pull inwards.
+  const BEAM = .2, BEAM_EVERY = .11, IMPLODE = 1.12;
+  // Seconds into each brew when the liquid sets, when each blow lands, when the rock breaks and when it starts over.
+  const SETS = .95, BLOWS = [1.36, 1.66, 1.98], BREAK = BLOWS[2], BREW = 3.6;
   const GUESSES = ['Forklift', 'Shopping cart', 'Pigeon'];
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const mix = (a, b, k) => a + (b - a) * k;
@@ -55,11 +57,30 @@
   const aim = { x: 0, y: 0, down: false, seen: false, onControl: false };
   const keys = new Set();
 
+  const SPECTRUM = ['#ff2948', '#ff8a1c', '#ffe03a', '#25f08a', '#1cc8ff', '#4a62ff', '#b14dff'];
+  const FLAMES = [YELLOW, '#ff8a1c', '#ff4b3e'];
+
   // The 3D renderer reads the poses below. Input, damage and timing live here.
   const ATTACKS = [
-    { name: 'Refraction', word: 'Split!', win: 'Shattered!',
+    { name: 'Refraction', word: 'Split!', win: 'Lights out!', outro: 1.5, fade: .85, blast: SPECTRUM,
+      death: { BEAM, EVERY: BEAM_EVERY, IMPLODE },
+      // Its own light breaks out of it a colour at a time, then drags it inwards before it blows.
+      die(f, d, crossed) {
+        for (let i = 0; i < 7; i++) {
+          if (!crossed(BEAM + i * BEAM_EVERY)) continue;
+          Audio.leak(i);
+          burst(f.boss.x, f.boss.y, 7, SPECTRUM[i], 1.5, true);
+          return .16 + .05 * i;
+        }
+        if (crossed(IMPLODE)) Audio.implode();
+        if (crossed(IMPLODE + .24)) Audio.hush();
+        if (d.t > IMPLODE) inhale(f, 2);
+        return .1 * clamp(d.t / IMPLODE);
+      },
       // White light crosses to a floating prism, which throws a rainbow over the ship from alternate sides.
-      lead(f) {
+      lead(f, dt) {
+        // Its beam cuts out as it starts to die.
+        if (f.death) { f.ray.u = Math.max(f.ray.u, .72) + dt; return; }
         const EVERY = 2, RUN = 1.7, HIT = RUN * .34;
         const at = f.landed ? f.held + HIT : HIT * clamp(f.t / CAST), n = Math.floor(at / EVERY);
         if (f.ray?.n !== n) {
@@ -76,9 +97,42 @@
         f.pose.y = Math.sin(f.t * 53) * 5 * U * wash;
       }
     },
-    { name: 'Stinger shock', word: 'Zapped!', win: 'Grounded!',
+    { name: 'Stinger shock', word: 'Zapped!', win: 'Grounded!', outro: 1.4, fade: .75, blast: FLAMES, late: true,
+      death: { STAB: .36, LIMP: 1.16 },
+      // Stings itself, fries on its own charge, then drops past the ship on fire.
+      die(f, d, crossed) {
+        const { x, y, rx, ry } = f.boss;
+        if (crossed(.01)) Audio.sting();
+        if (crossed(d.STAB)) {
+          Audio.fry();
+          boom(x, y, 90 * U, '#73faff', .3);
+          burst(x, y, 26, '#73faff', 1.8, true);
+          words.push({ text: 'Oops!', x, y: y - ry - 60 * U, age: 0, size: clamp(62 * U, 34, 66) });
+          return .8;
+        }
+        if (crossed(d.LIMP)) {
+          Audio.plummet();
+          burst(x, y, 16, YELLOW, 1);
+        }
+        if (d.t < d.STAB || d.t > d.LIMP) return 0;
+        if (Math.random() < .35) burst(x + (Math.random() - .5) * 1.6 * rx, y + (Math.random() - .5) * ry, 3, '#73faff', .9, true);
+        return .2;
+      },
+      // Hits the ground somewhere below the screen.
+      after(f, crossed) {
+        if (!crossed(.66)) return 0;
+        const x = clamp(f.x + (f.x > W / 2 ? -1 : 1) * W * .24, W * .15, W * .85);
+        boom(x, H, H * .3, YELLOW, .7);
+        boom(x - W * .1, H * .98, H * .16, '#ff8a1c', .5, .1);
+        boom(x + W * .1, H * .97, H * .18, f.view.accent, .5, .18);
+        for (const c of FLAMES) burst(x, H, 22, c, 2.6, true);
+        shout(f);
+        Audio.explode();
+        return 1;
+      },
       // The tail coils over one wing, then stabs down. Each sting spins the ship once.
-      lead(f) {
+      lead(f, dt) {
+        if (f.death) { f.whip.u += dt * 1.6; return; }
         const EVERY = 1.9, RUN = 1.6, HIT = RUN * .32;
         const at = f.landed ? f.held + HIT : HIT * clamp(f.t / CAST), n = Math.floor(at / EVERY);
         if (f.whip?.n !== n) {
@@ -94,9 +148,54 @@
         f.pose.y = Math.sin(f.t * 31) * 7 * U * f.whip.shock + H * .035 * Math.sin(spin * Math.PI);
       }
     },
-    { name: 'Time stop', word: 'Frozen in time!', win: 'Time’s up!',
+    { name: 'Time stop', word: 'Frozen in time!', win: 'Time’s up!', outro: 1.5, fade: .9, blast: [YELLOW, '#ffb339', '#d391ff'],
+      death: { REWIND: .35, RETURN: .95, STRIKE: 1.17 },
+      // Winds time back to undo both hits. The shots return together, and this time they stick.
+      die(f, d, crossed) {
+        const { x, y } = f.boss, { t, REWIND, RETURN, STRIKE } = d;
+        d.echoes = [];
+        const volley = (u, color, power) => {
+          if (u <= 0 || u >= 1) return;
+          for (const side of [-1, 1]) {
+            const gun = f.gun(side);
+            d.echoes.push({ x: mix(gun.x, x, u), y: mix(gun.y, y, u), a: Math.atan2(y - gun.y, x - gun.x), age: 1, power, color });
+          }
+        };
+        if (crossed(.01)) Audio.freeze();
+        if (crossed(REWIND)) {
+          Audio.rewind();
+          words.push(callout(f, 'Rewind!'));
+        }
+        for (let i = 0; i < 2; i++) {
+          const from = REWIND + .06 + i * .2;
+          volley(1 - (t - from) / .28, i ? f.view.accent : YELLOW, i ? 1 : 1.7);
+          if (crossed(from)) {
+            inhale(f, 12);
+            paint(i + 1);
+          }
+        }
+        if (crossed(RETURN)) {
+          f.muzzle = 1.7;
+          Audio.shot(true);
+        }
+        if (t >= RETURN) volley((t - RETURN) / (STRIKE - RETURN), YELLOW, 2.2);
+        if (crossed(STRIKE)) {
+          paint(0);
+          f.hit = 1;
+          boom(x, y, 150 * U, YELLOW, .3);
+          burst(x, y, 34, YELLOW, 2, true);
+          Audio.hit();
+          return 1;
+        }
+        return t > STRIKE ? .3 : 0;
+      },
+      after(f, crossed) {
+        if (crossed(.03)) Audio.pour();
+        return 0;
+      },
       // The ship only moves on each tick of the clock.
       move(f) {
+        if (f.death) { f.x = f.stuck; return; }
         const tick = Math.floor(f.held / .6);
         if (tick !== f.tick) {
           f.tick = tick;
@@ -107,16 +206,42 @@
         f.x = f.stuck;
       }
     },
-    { name: 'Event horizon', word: 'Stretched!', wordY: 95, win: 'Collapsed!',
-      // Drags the ship in, swallows it, then spits it out on alternate sides.
-      bends: true, collapse: COLLAPSE,
+    { name: 'Event horizon', word: 'Uh-oh!', wordY: 95, win: 'Burp!', outro: 1.5, fade: .75, blast: [PAPER, YELLOW, '#73b8ff', '#d66bff'],
+      death: { GULPS: [.18, .4, .62], SQUEEZE: 1.12 },
+      // Lets go of the ship, then swallows its own rings and the stars nearby until it can't hold them.
+      die(f, d, crossed) {
+        const { t, GULPS, SQUEEZE } = d, h = f.hole, tug = ease(t / .4) * (1 - ease((t - SQUEEZE) / .2));
+        f.pose.y -= H * .03 * tug;
+        f.pose.burn = Math.max(f.pose.burn, 1.4 * tug);
+        h.feed = GULPS.reduce((sum, at) => sum + ease((t - at) / .17), 0) / GULPS.length;
+        h.gulp = GULPS.reduce((sum, at) => sum + Math.sin(Math.PI * clamp((t - at) / .22)), 0);
+        h.strain = ease((t - .8) / .3);
+        inhale(f, t < SQUEEZE ? 2 : 4, t < SQUEEZE ? 3 : 1.2);
+        for (let i = 0; i < GULPS.length; i++) {
+          if (!crossed(GULPS[i])) continue;
+          Audio.gulp(i);
+          inhale(f, 14, 1.6);
+          return .3;
+        }
+        if (crossed(.84)) words.push({ text: 'Too full!', x: f.boss.x, y: Math.max(196, f.boss.y - f.boss.ry - 30 * U), age: .25, size: clamp(58 * U, 32, 62) });
+        if (crossed(SQUEEZE)) Audio.implode();
+        if (crossed(SQUEEZE + .26)) Audio.hush();
+        return .22 * h.strain;
+      },
+      after(f, crossed) {
+        if (!crossed(.01)) return 0;
+        Audio.nova();
+        return 1;
+      },
+      // Whips the ship round the ring, swallows it, then spits it out on alternate sides.
+      bends: true,
       lead(f, dt) {
         const h = f.hole ??= { t: 0, side: 1 };
         h.t += dt;
         // The winning hit makes it let go of the ship before it caves in.
         if (f.dying && !h.freed) {
           h.freed = true;
-          if (h.t < SPIT) spit(f, h.t < FALL ? 1 : .4);
+          if (h.t < SPIT) spit(f, h.t < FALL ? 1 : h.size || .1);
         }
         if (h.t >= SWALLOW) {
           if (f.dying) h.t = SWALLOW;
@@ -126,60 +251,99 @@
           }
         }
         const now = f.hole, { t, freed } = now;
-        now.crush = f.dying ? 1 - f.dying / COLLAPSE : 0;
+        now.crush = f.death ? ease((f.death.t - f.death.SQUEEZE) / .26) : 0;
         now.heat = f.dying ? 1 : t < GONE ? .75 * ease((t - .1) / .8) + .25 * clamp((t - FALL) / (GONE - FALL)) : 1 - ease((t - SPIT) / .8);
-        now.shut = freed ? 0 : ease((t - GONE + .12) / .2) * (1 - ease((t - SPIT) / .2));
+        now.lure = freed ? 0 : t < SPIT ? 1 - ease((t - FALL) / .2) : ease((t - STEADY) / .5);
+        now.ride = freed ? 0 : ease((t - FALL) / .15) * (1 - ease((t - STEADY) / .3));
+        // One gulp as the ship goes down, then it swells until it has to let go.
+        now.gulp = freed ? 0 : 1.4 * Math.sin(Math.PI * clamp((t - GONE) / .16)) + 2 * clamp((t - GONE - .14) / (SPIT - GONE - .14)) ** 2 * (1 - ease((t - SPIT) / .12));
         now.blast = freed || t < SPIT ? 0 : clamp(1 - (t - SPIT) / .6) ** 2;
       },
       move(f, e, dt) {
-        const h = f.hole, { t, side } = h, { x: bx, y: by } = f.boss, reach = H * .16;
+        const h = f.hole, { t, side } = h, { x: bx, y: by, rx } = f.boss, reach = H * .1;
         if (t < FALL) {
-          const pull = ease((t - .2) / .7);
-          f.x += (bx - f.x) * (1 - Math.exp(-dt * 14 * pull));
+          // Full throttle, slipping back a little further with every lurch.
+          const pull = ease((t - .15) / .5), slip = pull * (.72 + .28 * Math.sin(t * 21));
+          f.x += (bx - f.x) * (1 - Math.exp(-dt * 5 * pull));
           Object.assign(f.pose, {
-            y: -reach * pull + Math.sin(f.t * 47) * 4 * U * pull,
-            sx: 1 - .2 * pull, sy: 1 + .4 * pull, grip: pull, burn: 1.6 * pull,
-            roll: Math.atan2(bx - f.x, Math.max(1, f.base - reach - by)) * pull + Math.sin(f.t * 39) * .04 * pull
+            y: -reach * slip + Math.sin(f.t * 47) * 5 * U * pull,
+            sx: 1 - .12 * slip, sy: 1 + .3 * slip, grip: pull, burn: 2.2 * pull,
+            roll: Math.sin(f.t * 39) * .07 * pull + side * .16 * Math.sin(t * 13) * pull
           });
-          return .12 * pull;
+          return .15 * pull;
         }
         if (t < SPIT) {
           const from = h.from ??= { x: f.x - bx, y: f.base - reach - by };
-          const u = clamp((t - FALL) / (GONE - FALL)), fall = u * u, thin = ease(u * 2);
-          const swirl = side * 4.4 * fall, c = Math.cos(swirl), s = Math.sin(swirl);
-          f.x = bx + (from.x * c - from.y * s) * (1 - fall);
+          const u = clamp((t - FALL) / (GONE - FALL)), wide = Math.min(rx * 1.4, W * .36);
+          // A tilted orbit that tightens and speeds up until it falls in.
+          const orbit = u => {
+            const turn = TAU / 4 + side * TAU * 1.6 * (.5 * u + .5 * u * u), far = 1 - ease((u - .62) / .38);
+            const x = Math.cos(turn) * wide * far, y = Math.sin(turn) * wide * .36 * far, join = ease(u / .16);
+            return { x: mix(from.x, x - y * .12, join), y: mix(from.y, y + x * .12, join), near: Math.sin(turn), far };
+          };
+          const at = orbit(u), next = orbit(u + .004), heading = Math.atan2(next.x - at.x, at.y - next.y);
+          const size = h.size = mix(.5, 1.05, (1 + at.near) / 2) * mix(.2, 1, at.far);
+          const stretch = .8 * ease(u / .4) + 4.6 * ease((u - .56) / .26);
+          f.x = bx + at.x;
           Object.assign(f.pose, {
-            y: by + (from.x * s + from.y * c) * (1 - fall) - f.base,
-            sx: (.8 - .45 * thin) * (1 - .8 * fall), sy: (1.4 + 1.5 * thin) * (1 - .95 * fall),
-            roll: Math.atan2(-from.x, from.y) + swirl, grip: 1, burn: 1.6, hide: u === 1
+            y: by + at.y - f.base,
+            // Passes behind the hole on the way round, but goes down in full view.
+            z: at.near < 0 && u < .75 ? -2600 : 0,
+            sx: size / (1 + .3 * stretch), sy: size * (1 + stretch),
+            roll: u < .12 ? heading * ease(u / .12) : heading, grip: 1, burn: 1.2, hide: u === 1
           });
-          if (u < 1 || h.gone) return .15 * (1 - u);
-          h.gone = true;
-          Audio.hush();
-          return .3;
+          if (u < 1) return .1 + .1 * u;
+          if (!h.gone) {
+            h.gone = true;
+            Audio.gulp(1);
+            return .4;
+          }
+          return .3 * clamp((t - GONE) / (SPIT - GONE));
         }
         const thrown = !h.throw;
         if (thrown) {
           spit(f, .1);
           for (const [n, color, power] of [[26, PAPER, 2], [18, f.view.accent, 1.5]]) burst(bx, by, n, color, power, true);
-          boom(bx, by, clamp(f.boss.rx, 100 * U, H * .22), PAPER, .5);
-          words.push({ text: 'Spat out!', x: bx, y: by - 150 * U, age: 0, size: clamp(62 * U, 34, 66) });
+          boom(bx, by, clamp(rx * .5, 60 * U, H * .11), f.view.accent, .26);
+          words.push({ text: 'Ptooey!', x: bx, y: by - 150 * U, age: 0, size: clamp(62 * U, 34, 66) });
           Audio.spit();
         }
         const go = h.throw, u = clamp((t - SPIT) / (STEADY - SPIT)), out = 1 - (1 - u) ** 3;
         const settle = 1 - ease((t - STEADY) / (SWALLOW - STEADY));
         if (u < 1) f.x = mix(go.x, go.to, out);
-        // Swells mid-throw, as if flung past the camera.
-        f.pose.sx = f.pose.sy = mix(go.size, 1, ease(u * 2.5)) * (1 + .35 * Math.sin(u * Math.PI));
-        f.pose.y = (go.y - f.base) * (1 - out) + H * .05 * Math.sin(u * Math.PI);
-        f.pose.roll = -side * 2 * TAU * (1 - out) + Math.sin((t - SPIT) * 16) * .16 * settle * u;
+        // Tumbles up close to the camera, then drops back into place.
+        f.pose.sx = f.pose.sy = mix(go.size, 1, ease(u * 2.5)) * (1 + Math.sin(u * Math.PI));
+        f.pose.y = (go.y - f.base) * (1 - out) + H * .07 * Math.sin(u * Math.PI);
+        f.pose.roll = -side * 1.5 * TAU * (1 - ease(u)) + Math.sin((t - SPIT) * 16) * .16 * settle * u;
         f.pose.grip = settle;
         return thrown ? 1 : 0;
       }
     },
-    { name: 'Origami cyclone', word: 'Folded!', wordY: 155, win: 'Shredded!', outro: .48,
+    { name: 'Origami cyclone', word: 'Folded!', wordY: 155, win: 'Recycled!', outro: 1.55, fade: .72, blast: [PAPER, YELLOW, '#a7f328', '#209e78'],
+      death: { PACK: .5, OPEN: .64, CRUMPLE: 1.16 },
+      // The flock turns on its leader, which unfolds into the sheet it was made from and gets scrunched up.
+      die(f, d, crossed) {
+        const { x, y, rx, ry } = f.boss, { PACK, OPEN, CRUMPLE } = d;
+        if (crossed(.02)) words = [{ text: 'Mutiny!', x, y: Math.max(196, y - ry - 34 * U), age: 0, size: clamp(62 * U, 34, 66) }];
+        for (let i = 0; i < 5; i++) {
+          if (!crossed(.1 + i * .08)) continue;
+          Audio.peck(i);
+          const a = i * 2.4, bx = x + Math.cos(a) * rx * .4, by = y + Math.sin(a) * ry * .4;
+          burst(bx, by, 9, i % 2 ? PAPER : f.view.accent, 1);
+          boom(bx, by, 34 * U, PAPER, .16);
+          return .35;
+        }
+        if (crossed(PACK)) Audio.gust(false);
+        for (let i = 0; i < 2; i++) if (crossed(OPEN + i * .17)) { Audio.crease(i); return .15; }
+        for (let i = 0; i < 3; i++) if (crossed(CRUMPLE + i * .12)) { Audio.scrunch(i); return .3; }
+        return 0;
+      },
+      after(f, crossed) {
+        if (crossed(.01)) Audio.confetti();
+        return 0;
+      },
       hint: hp => hp === HP ? 'the leader to reverse it' : 'again to finish it',
-      // A hit reverses the wind. The second sends the whole flock into its leader.
+      // A hit reverses the wind. The second turns the whole flock against its leader.
       lead(f, dt) {
         const c = f.cyclone ??= { spin: 0, turn: 0, anchor: f.x };
         c.size = Math.min(100 * U, H * .11);
@@ -194,7 +358,7 @@
         }
         c.reverse = c.back ? ease((f.t - c.back) / .32) : 0;
         c.spin += dt * 5.8 * (1 - 2.6 * c.reverse);
-        c.crush = f.dying ? ease(1 - f.dying / this.outro) : 0;
+        c.crush = f.death ? ease(f.death.t / .35) : 0;
         c.fold = ease(((c.back || f.t) - CAST + .04) / .22) * (1 - c.reverse);
       },
       move(f, e, dt) {
@@ -220,9 +384,40 @@
         return snap ? .28 : 0;
       }
     },
-    { name: 'Express lane', word: 'Sideswiped!', win: 'Derailed!',
+    { name: 'Express lane', word: 'Sideswiped!', win: 'Mind the gap!', outro: 1.65, fade: .72, blast: [PAPER, YELLOW, '#20f4af', '#e4472f'],
+      death: { STOP: .36, EACH: .1, TAP: 1.3 },
+      // Knocked backwards until the engine digs in and the carriages concertina. The last one arrives late, and gently.
+      die(f, d, crossed) {
+        const { x, y, rx } = f.boss, { t, STOP, EACH, TAP, wreck } = d, unit = wreck?.unit || rx / 6.4, mid = x + (wreck?.x || 0);
+        if (crossed(.01)) Audio.brakes();
+        if (t < STOP) {
+          for (let i = 0; i < 2; i++) burst(x + (Math.random() - .5) * W * .7, y + unit * .9, 1, i ? YELLOW : PAPER, 1.1, true);
+          return .22;
+        }
+        for (let i = 0; i < 6; i++) {
+          if (!crossed(STOP + EACH * i)) continue;
+          const at = mid + (2.2 - 1.05 * i) * unit;
+          Audio.crunch(i);
+          burst(at, y + unit * (i % 2 ? -.8 : .8), 11, i % 2 ? f.view.accent : YELLOW, 1.5, true);
+          boom(at, y + unit * (i % 2 ? -.9 : .9), unit * .75, i % 2 ? PAPER : YELLOW, .16);
+          return i ? .4 : .7;
+        }
+        if (crossed(TAP)) {
+          Audio.tink();
+          burst(mid - 3.7 * unit, y + .7 * unit, 3, PAPER, .5);
+        }
+        if (crossed(TAP + .06)) Audio.whistle();
+        return t > TAP + .06 ? .3 : 0;
+      },
+      after(f, crossed) {
+        if (crossed(.01)) Audio.boiler();
+        for (let i = 0; i < 3; i++) if (crossed(.22 + i * .17)) Audio.bounce(i);
+        return 0;
+      },
       // Trains charge out of the boss on alternate sides. The first one draws level as the attack lands.
       lead(f) {
+        // A train still on its way backs out again.
+        if (f.death) { f.rush.u = Math.max(0, f.rush.u - f.death.t * .25); return; }
         const EVERY = 1.7, RUN = 1.35, HIT = RUN * .5;
         const at = f.landed ? f.held + HIT : HIT * clamp(f.t / CAST), n = Math.floor(at / EVERY);
         if (f.rush?.n !== n) {
@@ -233,15 +428,65 @@
         f.rush.u = (at - n * EVERY) / RUN;
       },
       move(f, e, dt) {
-        const { u, side } = f.rush, wash = clamp((u - .47) / .05) * clamp((1 - u) / .4);
+        const { u, side } = f.rush, wash = f.death ? 0 : clamp((u - .47) / .05) * clamp((1 - u) / .4);
         f.x = clamp(f.x - side * W * 1.15 * wash * dt, 60 * U, W - 60 * U);
         f.pose.roll = -side * .75 * wash + Math.sin(f.t * 47) * .07 * wash;
         f.pose.y = Math.sin(f.t * 61) * 8 * U * wash;
       }
     },
-    { name: 'Object detection', word: 'Grabbed!', wordY: 95, win: 'Blinded!',
+    { name: 'Object detection', word: 'Grabbed!', wordY: 95, win: 'Oh no.', outro: 1.9, fade: .74, blast: [PAPER, YELLOW, '#ff8438', '#73faff'],
+      death: { SELF: 1, LEGS: 1.16, EACH: .045, CRACK: 1.5 },
+      // Panics and labels everything in sight, then looks at itself.
+      die(f, d, crossed) {
+        const { x, y, rx, ry } = f.boss, tags = d.tags ??= [];
+        const aimed = [
+          [.2, 'Toaster 97%', () => ({ x: f.x, y: f.y, w: Space.ship.s * 2.1, h: Space.ship.s * 1.15 })],
+          [.46, 'Soup 88%', () => {
+            const bar = $('.battle-hp').getBoundingClientRect();
+            return { x: bar.x + bar.width / 2, y: bar.y + bar.height / 2, w: bar.width + 22, h: bar.height + 20 };
+          }],
+          [.72, 'Cat 99%', () => ({ x: W * (W <= 760 ? .27 : .2), y: H * .62, w: 150 * U, h: 120 * U })]
+        ];
+        for (const [i, [at, text, box]] of aimed.entries()) {
+          if (!crossed(at)) continue;
+          tags.push({ at, text, box });
+          const to = box(), far = Math.hypot(to.x - x, to.y - y) || 1;
+          d.look = { x: (to.x - x) / far, y: (to.y - y) / far };
+          Audio.label(i);
+        }
+        if (crossed(d.SELF)) {
+          d.look = { x: 0, y: 0 };
+          d.tags = [{ at: d.SELF, text: 'Target 100%', sure: true, box: () => ({ x: f.boss.x, y: f.boss.y - ry * .42, w: rx * 2.15, h: ry * 1.1 }) }];
+          Audio.denied();
+          return .2;
+        }
+        for (let i = 0; i < 9; i++) {
+          if (!crossed(d.LEGS + d.EACH * i)) continue;
+          Audio.unplug(i);
+          burst(x + rx * .8 * Math.sin(i * 2.4), y + ry * .1, 5, i % 2 ? YELLOW : PAPER, .8, true);
+          return .18;
+        }
+        if (crossed(d.CRACK)) {
+          Audio.dim();
+          burst(x, y - ry * .2, 14, '#73faff', 1.2, true);
+          return .4;
+        }
+        return 0;
+      },
+      after(f, crossed) {
+        if (!crossed(.24)) return 0;
+        Audio.splat();
+        return .7;
+      },
       // Tentacles haul the ship up to the eye, which labels it wrongly and throws it back.
-      lead(f) {
+      lead(f, dt) {
+        if (f.death) {
+          // Lets go of the ship, or drops the idea if it hadn't caught it yet.
+          const g = f.grab;
+          if (g.t < RELEASE) g.t = g.t > .42 ? RELEASE : 2.69;
+          g.t = Math.min(2.69, g.t + dt);
+          return;
+        }
         const EVERY = 2.7, at = f.landed ? f.held + CAST : f.t, n = Math.floor(at / EVERY);
         if (f.grab?.n !== n) {
           f.grab = { n, side: n % 2 ? -1 : 1, guess: GUESSES[n % GUESSES.length] };
@@ -261,33 +506,102 @@
         return thrown ? .35 : 0;
       }
     },
-    { name: 'Ice barrage', word: 'Frozen!', win: 'Ka-boom!',
-      // Spears break off the rings and land one after another. Every hit freezes more of the ship.
-      lead(f) {
-        const EVERY = 2.8, at = f.landed ? f.held + CAST : f.t, n = Math.floor(at / EVERY);
-        f.hail ??= { n: 0, hits: 0, ice: 0, kick: 0, side: 1 };
-        if (f.hail.n !== n) {
-          Object.assign(f.hail, { n, hits: 0 });
-          Audio.hail();
+    { name: 'Meltdown', word: 'Submerged!', win: 'Just a phase.', outro: 1.72, fade: .5, blast: [PAPER, '#9eff14', '#8c93ad', '#448fff'],
+      death: { SET: .42, CRACK: .94, FINE: 1.16, GRAIN: 1.42 },
+      // It boils over, sets hard mid-writhe, cracks finer and finer into granules, and the wind takes the powder.
+      die(f, d, crossed) {
+        const { x, y, rx, ry } = f.boss, { t, SET, CRACK, FINE, GRAIN } = d;
+        if (crossed(.02)) {
+          if (f.brew.wrap > .3) burst(f.x, f.y, 26, '#9eff14', 1.5);
+          Audio.boil();
         }
-        f.hail.t = at - n * EVERY;
+        if (crossed(SET)) Audio.curdle();
+        if (crossed(CRACK) || crossed(FINE)) {
+          Audio.crackle();
+          return .35;
+        }
+        if (crossed(GRAIN)) {
+          burst(x, y, 20, '#9eff14', 1.3);
+          return .4;
+        }
+        if (t < SET) {
+          if (Math.random() < .5) burst(x + (Math.random() - .5) * 1.4 * rx, y + (Math.random() - .5) * ry, 2, '#9eff14', .9);
+          return .16;
+        }
+        return t > CRACK ? .14 : 0;
+      },
+      after(f, crossed) {
+        if (crossed(.14)) Audio.scatter();
+        return 0;
+      },
+      // The ship goes through every phase: swallowed in liquid, set in rock, hammered into granules,
+      // then the powder is sucked into the maw to charge the next round.
+      lead(f, dt) {
+        const b = f.brew ??= { n: 0, t: 0, was: 0, wrap: 0, x: f.x, drop: 0, kick: 0, side: 1 };
+        b.was = b.t;
+        if (f.death) {
+          if (b.t < BREAK) b.t = b.t > CAST ? BREAK : BREW;
+          b.t += dt;
+          Object.assign(b, { hold: 0, set: 0, feed: 0, slam: [0, 0], grain: b.t - BREAK });
+          return;
+        }
+        const at = f.landed ? f.held + CAST : f.t, n = Math.floor(at / BREW);
+        if (b.n !== n) {
+          b.n = n;
+          b.was = 0;
+          Audio.engulf();
+        }
+        const t = b.t = at - n * BREW;
+        b.hold = ease((t - .24) / .2) * (1 - ease((t - SETS) / .18));
+        b.set = t < BREAK ? clamp((t - SETS) / .26) : 0;
+        b.crack = BLOWS.filter(blow => t >= blow).length / BLOWS.length;
+        // One limb, then the other, then both.
+        b.slam = [0, 1].map(limb => Math.max(...BLOWS.map((blow, i) => {
+          if (i < 2 && i !== limb) return 0;
+          return t < blow ? clamp(1 - (blow - t) / .13) ** 2 : 1 - ease((t - blow - .05) / .2);
+        })));
+        b.grain = t - BREAK;
+        b.feed = ease((t - BREAK - .5) / .25) * (1 - ease((t - BREAK - 1.2) / .2));
       },
       move(f, e, dt) {
-        const h = f.hail, hits = Math.min(SPEARS, 1 + Math.floor((h.t - CAST) / SPEAR_GAP)), struck = hits > h.hits;
-        if (struck) {
-          h.hits = hits;
-          h.kick = 1;
-          h.side = -h.side;
-          burst(f.x, f.y, 9, '#d9f6ff', 1);
+        const b = f.brew, held = !f.death && b.t >= CAST && b.t < BREAK, crossed = at => b.was < at && b.t >= at;
+        b.wrap = held ? b.wrap + (1 - b.wrap) * (1 - Math.exp(-dt * 13)) : 0;
+        b.kick *= Math.exp(-dt * 9);
+        let jolt = 0;
+        if (crossed(CAST)) {
+          b.x = f.x;
+          burst(f.x, f.y, 12, '#9eff14', 1);
+          jolt = .3;
         }
-        h.kick = Math.max(0, h.kick - dt * 5);
-        h.ice += ((h.n ? 1 : hits / SPEARS) - h.ice) * (1 - Math.exp(-dt * 14));
-        // Locked in ice, the ship can only slide.
-        f.iceX += clamp(f.goal - f.iceX, -96 * dt, 96 * dt) + h.side * W * .12 * h.kick * dt;
-        f.x += (f.iceX - f.x) * e;
-        f.pose.roll = .13 * e + h.side * .3 * h.kick;
-        f.pose.y = H * .03 * h.kick;
-        return struck ? .22 : 0;
+        if (f.death) {
+          b.drop *= Math.exp(-dt * 6);
+          f.pose.y = b.drop;
+          return 0;
+        }
+        if (crossed(SETS)) Audio.curdle();
+        BLOWS.forEach((blow, i) => {
+          if (!crossed(blow)) return;
+          b.side = i % 2 ? -1 : 1;
+          b.kick = 1;
+          Audio.pound(i);
+          burst(f.x - b.side * 30 * U, f.y - 40 * U, 10 + 8 * i, i % 2 ? '#8c93ad' : PAPER, 1.3 + .4 * i);
+          burst(f.x, f.y - 30 * U, 6, '#9eff14', 1.6, true);
+          jolt = .4 + .2 * i;
+        });
+        if (crossed(BREAK + .5)) Audio.slurp();
+        // Afloat it can be nudged. Set in rock it drops like a stone.
+        const loose = 1 - b.set;
+        b.x = clamp(b.x + loose * clamp(f.goal - b.x, -W * .12 * dt, W * .12 * dt) + b.side * b.kick * W * .1 * dt, 90 * U, W - 90 * U);
+        if (held) f.x += (b.x - f.x) * e;
+        const sink = held ? H * (b.set ? .035 : -.05 * ease((b.t - CAST) / .4)) : 0;
+        b.drop += (sink - b.drop) * (1 - Math.exp(-dt * (b.set ? 16 : 7)));
+        // The storm throws it about until the maw takes the powder.
+        const storm = b.grain > 0 ? 1 - ease((b.grain - .45) / .4) : 0;
+        f.pose.roll = b.wrap * loose * .6 * Math.sin(f.t * 3.4) + .16 * b.set + b.side * .34 * b.kick + storm * .42 * Math.sin(b.grain * 13);
+        f.pose.y = b.drop + H * .035 * b.kick + storm * H * .018 * Math.sin(b.grain * 21);
+        f.pose.sx = 1 + .07 * b.wrap * loose * Math.sin(f.t * 7);
+        f.pose.sy = 2 - f.pose.sx;
+        return Math.max(jolt, storm * .1);
       }
     }
   ];
@@ -295,10 +609,10 @@
   /* ---------- fight ---------- */
 
   // grip holds off the steering bank. burn lengthens the engine flames.
-  const restPose = () => ({ y: 0, sx: 1, sy: 1, roll: 0, hide: false, grip: 0, burn: 0 });
+  const restPose = () => ({ y: 0, z: 0, sx: 1, sy: 1, roll: 0, hide: false, grip: 0, burn: 0 });
 
   function spit(f, size) {
-    const h = f.hole, to = clamp(f.boss.x + h.side * W * .26, 70 * U, W - 70 * U);
+    const h = f.hole, to = clamp(f.boss.x + h.side * W * .19, 70 * U, W - 70 * U);
     h.t = Math.max(h.t, SPIT);
     h.throw = { x: f.x, y: f.y, to, size };
     f.goal = to;
@@ -338,10 +652,10 @@
     Audio.attack(st.idx);
   }
 
-  function paint() {
-    $('.battle-hp i').style.transform = `scaleX(${Math.max(0, fight.hp / HP)})`;
-    const hint = fight.attack.hint?.(fight.hp) || 'the boss to break free';
-    $('.battle-hint').textContent = fight.cyclone && !fight.hp ? 'Direct hit!' : (touch ? 'Tap ' : 'Click ') + hint;
+  function paint(hp = fight.hp) {
+    $('.battle-hp i').style.transform = `scaleX(${Math.max(0, hp / HP)})`;
+    const hint = fight.attack.hint?.(hp) || 'the boss to break free';
+    $('.battle-hint').textContent = !hp ? 'Direct hit!' : fight.death ? 'Wait, what?' : (touch ? 'Tap ' : 'Click ') + hint;
     if (fight.cyclone && fight.hp < HP) hud.style.setProperty('--acc', YELLOW);
   }
 
@@ -379,16 +693,23 @@
     const { x, y, rx } = f.boss;
     for (const [n, c] of [[34, f.view.accent], [22, PAPER], [18, YELLOW]]) burst(x, y, n, c, 1.9);
     burst(x, y, 26, YELLOW, 2.6, true);
-    boom(x, y, clamp(rx * 1.1, 110 * U, H * .27), f.view.accent, .7);
+    boom(x, y, clamp(rx * 1.1, 110 * U, Math.min(H * .25, W * .3)), f.view.accent, f.attack.blast ? .38 : .7);
+    for (const c of f.attack.blast || []) burst(x, y, 9, c, 2.7, true);
     // Smaller blasts ripple across the wreck.
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < (f.attack.blast ? 0 : 5); i++) {
       const a = i * 2.4, r = .5 + .12 * i;
       boom(x + Math.cos(a) * rx * r, y + Math.sin(a) * f.boss.ry * r, rx * (.7 - .07 * i), i % 2 ? YELLOW : f.view.accent, .45, .08 + i * .08);
     }
     if (f.landed) burst(f.x, f.y, 24, f.st.idx === 7 ? '#d9f6ff' : f.view.accent, 1.1);
-    words = [{ text: f.attack.win, x, y, age: 0, size: clamp(rx * .5, 56, 130) }];
+    words = [];
+    if (!f.attack.late) shout(f);
     Audio.explode();
     f.done(true);
+  }
+
+  // Sits where the health bar was, clear of the wreck.
+  function shout(f) {
+    words.push({ text: f.attack.win, x: W / 2, y: clamp(H * .15, 84, 126), age: 0, size: clamp(66 * U, 40, 66) });
   }
 
   // Both wingtip cannons fire together and cross at the target. The pair counts as one hit.
@@ -419,6 +740,15 @@
     if (sparks.length > 260) sparks.splice(0, sparks.length - 260);
   }
 
+  // Streaks falling into the boss.
+  function inhale(f, n, far = 1.2) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, r = f.boss.rx * (far + Math.random()), life = .3;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      sparks.push({ x: f.boss.x + x, y: f.boss.y + y, vx: -x / life * 1.25, vy: -y / life * 1.25, r: (3 + Math.random() * 5) * U, color: i ? f.view.accent : PAPER, age: 0, life, spin: a, streak: true });
+    }
+  }
+
   // Distance from the middle of the boss, where 1 is its outline.
   const reachOf = (f, x, y) => Math.hypot((x - f.boss.x) / f.boss.rx, (y - f.boss.y) / f.boss.ry);
 
@@ -434,9 +764,9 @@
     paint();
     if (f.hp <= 0) {
       // Hold on the last hit for a beat before the boss goes up.
-      f.dying = f.attack.collapse || f.attack.outro || .2;
+      f.dying = f.attack.outro || .2;
       f.stop = .13;
-      if (f.attack.collapse) Audio.implode();
+      if (f.attack.death) f.death = { t: 0, ...f.attack.death };
     } else {
       f.finisher = true;
       f.stop = .06;
@@ -471,7 +801,7 @@
     if (!f.landed && f.t >= CAST) {
       f.landed = true;
       jolt = .7;
-      f.x0 = f.iceX = f.stuck = from;
+      f.x0 = f.stuck = from;
       burst(f.x, f.y, 18, f.view.accent, 1);
       words.push(callout(f, f.attack.word));
       Audio.hurt();
@@ -521,17 +851,15 @@
     bolts = bolts.filter(b => !b.dead);
 
     // A wounded boss throws off embers.
-    if (f.finisher && (f.ember += dt) > .16) {
+    if (f.finisher && !f.death && (f.ember += dt) > .16) {
       f.ember = 0;
       const a = Math.random() * TAU, r = Math.random() * .6;
       burst(f.boss.x + Math.cos(a) * f.boss.rx * r, f.boss.y + Math.sin(a) * f.boss.ry * r, 3, YELLOW, .45);
     }
-    if (f.dying && f.attack.collapse) {
-      for (let i = 0; i < 3; i++) {
-        const a = Math.random() * TAU, r = f.boss.rx * (1.2 + Math.random()), life = .3;
-        const x = Math.cos(a) * r, y = Math.sin(a) * r;
-        sparks.push({ x: f.boss.x + x, y: f.boss.y + y, vx: -x / life * 1.25, vy: -y / life * 1.25, r: (3 + Math.random() * 5) * U, color: i ? f.view.accent : PAPER, age: 0, life, spin: a, streak: true });
-      }
+    if (f.death) {
+      const before = f.death.t;
+      f.death.t += dt;
+      jolt = Math.max(jolt, f.attack.die(f, f.death, at => before < at && f.death.t >= at) || 0);
     }
     if (f.dying && (f.dying -= dt) <= 0) finish(true);
     return jolt;
@@ -539,17 +867,36 @@
 
   function stroke(width, color) { ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(); }
 
+  // A detection label, yellow once it is certain.
+  function plate(text, x, y, sure) {
+    ctx.font = `700 ${Math.round(clamp(24 * U, 16, 26))}px ui-monospace, monospace`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const width = ctx.measureText(text).width + 20;
+    x = clamp(x, 8, W - width - 8);
+    y = Math.min(y, H - 46);
+    ctx.fillStyle = INK; ctx.fillRect(x - 4, y - 4, width + 8, 42);
+    ctx.fillStyle = sure ? YELLOW : '#73faff'; ctx.fillRect(x, y, width, 34);
+    ctx.fillStyle = INK; ctx.fillText(text, x + 10, y + 18);
+  }
+
   // Keep the reticle, detection label and lettering crisp above the 3D scene.
   function drawFight(f) {
     if (f.st.idx === 6 && f.landed && f.grab.t > .8 && f.grab.t < RELEASE) {
       const { t, guess } = f.grab, sure = Math.min(97, Math.round(31 + (t - .8) * 130));
-      const w = 128 * U, y = f.y + 90 * U, label = `${guess} ${sure}%`;
-      ctx.font = `700 ${Math.round(clamp(24 * U, 16, 26))}px ui-monospace, monospace`;
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      const lw = ctx.measureText(label).width + 20;
-      ctx.fillStyle = INK; ctx.fillRect(f.x - w - 4, y - 4, lw + 8, 42);
-      ctx.fillStyle = sure > 96 ? YELLOW : '#73faff'; ctx.fillRect(f.x - w, y, lw, 34);
-      ctx.fillStyle = INK; ctx.fillText(label, f.x - w + 10, y + 18);
+      plate(`${guess} ${sure}%`, f.x - 128 * U, f.y + 90 * U, sure > 96);
+    }
+    for (const { at, text, box, sure } of f.death?.tags || []) {
+      const { x, y, w, h } = box(), grow = 1 + .5 * (1 - ease((f.death.t - at) / .12));
+      const wide = w * grow / 2, tall = h * grow / 2, arm = Math.min(wide, tall) * .5;
+      ctx.beginPath();
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        ctx.moveTo(x + sx * (wide - arm), y + sy * tall);
+        ctx.lineTo(x + sx * wide, y + sy * tall);
+        ctx.lineTo(x + sx * wide, y + sy * (tall - arm));
+      }
+      ctx.lineJoin = 'miter';
+      stroke(9, INK); stroke(4, sure ? YELLOW : '#73faff');
+      plate(text, x - wide, y + tall + 8, sure);
     }
     if (f.mark) {
       const x = touch ? f.boss.x : aim.x, y = touch ? f.boss.y : aim.y, far = 34 + 12 * (1 - f.mark);
@@ -600,7 +947,7 @@
       ctx.font = `${Math.round(w.size)}px Bangers, Impact, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       // Stay clear of the route dots on the right.
-      const right = W - (W <= 760 ? 52 : 80), width = ctx.measureText(w.text).width + 24;
+      const right = W - (W <= 760 ? 52 : 80), width = ctx.measureText(w.text).width * pop + 24;
       const fit = Math.min(1, right / width), half = width * fit / 2;
       ctx.translate(clamp(w.x, half, right - half), w.y); ctx.rotate(-.07); ctx.scale(pop * fit, pop * fit);
       ctx.lineJoin = 'round'; ctx.lineWidth = w.size * .16; ctx.strokeStyle = INK;
@@ -649,7 +996,7 @@
     get view() { return fight; },
     get effects() {
       if (!fight && !sparks.length && !booms.length) return null;
-      return { bolts, sparks, booms, unit: U, charge: fight ? clamp(fight.t / CAST) : 0 };
+      return { bolts: fight?.death?.echoes || bolts, sparks, booms, unit: U, charge: fight ? clamp(fight.t / CAST) : 0 };
     },
     // The brightest explosion right now, for whatever it should light up.
     get glare() {
@@ -665,8 +1012,11 @@
     start, cancel,
     update(ms) {
       if (busy()) return step(seconds(ms));
-      if (fight && (fight.k -= seconds(ms) * 1.4) <= 0) fight = null;
-      return 0;
+      if (!fight) return 0;
+      const f = fight, before = 1 - f.k;
+      f.k -= seconds(ms) * (f.attack.fade || 1.4);
+      if (f.k <= 0) fight = null;
+      return f.attack.after?.(f, at => before < at && 1 - f.k >= at) || 0;
     },
     // The first words drawn in a font stall for its glyphs, so draw some before the fight.
     prepare() {

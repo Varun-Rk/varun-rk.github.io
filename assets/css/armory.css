@@ -32,7 +32,7 @@ html:not(.js) .armory-guide { display: none; }
   display: flex; align-items: center; justify-content: center; gap: 7px;
   background: #110f25; border: 1px solid #797491; border-radius: 4px;
   min-height: 42px; min-width: 102px;
-  cursor: pointer; font: 600 14px/1 system-ui, sans-serif;
+  cursor: pointer; font: 400 17px/1 var(--hand); letter-spacing: .03em;
 }
 .armory-controls span { color: var(--lime); font: 700 19px/1 system-ui; }
 .armory-controls button:is(:hover,:focus-visible) { background: #353154; border-color: var(--lime); }
@@ -113,7 +113,7 @@ html:not(.js) .armory-guide { display: none; }
 .rounds {
   display: flex; flex-wrap: wrap; align-content: start; gap: 7px 8px;
   margin: 0; padding: 14px 13px;
-  font: 560 clamp(13px, 1.02vw, 15px)/1.28 system-ui, sans-serif;
+  font: 400 clamp(15px, 1.2vw, 18px)/1.15 var(--hand); letter-spacing: .02em;
 }
 .rounds li { display: flex; min-width: 0; }
 .rounds li:not([data-missions]), .rounds button, html:not(.js) .rounds li {
@@ -145,11 +145,11 @@ html:not(.js) .armory-guide { display: none; }
   container-type: inline-size;
   margin-top: auto; padding: 0 14px;
   border-top: 1px solid #443e60; color: var(--light); background: #14112a;
-  font: 670 14px/1.18 system-ui, sans-serif;
+  font: 400 17px/1.1 var(--hand); letter-spacing: .02em;
 }
 .rack-links span { margin-right: auto; min-width: 0; color: var(--paper); overflow-wrap: anywhere; }
 .rack-links a { line-height: 40px; white-space: pre; text-decoration: none; }
-.rack-links a::before { content: 'Mission '; }
+.rack-links a::before { content: 'Flashback '; }
 .rack-links a::after { content: ' ↗'; }
 .rack-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
 @container (min-width: 365px) {

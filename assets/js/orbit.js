@@ -17,8 +17,7 @@
   const scene = new T.Scene(), heavens = new T.Scene();
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
   camera.position.z = 5000;
-  const ship = new T.Group();
-  scene.add(ship, new T.HemisphereLight(0xfffaff, 0x6772bb, 1.7));
+  scene.add(new T.HemisphereLight(0xfffaff, 0x6772bb, 1.7));
   function light(color, intensity, x, y, z) {
     const lamp = new T.DirectionalLight(color, intensity);
     lamp.position.set(x, y, z);
@@ -66,93 +65,14 @@
   function box(parent, color, x, y, z, w, h, d, glow) {
     return part(parent, new T.BoxGeometry(w,h,d), color,x,y,z,glow);
   }
-  // Join cross sections along the longitudinal axis, from nose to tail.
-  function fairing(color, sections) {
-    const vertices = [];
-    let previous;
-    for (const [z,w,h,y] of sections) {
-      const ring = [[-1,0],[-.62,1],[.62,1],[1,0],[.65,-1],[-.65,-1]]
-        .map(([u,v]) => [u*w,y+v*h,z]);
-      if (previous) for (let i=0;i<6;i++) {
-        const j=(i+1)%6;
-        vertices.push(...previous[i],...ring[i],...ring[j],...previous[i],...ring[j],...previous[j]);
-      }
-      previous = ring;
-    }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geometry.computeVertexNormals();
-    return part(ship,geometry,color,0,0,0);
-  }
-  fairing(white,[[-4.6,.01,.01,0],[-2.7,.48,.32,0],[-.3,.98,.58,0],[1.7,.86,.54,0],[2.54,.48,.35,0],[2.55,0,0,0]]);
-  fairing(red,[[-4.64,0,0,0],[-3.4,.34,.23,0]]);
-  fairing(black,[[-3,0,0,.22],[-1.4,.55,.45,.45],[-.52,.52,.46,.5],[.18,0,0,.5]]);
-  fairing(0x118db7,[[-2.82,0,0,.28],[-1.4,.49,.44,.49],[-.58,.45,.44,.55],[-.27,0,0,.58]]);
-  fairing(red,[[-.55,.46,.46,.53],[.36,.56,.32,.43],[1.8,.28,.12,.52]]);
-  box(ship,black,0,.51,1.85,.55,.22,1.18);
-  const flames = [];
-  const exhaust = [];
-  function burns(mesh, boosted) {
-    mesh.material = mesh.material.clone();
-    exhaust.push({ color: mesh.material.color, calm: mesh.material.color.clone(), boosted: new T.Color(boosted) });
-    return mesh;
-  }
+  const { ship, flames, burners } = window.buildShip({ T, part, box });
+  scene.add(ship);
+  const exhaust = burners.map(({ mesh, boosted }) => {
+    const { color } = mesh.material = mesh.material.clone();
+    return { color, calm: color.clone(), boosted: new T.Color(boosted) };
+  });
   function heatExhaust(heat) {
     for (const { color, calm, boosted } of exhaust) color.lerpColors(calm, boosted, heat);
-  }
-  for (const side of [-1,1]) {
-    const pod = new T.Group();
-    pod.scale.x = side;
-    ship.add(pod);
-    // Tapered swept wings with racing stripes and upturned tips.
-    function wing(a,b,color) {
-      const blade = new T.BufferGeometry();
-      const points = [];
-      for (const x of [a,b]) {
-        const lead = -1.94 + x*.93, trail = 1.3 + x*.31;
-        for (const [z,y] of [[lead,0],[lead+.18,.135],[trail,.06],[trail,-.12]]) {
-          points.push(x,y-.04*x,z);
-        }
-      }
-      blade.setAttribute('position',new T.Float32BufferAttribute(points,3));
-      blade.setIndex([0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7,4,5,6,4,6,7]);
-      blade.computeVertexNormals();
-      part(pod,blade,color,0,0,0);
-    }
-    wing(.55,2.72,white); wing(2.72,3.16,red); wing(3.16,3.34,black);
-    wing(3.34,3.99,white); wing(3.99,4.24,red);
-    box(pod,iron,4.19,.04,2.15,.11,.56,1.12).rotation.x=-.36;
-    box(pod,0xafffff,4.2,.34,2.36,.13,.07,.48,true);
-    box(pod,black,.74,.05,.7,.63,.68,3.2);
-    box(pod,red,.74,.41,.86,.37,.1,2.5);
-    for(let i=0;i<5;i++) box(pod,iron,.74,.48,.45+i*.24,.32,.08,.12);
-    function tube(z,r1,r2,length,color,glow=false) {
-      const mesh=part(pod,new T.CylinderGeometry(r1,r2,length,12),color,1.36,.06,z,glow);
-      mesh.rotation.x=Math.PI/2;
-      return mesh;
-    }
-    tube(-1.28,.45,.16,1.6,iron);
-    tube(-.58,.52,.44,.3,red);
-    tube(.52,.62,.52,1.9,white);
-    tube(.03,.56,.55,.09,iron);
-    tube(1.22,.616,.61,.08,iron);
-    for (let i=0; i<3; i++) {
-      box(pod,black,1.36,.623,.68+i*.14,.32,.065,.065);
-    }
-    tube(1.64,.62,.62,.36,red);
-    tube(2.06,.49,.61,.48,iron);
-    tube(2.44,.55,.44,.36,black);
-    burns(tube(2.66,.42,.42,.1,0x00dfff,true),0xff3a1c);
-    tube(2.73,.32,.36,.08,0xe0ffff,true);
-    for (const [radius,length,color,boosted] of [[.32,1.72,0x00bfff,0xff2412],[.265,1.28,0xf2ffff,0xffd9a0]]) {
-      flames.push({mesh:burns(tube(2.75,.001,radius,length,color,true),boosted),length});
-    }
-    const fin=box(pod,red,1.55,.92,1.68,.14,1.38,1.04);
-    fin.rotation.set(.55,0,-.28);
-    const cap=box(pod,white,1.76,1.51,2.04,.15,.23,1.05);
-    cap.rotation.copy(fin.rotation);
-    box(pod,iron,2.19,.09,1.21,.16,.17,1.55);
-    box(pod,0xffb000,2.2,.19,1.3,.09,.04,.48,true);
   }
 
   // A rotating ocean world. Sample noise on the sphere to foreshorten cloud banks at the limb.
@@ -200,71 +120,105 @@
   const earth = new T.Mesh(new T.PlaneGeometry(2.24,2.24),atmosphere);
   scene.add(earth);
 
-  // Bend two UV grids into an oblate globe and an annulus in the same local space.
-  const saturn = new T.Group();
-  heavens.add(saturn);
-  const saturnUniforms = { phase:{value:0}, fade:{value:1}, ice:{value:0} };
-  const saturnLight = `
-    varying vec3 point,viewDir;
+  // Two painted worlds cut like the asteroids: flat facets, hard light and ink. The rings are slabs.
+  const ringed = new T.Group();
+  heavens.add(ringed);
+  const ringedUniforms = { phase:{value:0}, fade:{value:1}, ice:{value:0} };
+  const ringedLight = `
+    varying vec3 at,own,viewDir;
     uniform float phase, fade, ice;
-    const vec3 sun = vec3(.48,.64,.60);
-    float band(float r,float a,float b){
-      float w=max(.001,fwidth(r)*.55);
-      return smoothstep(a-w,a+w,r)-smoothstep(b-w,b+w,r);
-    }
-    float density(float r){
-      return .38*band(r,1.19,1.37)+.96*band(r,1.38,1.71)
-           + .82*band(r,1.77,1.96)+.7*band(r,1.99,2.02);
+    const vec3 sun = vec3(.48,.64,.60), INK = vec3(.04,.043,.11);
+    float over(float edge,float v){ float w=max(.001,fwidth(v)*.7); return smoothstep(edge-w,edge+w,v); }
+    float band(float v,float a,float b){ return over(a,v)-over(b,v); }
+    // Three slabs round the violet world, one broad slab and a hoop round the ice world.
+    float slabs(float r,float grow){
+      return mix(band(r,1.27-grow,1.45+grow)+band(r,1.52-grow,1.80+grow)+band(r,1.88-grow,2.0+grow),
+                 band(r,1.36-grow,1.70+grow)+band(r,1.86-grow,1.93+grow),ice);
     }`;
-  function saturnSurface(rings,shape,shader){
-    const material=new T.ShaderMaterial({
-      uniforms:saturnUniforms, transparent:true, side:T.DoubleSide,
-      vertexShader:`varying vec3 point,viewDir;
+  function ringedPart(geometry,order,vertex,fragment,side=T.DoubleSide){
+    const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
+      uniforms:ringedUniforms, transparent:true, side,
+      vertexShader:`varying vec3 at,own,viewDir; uniform float phase;
         void main(){
-          float a=uv.x*6.2831853;
-          vec3 direction=vec3(cos(a),0.,sin(a));
-          ${shape}
+          own=position; ${vertex}
           viewDir=normalize(vec3(0.,0.,1.)*normalMatrix);
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(at,1.);
         }`,
-      fragmentShader:saturnLight+shader
-    });
-    const mesh=new T.Mesh(new T.PlaneGeometry(2,2,160,rings?1:80),material);
+      fragmentShader:ringedLight+fragment
+    }));
     mesh.frustumCulled=false;
-    mesh.renderOrder=rings?-1:-2;
-    saturn.add(mesh);
+    mesh.renderOrder=order;
+    ringed.add(mesh);
   }
-  saturnSurface(false,`
-    float lat=(uv.y-.5)*3.14159265;
-    point=direction*cos(lat)+vec3(0.,.92*sin(lat),0.);`,`
+  const cut=new T.BufferGeometry();
+  {
+    const ROWS=11, SIDES=20, points=[], faces=[];
+    for(let row=0;row<=ROWS;row++) for(let i=0;i<SIDES;i++){
+      const lat=row*Math.PI/ROWS, a=(i+row*.5)*2*Math.PI/SIDES;
+      points.push(Math.sin(lat)*Math.cos(a),.94*Math.cos(lat),Math.sin(lat)*Math.sin(a));
+      if(!row) continue;
+      const now=row*SIDES+i, next=row*SIDES+(i+1)%SIDES;
+      if(row>1) faces.push(now-SIDES,next-SIDES,now);
+      if(row<ROWS) faces.push(next-SIDES,next,now);
+    }
+    cut.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    cut.setIndex(faces);
+  }
+  const spin='float c=cos(phase),k=sin(phase); at=vec3(c*own.x+k*own.z,own.y,c*own.z-k*own.x);';
+  ringedPart(cut,-4,spin+'at*=1.035;','void main(){ if(dot(at,viewDir)>0.) discard; gl_FragColor=vec4(INK,fade); }');
+  ringedPart(cut,-3,spin,`
     void main(){
-      vec3 n=normalize(point/vec3(1.,.8464,1.));
-      float facing=max(0.,dot(n,viewDir));
-      float daylight=smoothstep(-.18,.96,dot(n,sun));
-      vec2 wind=mat2(cos(phase),sin(phase),-sin(phase),cos(phase))*point.xz;
-      float y=point.y+.014*sin(9.*wind.x+4.*wind.y+sin(point.y*21.))
-                     +.005*sin(23.*wind.y+point.y*38.);
-      float clouds=.48+.24*sin(16.*y)+.18*sin(39.*y+1.3)+.08*sin(92.*y)+.05*sin(177.*y);
-      vec3 color=mix(mix(vec3(.31,.17,.72),vec3(.05,.34,.58),ice),mix(vec3(.86,.68,1.),vec3(.62,.95,1.),ice),clouds);
-      color=mix(color,mix(vec3(1.,.76,.66),vec3(.94,1.,.98),ice),.53*smoothstep(.71,.98,clouds));
-      // Trace the sunlight back through the equatorial plane for ring shadows.
-      float t=-point.y/sun.y;
-      float shadow=density(length(point+t*sun))*step(0.,t);
-      color=mix(vec3(.045,.036,.17)+color*.12,color,daylight*(1.-.62*shadow));
-      color+=vec3(.28,.59,1.)*pow(1.-facing,3.)*(.4+daylight);
+      vec3 n=normalize(cross(dFdx(at),dFdy(at)));
+      if(dot(n,viewDir)<0.) n=-n;
+      float a=atan(own.z,own.x), y=own.y+.028*sin(3.*a+own.y*5.)+.014*sin(7.*a);
+      vec3 paint;
+      if(ice<.5){
+        vec3 deep=vec3(.27,.16,.62), mid=vec3(.44,.28,.84), pale=vec3(.65,.50,.98), peach=vec3(1.,.70,.62);
+        paint=mix(mid,deep,over(.70,y));
+        paint=mix(paint,pale,band(y,.44,.62));
+        paint=mix(paint,peach,band(y,.31,.37));
+        paint=mix(paint,deep,band(y,.02,.18));
+        paint=mix(paint,pale,band(y,-.34,-.05));
+        paint=mix(paint,peach,band(y,-.45,-.40));
+        paint=mix(paint,deep,1.-over(-.62,y));
+        // One storm, wide enough to read from a distance.
+        vec2 eye=vec2(dot(own.xz,vec2(.6,-.8)),(own.y+.2)*1.9);
+        float storm=length(eye), front=step(0.,dot(own.xz,vec2(.8,.6)));
+        paint=mix(paint,deep,front*(1.-over(.36,storm)));
+        paint=mix(paint,peach,front*(1.-over(.30,storm)));
+        paint=mix(paint,vec3(1.,.42,.36),front*(1.-over(.17,storm)));
+      }else{
+        float coast=sin(4.*a+5.*own.y)+.55*cos(7.*a-8.*own.y)+.35*sin(12.*a+own.y*9.);
+        paint=mix(vec3(.07,.33,.68),vec3(.12,.55,.86),over(-.35,coast));
+        paint=mix(paint,vec3(.42,.86,.95),over(.5,coast));
+        paint=mix(paint,vec3(.93,1.,1.),over(.70,abs(own.y)+.05*coast));
+      }
+      float lit=dot(n,sun)*.5+.5;
+      vec3 color=paint*mix(vec3(.24,.22,.46),mix(vec3(.56,.54,.80),vec3(.91+.09*step(.9,lit)),step(.74,lit)),step(.46,lit));
+      // Trace the sunlight back through the ring plane, so the slabs cast shadows.
+      float t=-at.y/sun.y;
+      color*=1.-.5*slabs(length(at+t*sun),0.)*step(0.,t)*step(.46,lit);
       gl_FragColor=vec4(color,fade);
     }`);
-  saturnSurface(true,'point=direction*mix(1.18,2.03,uv.y);',`
+  const slab=new T.PlaneGeometry(2,2,44,1);
+  const sweep=(low,high,drop)=>`float a=uv.x*6.2831853; own=vec3(cos(a),0.,sin(a))*mix(${low},${high},uv.y); at=own-vec3(0.,${drop},0.);`;
+  // The same slabs again, lower and in ink, give the rings their thickness.
+  ringedPart(slab,-2,sweep('1.2','2.08','.055'),`
+    void main(){ if(slabs(length(own),.032)<.5) discard; gl_FragColor=vec4(INK,fade); }`);
+  ringedPart(slab,-1,sweep('1.2','2.08','0.'),`
     void main(){
-      float r=length(point);
-      float opacity=density(r);
-      if(opacity<.01) discard;
-      float grain=.5+.22*sin(r*74.)+.19*sin(r*186.)+.09*sin(r*343.);
-      vec3 color=mix(mix(vec3(.85,.43,.16),vec3(.1,.56,.5),ice),mix(vec3(1.,.94,.71),vec3(.78,1.,.9),ice),grain);
-      color+=vec3(.14,.16,.21)*band(r,1.64,1.71);
-      float along=dot(point,sun);
-      float shade=(1.-smoothstep(.9,1.,length(point-along*sun)))*step(along,0.);
-      gl_FragColor=vec4(mix(color,vec3(.24,.16,.37),shade),opacity*fade);
+      float r=length(own);
+      if(slabs(r,.032)<.5) discard;
+      vec3 low=mix(vec3(.72,.33,.20),vec3(.09,.50,.52),ice), high=mix(vec3(1.,.72,.36),vec3(.42,.92,.80),ice), top=mix(vec3(1.,.90,.68),vec3(.88,1.,.95),ice);
+      vec3 paint=mix(low,high,over(1.49,r));
+      paint=mix(paint,top,mix(band(r,1.70,1.80),band(r,1.58,1.70),ice));
+      paint=mix(paint,top,over(1.84,r)*(1.-ice));
+      // Plates of slightly different stone turn with the ring.
+      float plate=floor((atan(own.z,own.x)+phase*.6)*6.3662+floor(r*4.)*3.);
+      paint*=.86+.14*step(.42,fract(sin(plate*12.9898)*43758.5453));
+      float along=dot(at,sun), shade=step(length(at-along*sun),1.)*step(along,0.);
+      paint=mix(paint,vec3(.13,.10,.28),.8*shade);
+      gl_FragColor=vec4(mix(INK,paint,slabs(r,0.)),fade);
     }`);
 
   // Sample in object space so the surface features follow the rotating mesh.
@@ -370,12 +324,12 @@
         arc.scale.x=1.16+.32*Math.sin(time*.56+i*4);
       });
     }
-    boulder.visible=saturn.visible=false;
+    boulder.visible=ringed.visible=false;
     for(const world of worlds) placeWorld(world,time);
   }
 
   function placeWorld({type,x,y,r,t,alpha},time){
-    const body=type==='belt'?boulder:saturn;
+    const body=type==='belt'?boulder:ringed;
     body.visible=true;
     body.position.set(x-w/2,h/2-y,-2600);
     body.scale.setScalar(r);
@@ -384,10 +338,10 @@
       boulder.userData.fade.value=alpha;
     }else{
       const ice=type==='cargo';
-      saturn.rotation.set(ice?.45-.24*t:.19+.29*t,0,ice?-.43:.33,'ZXY');
-      saturnUniforms.ice.value=Number(ice);
-      saturnUniforms.phase.value=time*.09+t*1.8;
-      saturnUniforms.fade.value=alpha;
+      ringed.rotation.set(ice?.45-.24*t:.19+.29*t,0,ice?-.43:.33,'ZXY');
+      ringedUniforms.ice.value=Number(ice);
+      ringedUniforms.phase.value=time*.09+t*1.8;
+      ringedUniforms.fade.value=alpha;
     }
   }
 
@@ -555,7 +509,7 @@
     flightDeck(progress,time,w,h,reduce,s.lever,s.leverReady,s.deploy);
     flyChapter(reduce ? null : s.chapter, pose, time);
     encounter?.(s.encounter, ship, pose, time, w, h, s.fight);
-    ship.position.set(pose.x-w/2,h/2-pose.y,0);
+    ship.position.set(pose.x-w/2,h/2-pose.y,s.fight ? s.fight.pose.z : 0);
     ship.scale.setScalar(pose.s/4.2);
     if(s.fight){
       ship.scale.x*=s.fight.pose.sx;

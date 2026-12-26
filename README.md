@@ -33,7 +33,7 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
    or use **Pause** and **Replay** to control the comic. Flight hours shows my GitHub activity
    when the calendar is available.
 3. **Eight flashbacks** — one past project each (see below).
-4. **Ports of call** — scroll to fly the rocket between five roles, or choose
+4. **Ports of call** — scroll to fly the ship between five roles, or choose
    **Current role** to jump straight to LayerFive.
 5. **Armory** — explore 42 tools across four animated 3D racks. Pick a tool with
    a colored tip to see the flashbacks where I used it. **Pause** freezes the

@@ -222,7 +222,7 @@
     () => { play('pass',.65,1.2); play('snap',.42,1.5,.4); },
     () => express(),
     () => grab(),
-    () => hail()
+    () => engulf()
   ];
 
   function tone(pitch, gain, length=.18, delay=0, type='triangle', slide=1) {
@@ -263,15 +263,39 @@
     play('pass',.7,1.4,1.95);
   }
 
-  // Spears crackle off the rings, then thud in one after another.
-  function hail() {
-    play('glass',.3,1.5);
-    play('pass',.5,1.9,.2);
-    for (let i=0;i<7;i++) {
-      play(i%2?'glass':'snap',.3,.7+i*.07,.45+i*.13);
-      tone(190-i*12,.09,.16,.45+i*.13,'triangle',.5);
-    }
+  // A wet lash, a plunge, then bubbles.
+  function engulf() {
+    play('pass',.6,1.5,.2);
+    play('boom',.5,1.7,.45);
+    tone(320,.2,.4,.45,'sine',.25);
+    for (let i=0;i<4;i++) tone(230+i*47%130,.07,.1,.56+i*.1,'sine',2.1);
   }
+  function boil() {
+    play('thrust',.6,.7);
+    for (let i=0;i<5;i++) tone(150+i*61%170,.09,.1,i*.075,'sine',2.4);
+  }
+  function curdle() {
+    play('lock',.6,.5);
+    tone(260,.14,.5,0,'sawtooth',.2);
+  }
+  // Two dull blows on rock. The third breaks it.
+  function pound(i) {
+    play('boom',.6+.15*i,1.3-.2*i);
+    tone(120-18*i,.2,.22,0,'sine',.4);
+    if (i>1) crackle();
+  }
+  function slurp() {
+    play('pass',.55,.8);
+    tone(90,.13,.7,0,'sawtooth',5);
+  }
+  function crackle() {
+    for (let i=0;i<4;i++) play(i%2?'glass':'snap',.42,.6+.12*i,i*.09);
+  }
+  function scatter() {
+    play('pass',.6,.7);
+    play('thrust',.3,1.7,.1);
+  }
+
 
   // Follow each bank with a short rush. The longer rising sweep signals a reversal.
   function gust(reverse) {
@@ -287,12 +311,113 @@
     [523,587,659,784,880,1047].forEach((pitch,i) => tone(pitch,.055,.5,.45+i*.05));
   }
 
-  // A falling rumble that ends as the ship crosses the horizon.
+  // One more colour escapes the prism, a step up the scale each time.
+  const SCALE = [523,587,659,784,880,1047,1319];
+  function leak(i) {
+    play('glass',.2+.03*i,.8+.1*i);
+    tone(SCALE[i],.09,.5);
+    tone(SCALE[i]/4,.09,.2,0,'sawtooth',1.6);
+  }
+
+  // Buzzing mains hum with crackles on top.
+  function fry() {
+    play('blaster',.6,.55);
+    play('boom',.4,1.5);
+    tone(96,.13,.8,0,'sawtooth',.8);
+    tone(151,.08,.78,.02,'square',.7);
+    for (const at of [.16,.34,.52,.68]) play('snap',.3,.8+at,at);
+  }
+  // Each mouthful goes down lower than the last.
+  function gulp(i) {
+    tone(300-70*i,.2,.2,0,'sine',.35);
+    play('boom',.35+.1*i,1.5-.2*i,.06);
+    play('pass',.4,2);
+  }
+  function nova() {
+    play('boom',1,.55);
+    play('charge',.4,.7,.05);
+    tone(42,.4,1.4,0,'sine',.6);
+    [1047,1568,2093].forEach((pitch,i) => tone(pitch,.04,1,.12+i*.08,'sine'));
+  }
+  function label(i) {
+    play('scan',.24,1.5+.15*i);
+    tone(880+110*i,.08,.08,.05,'square');
+    tone(1320+110*i,.06,.1,.13,'square');
+  }
+  function denied() { for (const at of [0,.13]) tone(196,.16,.11,at,'square'); }
+  function unplug(i) {
+    play('switch',.34,1.5-.08*i);
+    tone(620-38*i,.07,.09,0,'sine',.5);
+  }
+  function dim() {
+    play('glass',.5,1.2);
+    tone(430,.12,.55,.05,'sawtooth',.12);
+  }
+  function splat() {
+    play('boom',.5,1.8);
+    tone(210,.2,.2,0,'sine',.45);
+    tone(900,.05,.5,.22,'sine',.3);
+  }
+  function brakes() {
+    for (const pitch of [1510,1730]) tone(pitch,.035,.42,0,'sawtooth',.72);
+    play('thrust',.6,1.3);
+  }
+  function crunch(i) {
+    play('boom',.42+.04*i,1.55-.1*i);
+    play('glass',.22,.8+.13*i,.02);
+    play('lock',.3,.55+.06*i);
+  }
+  function tink() { tone(2349,.09,.35,0,'sine'); }
+  function whistle() { for (const pitch of [520,655]) tone(pitch,.07,.3,0,'sawtooth',2.6); }
+  function boiler() {
+    play('thrust',.9,.6);
+    play('glass',.35,.6,.08);
+  }
+  function bounce(i) { tone(290-45*i,.16-.03*i,.13,0,'sine',.6); }
+  function peck(i) {
+    play('snap',.4,1.5+.18*i);
+    tone(1250+190*i,.05,.07,0,'square',1.5);
+  }
+  function crease(i) {
+    play('snap',.55,.9+.35*i);
+    play('pass',.3,2.4+.3*i);
+  }
+  function scrunch(i) {
+    [0,.025,.05].forEach((at,n) => play('snap',.4,.62+.2*n-.06*i,at));
+    play('glass',.12,1.9,.01);
+  }
+  // A pop, then the freed birds chirping as they leave.
+  function confetti() {
+    play('snap',.8,.55);
+    [0,.09,.2,.27,.4,.5].forEach((at,i) => tone(1500+260*(i%3),.045,.08,.18+at,'sine',1.6));
+  }
+  function freeze() {
+    play('lock',.7,.5);
+    tone(1760,.07,.5,0,'sine');
+    hush();
+  }
+  // Ticks that speed up over a rising sweep.
+  function rewind() {
+    tone(140,.11,.6,0,'sawtooth',6);
+    [0,.13,.24,.33,.41,.48,.54].forEach((at,i) => play('switch',.34,1+.12*i,at));
+  }
+  function pour() {
+    play('thrust',.75,1.7);
+    play('glass',.4,.75,.02);
+  }
+  // The long whistle of something heavy coming down.
+  function plummet() {
+    tone(1500,.09,1.05,.12,'sine',.12);
+    play('thrust',.6,.8,.1);
+    play('pass',.9,.75,.45);
+  }
+
+  // A rumble under the struggle, then a faster whoosh for each pass round the ring.
   function swallow() {
-    play('thrust',.8,1.45);
-    tone(165,.11,1.3,0,'sawtooth',.25);
-    tone(88,.24,.95,.42,'sine',.4);
-    play('pass',.5,2,.78);
+    play('thrust',.8,1.1);
+    tone(165,.1,.95,0,'sawtooth',.6);
+    [[.95,1.1],[1.4,1.5],[1.75,1.9]].forEach(([at,rate],i) => play('pass',.4+.08*i,rate,at));
+    tone(420,.12,.6,1.62,'sine',.18);
   }
   function hush() { hushUntil = ac ? ac.currentTime+.3 : 0; }
   function spit() {
@@ -500,7 +625,7 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
-    express, grab, gust, hail, hush, implode, refract, spit, sting, swallow,
+    boil, boiler, bounce, brakes, confetti, crackle, crease, crunch, curdle, denied, dim, engulf, express, freeze, fry, grab, gulp, gust, hush, implode, label, leak, nova, peck, plummet, pound, pour, refract, rewind, scatter, scrunch, slurp, spit, splat, sting, swallow, tink, unplug, whistle,
     clink: n => play('glass',.2+.03*n,1.5-.12*n),
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {
