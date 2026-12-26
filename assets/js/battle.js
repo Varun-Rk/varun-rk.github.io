@@ -10,9 +10,13 @@
   const HP = 2, FIRE_MS = 280, HELP_AFTER = 5;
   const CAST = .45; // seconds from the wind-up to the attack landing
   const RELEASE = 1.95; // seconds into a grab when the ship is thrown
+  // Seconds into each swallow when the ship starts to fall, vanishes, is thrown out and steadies.
+  const FALL = .9, GONE = 1.4, SPIT = 1.7, STEADY = 2.3, SWALLOW = 2.8;
+  const COLLAPSE = .55;
   const SPEARS = 7, SPEAR_GAP = .13;
   const GUESSES = ['Forklift', 'Shopping cart', 'Pigeon'];
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, k) => a + (b - a) * k;
   const ease = v => (v = clamp(v), v * v * (3 - 2 * v));
   const touch = matchMedia('(pointer: coarse)').matches;
 
@@ -103,14 +107,74 @@
         f.x = f.stuck;
       }
     },
-    { name: 'Event horizon', word: 'Stretched!', win: 'Collapsed!',
-      move(f, e) {
-        const pull = e * (.9 + .1 * Math.sin(f.t * 5));
-        f.x += (f.boss.x - f.x) * .05 * e;
-        f.pose.y = -H * .13 * pull;
-        f.pose.sx = 1 - .56 * pull;
-        f.pose.sy = 1 + 2.1 * pull;
-        f.pose.roll = Math.atan2(f.boss.x - f.x, H * .34) * -.8 * e + Math.sin(f.t * 9) * .05;
+    { name: 'Event horizon', word: 'Stretched!', wordY: 95, win: 'Collapsed!',
+      // Drags the ship in, swallows it, then spits it out on alternate sides.
+      bends: true, collapse: COLLAPSE,
+      lead(f, dt) {
+        const h = f.hole ??= { t: 0, side: 1 };
+        h.t += dt;
+        // The winning hit makes it let go of the ship before it caves in.
+        if (f.dying && !h.freed) {
+          h.freed = true;
+          if (h.t < SPIT) spit(f, h.t < FALL ? 1 : .4);
+        }
+        if (h.t >= SWALLOW) {
+          if (f.dying) h.t = SWALLOW;
+          else {
+            f.hole = { t: h.t - SWALLOW, side: -h.side };
+            Audio.swallow();
+          }
+        }
+        const now = f.hole, { t, freed } = now;
+        now.crush = f.dying ? 1 - f.dying / COLLAPSE : 0;
+        now.heat = f.dying ? 1 : t < GONE ? .75 * ease((t - .1) / .8) + .25 * clamp((t - FALL) / (GONE - FALL)) : 1 - ease((t - SPIT) / .8);
+        now.shut = freed ? 0 : ease((t - GONE + .12) / .2) * (1 - ease((t - SPIT) / .2));
+        now.blast = freed || t < SPIT ? 0 : clamp(1 - (t - SPIT) / .6) ** 2;
+      },
+      move(f, e, dt) {
+        const h = f.hole, { t, side } = h, { x: bx, y: by } = f.boss, reach = H * .16;
+        if (t < FALL) {
+          const pull = ease((t - .2) / .7);
+          f.x += (bx - f.x) * (1 - Math.exp(-dt * 14 * pull));
+          Object.assign(f.pose, {
+            y: -reach * pull + Math.sin(f.t * 47) * 4 * U * pull,
+            sx: 1 - .2 * pull, sy: 1 + .4 * pull, grip: pull, burn: 1.6 * pull,
+            roll: Math.atan2(bx - f.x, Math.max(1, f.base - reach - by)) * pull + Math.sin(f.t * 39) * .04 * pull
+          });
+          return .12 * pull;
+        }
+        if (t < SPIT) {
+          const from = h.from ??= { x: f.x - bx, y: f.base - reach - by };
+          const u = clamp((t - FALL) / (GONE - FALL)), fall = u * u, thin = ease(u * 2);
+          const swirl = side * 4.4 * fall, c = Math.cos(swirl), s = Math.sin(swirl);
+          f.x = bx + (from.x * c - from.y * s) * (1 - fall);
+          Object.assign(f.pose, {
+            y: by + (from.x * s + from.y * c) * (1 - fall) - f.base,
+            sx: (.8 - .45 * thin) * (1 - .8 * fall), sy: (1.4 + 1.5 * thin) * (1 - .95 * fall),
+            roll: Math.atan2(-from.x, from.y) + swirl, grip: 1, burn: 1.6, hide: u === 1
+          });
+          if (u < 1 || h.gone) return .15 * (1 - u);
+          h.gone = true;
+          Audio.hush();
+          return .3;
+        }
+        const thrown = !h.throw;
+        if (thrown) {
+          spit(f, .1);
+          for (const [n, color, power] of [[26, PAPER, 2], [18, f.view.accent, 1.5]]) burst(bx, by, n, color, power, true);
+          boom(bx, by, clamp(f.boss.rx, 100 * U, H * .22), PAPER, .5);
+          words.push({ text: 'Spat out!', x: bx, y: by - 150 * U, age: 0, size: clamp(62 * U, 34, 66) });
+          Audio.spit();
+        }
+        const go = h.throw, u = clamp((t - SPIT) / (STEADY - SPIT)), out = 1 - (1 - u) ** 3;
+        const settle = 1 - ease((t - STEADY) / (SWALLOW - STEADY));
+        if (u < 1) f.x = mix(go.x, go.to, out);
+        // Swells mid-throw, as if flung past the camera.
+        f.pose.sx = f.pose.sy = mix(go.size, 1, ease(u * 2.5)) * (1 + .35 * Math.sin(u * Math.PI));
+        f.pose.y = (go.y - f.base) * (1 - out) + H * .05 * Math.sin(u * Math.PI);
+        f.pose.roll = -side * 2 * TAU * (1 - out) + Math.sin((t - SPIT) * 16) * .16 * settle * u;
+        f.pose.grip = settle;
+        return thrown ? 1 : 0;
       }
     },
     { name: 'Origami', word: 'Folded!', win: 'Unfolded!',
@@ -190,7 +254,15 @@
 
   /* ---------- fight ---------- */
 
-  const restPose = () => ({ y: 0, sx: 1, sy: 1, roll: 0, hide: false });
+  // grip holds off the steering bank. burn lengthens the engine flames.
+  const restPose = () => ({ y: 0, sx: 1, sy: 1, roll: 0, hide: false, grip: 0, burn: 0 });
+
+  function spit(f, size) {
+    const h = f.hole, to = clamp(f.boss.x + h.side * W * .26, 70 * U, W - 70 * U);
+    h.t = Math.max(h.t, SPIT);
+    h.throw = { x: f.x, y: f.y, to, size };
+    f.goal = to;
+  }
 
   function start(st, view, done) {
     resize();
@@ -272,8 +344,9 @@
     const power = f.finisher ? 1.7 : 1, volley = {};
     for (const side of [-1, 1]) {
       const { x, y } = f.gun(side);
-      // A click level with the ship or behind it still fires forwards.
-      const a = Math.atan2(Math.min(ty - y, -20), tx - x), v = H * 2.3;
+      // A click level with the ship or behind it still fires forwards. Bent shots start wide to show the curve.
+      const a = f.attack.bends ? Math.atan2(ty - y, tx - x) + side * .55 : Math.atan2(Math.min(ty - y, -20), tx - x);
+      const v = H * 2.3;
       bolts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, age: 0, power, volley, ty: Math.min(ty, y - 20), near: Infinity, color: f.finisher ? YELLOW : f.view.accent });
     }
     f.muzzle = power;
@@ -297,7 +370,7 @@
 
   function strike(f, b) {
     burst(b.x, b.y, 7, PAPER, 1.3 * b.power, true);
-    if (b.volley.spent) return 0;
+    if (b.volley.spent || f.dying) return 0;
     b.volley.spent = true;
     f.hp--;
     f.hit = 1;
@@ -307,8 +380,9 @@
     paint();
     if (f.hp <= 0) {
       // Hold on the last hit for a beat before the boss goes up.
-      f.dying = .2;
+      f.dying = f.attack.collapse || .2;
       f.stop = .13;
+      if (f.attack.collapse) Audio.implode();
     } else {
       f.finisher = true;
       f.stop = .06;
@@ -325,6 +399,7 @@
       f.stop -= dt;
       dt *= .08;
     }
+    f.base = f.y - f.pose.y * ease(f.k);
     f.t += dt;
     f.k = Math.min(1, f.k + dt * 3);
     f.hit = Math.max(0, f.hit - dt * 6);
@@ -338,7 +413,7 @@
     const from = f.x;
     f.x += (f.goal - f.x) * (1 - Math.exp(-dt * 7));
 
-    f.attack.lead?.(f);
+    f.attack.lead?.(f, dt);
     if (!f.landed && f.t >= CAST) {
       f.landed = true;
       jolt = .7;
@@ -353,7 +428,7 @@
       jolt = Math.max(jolt, f.attack.move(f, f.e, dt) || 0);
     }
     f.pose.y += f.muzzle * 9 * U;
-    f.v = clamp((f.x - from) / Math.max(dt, .001) / W, -1, 1);
+    f.v = clamp((f.x - from) / Math.max(dt, .001) / W, -1, 1) * (1 - f.pose.grip);
     f.dx = Math.sin(f.t * .9) * W * .13 * f.k;
     f.dy = Math.sin(f.t * 1.7) * H * .025 * f.k;
 
@@ -369,19 +444,25 @@
 
     for (const b of bolts) {
       b.age += dt;
+      if (f.attack.bends) {
+        // Turns harder with age, so a shot can never settle into an orbit.
+        const off = Math.atan2(f.boss.y - b.y, f.boss.x - b.x) - b.a, v = Math.hypot(b.vx, b.vy);
+        b.a += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-dt * (7 + b.age * 70)));
+        b.vx = Math.cos(b.a) * v; b.vy = Math.sin(b.a) * v;
+      }
       // Half steps, so a fast bolt can't skip over a thin boss.
       for (let i = 0; i < 2 && !b.dead; i++) {
         b.x += b.vx * dt / 2; b.y += b.vy * dt / 2;
         // Burst where the visitor aimed, or at the closest pass, rather than on the outline.
         const near = reachOf(f, b.x, b.y);
-        const arrived = near < 1 && (b.y <= b.ty || near > b.near);
+        const arrived = near < 1 && ((f.attack.bends ? near < .3 : b.y <= b.ty) || near > b.near);
         b.near = near;
         if (arrived) {
           b.dead = true;
           jolt = Math.max(jolt, strike(f, b));
         }
       }
-      if (b.y < -80 || b.x < -80 || b.x > W + 80) b.dead = true;
+      if (!f.attack.bends && (b.y < -80 || b.x < -80 || b.x > W + 80)) b.dead = true;
     }
     bolts = bolts.filter(b => !b.dead);
 
@@ -390,6 +471,13 @@
       f.ember = 0;
       const a = Math.random() * TAU, r = Math.random() * .6;
       burst(f.boss.x + Math.cos(a) * f.boss.rx * r, f.boss.y + Math.sin(a) * f.boss.ry * r, 3, YELLOW, .45);
+    }
+    if (f.dying && f.attack.collapse) {
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * TAU, r = f.boss.rx * (1.2 + Math.random()), life = .3;
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        sparks.push({ x: f.boss.x + x, y: f.boss.y + y, vx: -x / life * 1.25, vy: -y / life * 1.25, r: (3 + Math.random() * 5) * U, color: i ? f.view.accent : PAPER, age: 0, life, spin: a, streak: true });
+      }
     }
     if (f.dying && (f.dying -= dt) <= 0) finish(true);
     return jolt;

@@ -539,7 +539,7 @@
     // Red flames would vanish against the Sun.
     heatExhaust(s.chapter?.type==='sun' ? 0 : s.boost);
     for(const {mesh,length} of flames){
-      mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08);
+      mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08)*(1+(s.fight?.pose.burn || 0));
       mesh.position.z=2.75+length*mesh.scale.y/2;
     }
     drawWorlds(worlds,sun,time);

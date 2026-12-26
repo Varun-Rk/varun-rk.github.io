@@ -389,14 +389,14 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
   function world(root,planet){
     const material=new T.ShaderMaterial({
       transparent:true,depthWrite:false,
-      uniforms:{clock:{value:0},planet:{value:planet}},
+      uniforms:{clock:{value:0},planet:{value:planet},spin:{value:0},heat:{value:0},shut:{value:0},blast:{value:0},torn:{value:0}},
       vertexShader:`varying vec2 q;
         void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 q; uniform float clock; uniform bool planet;
+      fragmentShader:`varying vec2 q; uniform float clock,spin,heat,shut,blast,torn; uniform bool planet;
         float band(float d,float s){return exp(-abs(d)*s);}
         void main(){
           vec2 p=q; float d=length(p);
-          float radius=planet?.46:.29;
+          float radius=planet?.46:mix(.29,.2,shut);
           float z=sqrt(max(0.,radius*radius-d*d));
           float angle=atan(p.y,p.x);
           float alpha=0.; vec3 col=vec3(0.);
@@ -410,25 +410,38 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
             col+=vec3(.23,.83,1.)*band(d-radius,37.);
             alpha=d<radius?1.:band(d-radius,32.);
           }else{
-            float rim=band(d-radius,19.);
+            float rim=band(d-radius,mix(19.,60.,shut)-11.*blast);
             col=vec3(.017,.006,.047)+vec3(1.,.44,.07)*rim;
             alpha=d<radius?1.:rim;
-            col+=vec3(1.,.97,.55)*band(d-radius,135.);
+            col+=vec3(1.,.97,.55)*band(d-radius,135.)+vec3(1.,.9,.7)*rim*(.35*heat+blast);
           }
           float y=p.y;
           if(!planet)y-=.24*exp(-p.x*p.x*8.)*smoothstep(0.,.17,p.y);
           float e=length(vec2(p.x,y/(planet?.28:.18)));
-          float streak=sin(190.*e+3.*sin(angle*6.+clock)+clock*2.);
+          if(!planet)e/=mix(1.,.5,shut);
+          float turn=planet?clock:spin;
+          float streak=sin(190.*e+3.*sin(angle*6.+turn)+turn*2.);
           float rings=smoothstep(.52,.59,e)*(1.-smoothstep(.88,.98,e));
           if(planet)rings*=1.-smoothstep(.705,.714,e)*(1.-smoothstep(.745,.755,e));
+          if(!planet){
+            rings*=1.-.8*shut;
+            // A wounded disk loses whole segments, which flicker as they pass.
+            float seg=floor(mod((angle/6.28318+.5)*14.+spin*.5,14.));
+            float lost=step(fract(sin(seg*12.9898+1.)*43758.5),.42);
+            rings*=1.-torn*lost*smoothstep(.6,.66,e)*(.8+.2*sin(clock*37.+seg));
+          }
           if(p.y<0. || d>radius){
             vec3 tint=planet?vec3(.76,.85,1.):vec3(1.,.44,.06);
             float l=.78+.22*streak;
+            if(!planet){
+              tint=mix(tint,vec3(1.,.8,.42),heat*.6);
+              l+=heat*(.12+.3*sin(angle*3.+e*13.+spin*1.6))+blast*.6;
+            }
             col=mix(col,tint*l+vec3(.42,.46,.28)*band(e-.61,19.),rings);
             alpha=max(alpha,rings);
           }
           if(!planet){
-            float flare=band(p.y,28.)*(1.-smoothstep(.32,.99,abs(p.x)));
+            float flare=band(p.y,28.-14.*blast)*(1.-smoothstep(.32,.99,abs(p.x)))*(1.-.7*shut);
             col+=vec3(1.,.72,.23)*flare;alpha=max(alpha,flare);
           }
           gl_FragColor=vec4(col,alpha);
@@ -436,9 +449,19 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     });
     const disk=new T.Mesh(new T.PlaneGeometry(7.4,7.4),material);
     root.add(disk);
-    return ({a,t})=>{
+    const live=material.uniforms;
+    let before=0;
+    return ({a,t,fight})=>{
       root.rotation.z=planet?.28+.22*a:-.41+.57*a;
-      material.uniforms.clock.value=t;
+      live.clock.value=t;
+      if(planet) return;
+      const {heat=0,shut=0,blast=0,crush=0}=fight?.hole || {};
+      live.spin.value+=Math.min(.05,Math.max(0,t-before))*(1+5*heat+9*crush);
+      before=t;
+      Object.entries({heat,shut,blast}).forEach(([name,value])=>{ live[name].value=value; });
+      live.torn.value=Number(!!fight?.finisher);
+      root.rotation.z+=3*crush*crush;
+      disk.scale.setScalar(Math.max(.02,(1+.06*heat+.16*blast)*(1-crush*crush)));
     };
   }
   function flock(root){

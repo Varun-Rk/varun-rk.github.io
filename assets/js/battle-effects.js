@@ -150,7 +150,7 @@ window.createBattleEffects = kit => {
       }
     });
     g.add(copy);
-    return (at,r,opacity,roll)=>{
+    const show=(at,r,opacity,roll)=>{
       size(copy,r/4.2);
       copy.position.copy(at);
       copy.rotation.copy(ship.rotation);
@@ -158,6 +158,7 @@ window.createBattleEffects = kit => {
       copy.rotation.y-=roll*.79;
       for (const m of copy.children) m.material.opacity=opacity;
     };
+    return Object.assign(show,{copy});
   }
 
   // Six flat bands of colour, spreading from a point.
@@ -366,14 +367,42 @@ window.createBattleEffects = kit => {
     // The front of the funnel crosses the hull. The far side disappears
     // behind it, with each trail tapering towards the horizon.
     const paths=list(12,i=>filament(g,18,i%3?0xff942b:gold,i%3?lemon:bright));
-    return ({s,t,charge})=>{
+    const jets=list(3,i=>filament(g,18,[0xff942b,gold,lemon][i],bright));
+    // Red-shifted afterimages, replaying where the ship was a moment ago.
+    const echoes=[0xff5a2a,0xe0322a,0x9c1f3a].map(c=>echo(g,c).copy);
+    let past=[], flow=0, before=0;
+    return ({f,s,t,charge})=>{
+      const {t:now=0,heat=0,shut=0,blast=0,crush=0,freed}=f.hole || {};
+      if (t<before) { past=[]; flow=0; }
+      flow+=(t-before)*(.7+2.4*heat);
+      before=t;
+      past.push({t,seen:ship.visible,at:ship.position.clone(),turn:ship.quaternion.clone(),scale:ship.scale.clone()});
+      while (past.length>1 && past[0].t<t-.3) past.shift();
+      const trail=freed ? 0 : smooth((now-.75)/.2)*(1-smooth((now-2)/.3));
+      echoes.forEach((copy,i)=>{
+        const old=past.findLast(p=>p.t<=t-.06*(i+1));
+        copy.visible=trail>.01 && !!old?.seen;
+        if (!copy.visible) return;
+        copy.position.copy(old.at);
+        copy.position.z-=60*(i+1);
+        copy.quaternion.copy(old.turn);
+        copy.scale.copy(old.scale);
+        for (const m of copy.children) m.material.opacity=trail*(.55-.14*i);
+      });
+      jets.forEach((jet,i)=>jet(s*(.2-.05*i)*blast,(p,u)=>{
+        p.lerpVectors(player,start,u);
+        const wave=Math.sin(u*9-t*38+i*2.1)*s*.3*Math.sin(u*Math.PI)*(i ? 1 : .2);
+        p.x+=wave;
+        p.y+=wave*.4;
+      },.6));
+      const draw=(1-shut)*(1-crush)*(now<1.7 ? 1 : smooth((now-2.1)/.6))*(freed ? 0 : 1);
       end.copy(player);
-      end.y-=s*.79;
+      end.y-=s*.79*(1-smooth((now-.9)/.4));
       end.z+=s*.8;
       paths.forEach((trace,i)=>{
-        const phase=(t*.91+i/12)%1;
-        const a=i*2.4-t*1.36;
-        trace(s*.051*Math.sin(phase*Math.PI)**.55,(p,k)=>{
+        const phase=(flow+i/12)%1;
+        const a=i*2.4-flow*1.5;
+        trace(s*.051*(1+.5*heat)*draw*Math.sin(phase*Math.PI)**.55,(p,k)=>{
           const u=(1-phase)*(.59+.41*k)*charge;
           const angle=a+u*4.76;
           p.lerpVectors(start,end,u);

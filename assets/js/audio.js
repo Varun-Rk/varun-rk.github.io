@@ -9,7 +9,7 @@
     shot: [6.23,.68], glass: [6.97,.91], pass: [7.94,1.20], blaster: [9.20,.85]
   };
   let ac, master, analyser, spectrum, effects, cabin, solar, wind, score, music, glow, journey, battle, loading;
-  let cruising = true, lastPass = -2, duckUntil = 0;
+  let cruising = true, lastPass = -2, duckUntil = 0, hushUntil = 0;
   let enabled = false, starting = false, failed = false, request = 0, nextMeter = 0;
   const voices = new Set();
   const lastPlayed = new Map();
@@ -128,7 +128,7 @@
         volume.gain.cancelScheduledValues(time);
         volume.gain.setValueAtTime(1,time);
       },
-      play(level, time) {
+      play(level, time, pace=.25) {
         if (level && buffer) {
           if (!source) {
             if (rewind && time-heard>rewind) offset = 0;
@@ -144,7 +144,7 @@
           offset = (time-started)%buffer.duration;
           halt();
         }
-        volume.gain.setTargetAtTime(level,time,level ? .25 : .5);
+        volume.gain.setTargetAtTime(level,time,level ? pace : .5);
       }
     };
   }
@@ -218,7 +218,7 @@
     () => refract(),
     () => sting(),
     () => { play('lock',.64,.72); play('charge',.29,.79,.09); },
-    () => play('thrust',.85,.68),
+    () => swallow(),
     () => { play('pass',.52,1.7); play('snap',.25,1.45,.17); },
     () => express(),
     () => grab(),
@@ -278,6 +278,24 @@
     play('charge',.3,1.3);
     play('glass',.34,.9,.42);
     [523,587,659,784,880,1047].forEach((pitch,i) => tone(pitch,.055,.5,.45+i*.05));
+  }
+
+  // A falling rumble that ends as the ship crosses the horizon.
+  function swallow() {
+    play('thrust',.8,1.45);
+    tone(165,.11,1.3,0,'sawtooth',.25);
+    tone(88,.24,.95,.42,'sine',.4);
+    play('pass',.5,2,.78);
+  }
+  function hush() { hushUntil = ac ? ac.currentTime+.3 : 0; }
+  function spit() {
+    play('boom',.9,.8);
+    play('pass',.8,1.35,.08);
+    tone(135,.32,.55,0,'sine',.3);
+  }
+  function implode() {
+    play('charge',.4,1.35);
+    tone(70,.2,.6,0,'sawtooth',5);
   }
 
   // A two-note horn that drops in pitch as the train goes by.
@@ -416,7 +434,7 @@
       const orchestra = adventure>0 && piece.ready;
       // Carries the project menu, and the cockpit once the score has played out. Its chords clash with the orchestra.
       glow(orchestra ? 0 : reading ? .14 : score ? 0 : .1,time);
-      for (const each of [journey,battle]) each.play(each===piece ? adventure*(each===battle ? .75 : 1)*(time<duckUntil ? .75 : 1) : 0,time);
+      for (const each of [journey,battle]) each.play(each===piece ? adventure*(each===battle ? .75 : 1)*(time<hushUntil ? .1 : time<duckUntil ? .75 : 1) : 0,time,time<hushUntil ? .04 : .25);
       if (score) {
         const duck = time<duckUntil;
         const level = orchestra ? 0 : reading ? .06 : duck ? .38 : .64-.09*air;
@@ -475,7 +493,7 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
-    express, grab, hail, refract, sting,
+    express, grab, hail, hush, implode, refract, spit, sting, swallow,
     clink: n => play('glass',.2+.03*n,1.5-.12*n),
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {
