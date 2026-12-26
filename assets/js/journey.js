@@ -562,6 +562,20 @@
         if (crossed(IMPACT * .04)) { Audio.flyby(); state.shake = Math.max(state.shake, .45); }
         if (crossed(IMPACT * .42)) Audio.whoosh(.8);
       }
+      if (st.idx === 2 && !reduce && Battle) {
+        // Broken glass drifts in, time stops, then runs backwards until the hourglass is whole.
+        if (crossed(IMPACT * .04)) Audio.tink();
+        if (crossed(IMPACT * .15)) Audio.freeze();
+        if (crossed(IMPACT * .18)) Audio.rewind();
+        if (crossed(IMPACT * .335)) { Audio.clink(6); Audio.cinch(); state.shake = Math.max(state.shake, .45); }
+      }
+      if (st.idx === 3 && !reduce && Battle) {
+        // A star drifts in, is pulled apart and swallowed, and the dark opens.
+        if (crossed(IMPACT * .03)) Audio.whoosh(.5);
+        if (crossed(IMPACT * .16)) Audio.slurp();
+        if (crossed(IMPACT * .285)) { Audio.gulp(0); state.shake = Math.max(state.shake, .25); }
+        if (crossed(IMPACT * .32)) { Audio.engage(); state.shake = Math.max(state.shake, .45); }
+      }
       if (st.idx === 4 && !reduce && Battle) {
         // The ribbons reel in, cinch into a knot, and their ends whip out.
         [.02, .1, .18].forEach(x => { if (crossed(IMPACT * x)) Audio.whoosh(.6); });

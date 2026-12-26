@@ -27,6 +27,46 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     geo.computeVertexNormals();
     return part(g,geo,color,0,0,0,lit);
   }
+  // The ringed planets' paint: hard steps of light, violet in the dark and a thick ink outline.
+  // Each coat is a few lines of GLSL that set `paint` from the point `own` on the part.
+  const flare={value:0}, coats=new Map(), outlines=new Map();
+  const SHADE=`vec3 shade(vec3 paint,float lit){
+      return paint*mix(vec3(.30,.26,.52),mix(vec3(.62,.58,.80),vec3(.92+.08*step(.9,lit)),step(.74,lit)),step(.46,lit));
+    }`;
+  const PAINT=SHADE+`varying vec3 own,at; uniform float flare;
+    float band(float v,float lo,float hi){return step(lo,v)*step(v,hi);}
+    float luck(float n){return fract(sin(n*12.9898+4.)*43758.5453);}
+    float light(){
+      vec3 n=normalize(cross(dFdx(at),dFdy(at)));
+      return dot(n.z<0. ? -n : n,vec3(.48,.64,.60))*.5+.5;
+    }`;
+  const LIFT='varying vec3 own,at; void main(){own=position;vec4 p=modelViewMatrix*vec4(position,1.);at=p.xyz;gl_Position=projectionMatrix*p;}';
+  function comic(mesh,coat,line=.04){
+    if(!coats.has(coat)) coats.set(coat,new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:{flare},polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,vertexShader:LIFT,
+      fragmentShader:PAINT+`void main(){
+        vec3 paint; float turn=atan(own.z,own.x)/6.2831853+.5, r=length(own.xz);
+        ${coat}
+        gl_FragColor=vec4(mix(shade(paint,light()),vec3(1.),flare*.6),1.);
+      }`
+    }));
+    mesh.material=coats.get(coat);
+    if(!line) return mesh;
+    const {type}=mesh.geometry, key=line+type, w=line.toFixed(3);
+    if(!outlines.has(key)) outlines.set(key,new T.ShaderMaterial({
+      side:1,
+      vertexShader:`void main(){
+        vec3 p=position;
+${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p)*${w};` : `p.xz+=p.xz/max(length(p.xz),1e-4)*${w}; p.y+=sign(p.y)*${w};`}
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+      fragmentShader:'void main(){gl_FragColor=vec4(.04,.043,.11,1.);}'
+    }));
+    mesh.add(new T.Mesh(mesh.geometry,outlines.get(key)));
+    return mesh;
+  }
+  // Amber stone in plates, like the violet planet's rings. A hoop lies in its own xy plane.
+  const HOOP='float plate=floor((atan(own.y,own.x)/6.2831853+.5)*22.); paint=mix(vec3(.93,.45,.14),vec3(1.,.70,.24),step(.4,luck(plate)));';
   // Break a surface into chunks that tumble apart. Each one is a facet with a point towards the centre.
   function shards(root,source,uniforms,tint,{core=.12,alpha=1}={}) {
     const from=source.attributes.position, index=source.index, position=[], mid=[], corner=[], seed=[];
@@ -309,7 +349,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
           vec4 eye=modelViewMatrix*vec4(p,1.);
           v=eye.xyz; gl_Position=projectionMatrix*eye;
         }`,
-      fragmentShader:`varying vec2 q; varying vec3 v; uniform float heat,hurt,torn,xray,burn,clock;
+      fragmentShader:SHADE+`varying vec2 q; varying vec3 v; uniform float heat,hurt,torn,xray,burn,clock;
         float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
         float noise(vec2 p){
           vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -324,8 +364,14 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
           float bite=.55+.3*abs(fract(q.x*5.3+.2)-.5)*2.+.2*step(q.x,.1);
           if(torn>.5 && s>.3 && c>bite) discard;
           vec3 n=normalize(cross(dFdx(v),dFdy(v))); if(n.z<0.) n=-n;
-          float light=.68+.32*max(0.,dot(n,normalize(vec3(-.3,.82,.48))));
-          vec3 color=mix(vec3(1.,.27,.12),vec3(.68,.13,.26),step(.333,c))*light;
+          // Hot along the leading edge, crimson behind, with darker plates and a scalloped violet hem.
+          float plate=step(.5,hash(vec2(floor(s*9.+c*1.4),floor(c*3.))));
+          vec3 paint=mix(vec3(1.,.40,.10),vec3(1.,.50,.16),plate);
+          paint=mix(paint,mix(vec3(.90,.15,.24),vec3(.80,.10,.26),plate),step(.333,c));
+          float hem=.80+.07*abs(sin(s*19.));
+          paint=mix(paint,vec3(.42,.14,.56),step(hem,c));
+          paint=mix(paint,vec3(1.,.66,.22),step(hem-.035,c)*step(c,hem)+step(.29,c)*step(c,.333));
+          vec3 color=shade(paint,dot(n,vec3(.48,.64,.60))*.5+.5);
           vec3 glow=mix(vec3(1.,.74,.24),vec3(.66,1.,1.),heat);
           color=mix(color,glow,step(c,.042));
           // Five tapered slashes on each side of the fold.
@@ -336,7 +382,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
           color=mix(color,glow,heat*.85*step(abs(c-.333),.019));
           float rim=min(min(c,1.-c)*(1.15-s),(1.-s)*.7);
           if(torn>.5 && s>.3) rim=min(rim,(bite-c)*.7);
-          color=mix(vec3(.04,.03,.1),color,smoothstep(.012,.02,rim));
+          color=mix(vec3(.04,.043,.11),color,smoothstep(.022,.03,rim));
           color=mix(color,vec3(.09,.06,.12),burn*.75);
           if(burn>0.) color=mix(mix(vec3(1.,.95,.5),vec3(1.,.36,.06),smoothstep(.0,.07,left)),color,smoothstep(.07,.13,left+.03*sin(clock*24.+q.x*30.)));
           if(xray>.5){
@@ -354,15 +400,27 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     wings.frustumCulled=false;
     body.add(wings);
     // The wings meet at the nose, with a dark ridge and an eye on either side.
+    // The head is open underneath, so its outline is a larger copy set just behind it.
+    const border=new T.ShaderMaterial({
+      side:T.DoubleSide,
+      vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z+=.003;}',
+      fragmentShader:'void main(){gl_FragColor=vec4(.04,.043,.11,1.);}'
+    });
     const eyes=[], whiteLight=new T.Color(0xffffff);
     for(const side of [-1,1]){
       const half=node(body);
       half.scale.x=side;
       const nose=[0,0,1.46], top=[0,.59,.12], ridge=[.62,.39,.26], tail=[0,.08,-1.53];
-      facet(half,iron,nose,top,ridge);
-      facet(half,black,tail,ridge,top);
-      facet(half,0x28304c,nose,ridge,[.62,0,.26]);
-      facet(half,0x28304c,tail,[.62,0,.26],ridge);
+      const hide=`paint=mix(vec3(.32,.21,.68),vec3(.24,.15,.54),step(.5,fract(own.z*2.4+own.x*.9)));
+        paint=mix(paint,vec3(1.,.42,.36),step(own.x,.055)*step(own.z,.95));
+        paint=mix(paint,vec3(1.,.70,.24),step(1.08,own.z));`;
+      const low=[.62,0,.26];
+      for(const corners of [[nose,top,ridge],[tail,ridge,top],[nose,ridge,low],[tail,low,ridge]]){
+        comic(facet(half,iron,...corners),hide,0);
+        const rim=new T.Mesh(half.children[half.children.length-1].geometry,border);
+        rim.scale.setScalar(1.07);
+        half.add(rim);
+      }
       // Place each lens in the plane of its cheek using the two edges from the nose.
       const lens=(scale,lift,color)=>{
         const points=[[.18,.54],[.23,.58],[.48,.65],[.44,.56],[.26,.51],[.19,.51]];
@@ -400,13 +458,13 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         void main(){
           float x=q.x, k=q.y;
           // Dark articulated plates with a charge moving down the spine.
-          vec3 color=mix(vec3(.12,.15,.25),vec3(.32,.38,.5),step(0.,x));
+          vec3 color=mix(vec3(.20,.12,.46),vec3(.42,.28,.82),step(0.,x));
           float joint=fract(k*18.);
           float pulse=smoothstep(.45,1.,fract(along*.45-clock*(1.+heat)));
           vec3 glow=mix(vec3(1.,.68,.17),vec3(.65,1.,1.),heat);
           color=mix(color,glow,step(.67,fract(k*6.))*(.7+.3*pulse));
           color=mix(color,glow,heat*step(abs(x),.23));
-          color*=.45+.55*step(.09,joint);
+          color*=.4+.6*step(.09,joint);
           color=mix(vec3(.04,.03,.1),color,step(abs(x),mix(.84,.7,k)));
           gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
         }`
@@ -422,7 +480,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
           float x=abs(q.x), y=q.y;
           float width=min(.088+.55*y,.29*(1.25-y));
           if(x>width) discard;
-          vec3 color=mix(vec3(.13,.19,.33),vec3(.4,.53,.68),step(0.,q.x));
+          vec3 color=mix(vec3(.24,.15,.54),vec3(.52,.36,.94),step(0.,q.x));
           vec3 glow=mix(vec3(1.,.71,.19),vec3(.73,1.,1.),heat);
           color=mix(color,glow,step(width-.035,x));
           color=mix(color,glow,step(x,.035)*heat);
@@ -547,23 +605,42 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
   }
   function hourglass(root){
     const halves=[], bulbs=[], broken={gap:{value:0},burst:{value:0},clock:{value:0},hurt:{value:0}};
+    // Dark at the edges and clear in the middle, with a hard streak of light.
+    const pane=new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:{flare},vertexShader:LIFT,
+      fragmentShader:PAINT+`void main(){
+        vec3 n=normalize(cross(dFdx(at),dFdy(at))); n=n.z<0. ? -n : n;
+        float turn=atan(own.z,own.x)/6.2831853+.5;
+        float edge=step(n.z,.55), streak=band(fract(turn*24.),.12,.46)*step(.62,n.z)*step(n.x,-.12)*step(-.42,n.x)*band(own.y,-.45,.66);
+        vec3 color=mix(vec3(.42,.22,.96),vec3(.24,.12,.62),edge);
+        color=mix(color,vec3(.93,.88,1.),streak);
+        gl_FragColor=vec4(mix(color,vec3(1.),flare*.6),mix(mix(.14,.72,edge),.8,streak));
+      }`
+    });
     for(const side of [-1,1]){
       const half=node(root);
       half.rotation.z=side===1?0:Math.PI;
-      cylinder(half,iron,0,1.82,0,1.44,1.31,.26);
-      ring(half,gold,1.4,1.85,.085);
-      ring(half,0xffbbff,1.24,1.64);
-      const glass=cylinder(half,0xc79cff,0,.84,0,1.17,.08,1.68,false,24);
-      glass.material=glass.material.clone();
-      Object.assign(glass.material,{transparent:true,opacity:.22,depthWrite:false});
-      bulbs.push(glass,cylinder(half,0xd391ff,0,.45,0,.58,.045,.89,true,24));
+      comic(cylinder(half,iron,0,1.82,0,1.44,1.31,.26,false,24),`
+        paint=mix(vec3(.44,.28,.84),vec3(.34,.20,.72),step(.5,fract(turn*8.)));
+        paint=mix(paint,vec3(.27,.16,.62),step(r,.98));
+        paint=mix(paint,vec3(1.,.66,.22),band(r,.90,.99)+band(r,.34,.42));
+        paint=mix(paint,vec3(.65,.50,.98),step(r,.34));`,.05);
+      comic(ring(half,gold,1.4,1.85,.085),HOOP,.035);
+      comic(ring(half,gold,1.24,1.64),'paint=vec3(1.,.42,.36);',.02);
+      const glass=cylinder(half,white,0,.84,0,1.17,.08,1.68,false,24);
+      glass.material=pane;
+      const heap=comic(cylinder(half,gold,0,.45,0,.62,.045,.89,false,24),`
+        paint=mix(vec3(1.,.62,.14),vec3(1.,.80,.30),step(.6,luck(floor(turn*24.)+floor(own.y*9.)*17.)));
+        paint*=1.22;
+        paint=mix(paint,vec3(1.,.92,.62),step(.44,own.y));`,.03);
+      bulbs.push(glass,heap);
       halves.push({half,side});
     }
     const posts=Array.from({length:4},(_,i)=>{
       const post=node(root);
       post.rotation.y=i*tau/4;
-      cylinder(post,gold,1.25,0,0,.067,.067,3.55);
-      cylinder(post,white,1.25,0,0,.12,.12,.38);
+      comic(cylinder(post,gold,1.25,0,0,.08,.08,3.55),'paint=mix(vec3(.93,.45,.14),vec3(1.,.70,.24),step(.5,fract(own.y*1.7+turn)));',.035);
+      comic(cylinder(post,white,1.25,0,0,.14,.14,.38),'paint=mix(vec3(1.,.90,.68),vec3(1.,.42,.36),band(own.y,-.06,.06));',.035);
       return post;
     });
     const sand=Array.from({length:34},(_,i)=>box(root,i%2?gold:white,0,0,0,.08,.09,.08,true));
@@ -579,7 +656,8 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     });
     skin.setAttribute('position',new T.Float32BufferAttribute(spots,3));
     skin.setIndex(faces);
-    const glassware=shards(root,skin,broken,`vec3 color=mix(vec3(.52,.3,.95),vec3(.83,.62,1.),step(.25,f));
+    const glassware=shards(root,skin,broken,`vec3 color=mix(vec3(.30,.17,.70),vec3(.50,.32,.95),step(.12,f));
+      color=mix(color,vec3(.72,.54,1.),step(.45,f));
       color=mix(color,vec3(1.,.95,1.),step(.72,f));
       color=mix(color,vec3(1.),step(.88,fract(sheen*.25+luck*2.+clock*.5)));`,{core:.29,alpha:.72});
     // The sand runs out in a column and drops away below the screen.
@@ -604,31 +682,38 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     }));
     stream.frustumCulled=false;
     root.add(stream);
+    // It is found already broken. Time stops, then runs backwards until the pieces slam together.
+    const STOP=.15, UNDO=.175, WHOLE=.335, SEALED=.395;
     const AFTER=1/.9, down=root.position.clone(), facing=root.quaternion.clone();
     let held=0;
     let before=0, clock=0;
-    return Object.assign(({a,t,fight,shatter=0,w,h})=>{
+    const animate=({a,t,fight,shatter=0,w,h})=>{
+      const wreck=a<WHOLE && !fight ? (.13+.045*Math.min(1,a/STOP))*(1-Math.pow(Math.max(0,(a-UNDO)/(WHOLE-UNDO)),2.4)) : 0;
+      const seam=a<SEALED && !fight ? Math.min(1,(SEALED-a)/(SEALED-WHOLE)) : 0;
+      if(!fight) root.scale.multiplyScalar(mix(.1,.74,smooth(a/.13))+.26*smooth((a-UNDO)/(WHOLE-UNDO)));
       const end=fight?.death, dying=end ? end.t : 0;
       const back=end ? smooth((dying-end.REWIND)/(end.RETURN-end.REWIND)) : 0;
       const hit=end ? Math.max(0,dying-end.STRIKE) : 0;
       // Time stops, runs backwards, then holds its breath until the shots land.
-      const pace=!end ? 1 : dying<end.REWIND ? 0 : dying<end.RETURN ? -5 : hit ? 2.5 : 0;
+      const pace=seam ? (a<STOP ? .5 : a<UNDO ? 0 : -6) : !end ? 1 : dying<end.REWIND ? 0 : dying<end.RETURN ? -5 : hit ? 2.5 : 0;
       clock+=Math.min(.05,Math.max(0,t-before))*pace;
       before=t;
       if(!fight?.over) held=a;
-      root.rotation.set(.15,.78+.22*Math.sin(clock*.8),Math.PI*smooth((held-.44)/.52)-.16+2*tau*back+(hit ? .05*Math.sin(t*83) : 0),'ZXY');
-      const cracked=hit>0 || shatter>0, burst=Math.min(1,shatter*1.15), out=1-Math.pow(1-burst,2.4);
+      root.rotation.set(.15,.78+.22*Math.sin(clock*.8),Math.PI*smooth((held-.44)/.52)-.16+2*tau*back-tau*(1-smooth((a-.23)/.27))+(hit ? .05*Math.sin(t*83) : 0),'ZXY');
+      const cracked=hit>0 || shatter>0 || seam>0, burst=wreck || Math.min(1,shatter*1.15), out=1-Math.pow(1-burst,2.4);
       // Falls down the screen however far the hourglass is tipped.
-      down.set(0,-9*burst*burst,0).applyQuaternion(facing.copy(root.quaternion).invert());
+      down.set(0,wreck ? 0 : -9*burst*burst,0).applyQuaternion(facing.copy(root.quaternion).invert());
       sand.forEach((grain,i)=>{
         const u=clock*.4+i/34, y=1.6-3.2*(u-Math.floor(u)), far=1+out*(3+2*Math.sin(i*5));
         grain.visible=burst<1;
         grain.position.set(y*.49*Math.cos(i*8)*far+out*2*Math.cos(i*3),y*far,y*.45*Math.sin(i*8)*far).add(down);
         grain.scale.setScalar(1+out);
       });
-      bulbs.forEach((bulb,i)=>{ bulb.visible=i%2 ? !shatter : !cracked; });
+      bulbs.forEach((bulb,i)=>{ bulb.visible=i%2 ? !shatter && !wreck : !cracked; });
       glassware.visible=cracked && burst<1;
-      broken.gap.value=.35*Math.min(1,hit/.3);
+      broken.gap.value=.35*(hit ? Math.min(1,hit/.3) : seam);
+      // A flash as the last crack closes.
+      broken.hurt.value=wreck ? 0 : seam*seam*.9;
       broken.burst.value=burst;
       broken.clock.value=t;
       halves.forEach(({half,side})=>{
@@ -649,7 +734,10 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       spill.clock.value=t;
       spill.head.value=spill.place.value.y-.3-6*since*since;
       spill.tail.value=spill.place.value.y+.2-6*Math.max(0,since-.4)**2;
-    },{falls:true});
+    };
+    // The ship is dragged back a little while time runs the wrong way.
+    const hunt=(a,t,pose,w,h)=>{ pose.y+=h*.045*smooth((a-UNDO)/.09)*(1-smooth((a-WHOLE)/.14)); };
+    return Object.assign(animate,{hunt,falls:true,ownScale:true});
   }
   // Twin jets, a tilted shock ring and torn shells of gas, around the small star left behind.
   function supernova(root){
@@ -725,38 +813,137 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       });
     };
   }
+  // A star strays too close to something unseen. It is drawn out into a stream that winds round
+  // and becomes the black hole's disk.
+  function starfall(root){
+    const NEAR=2.96, TURN=tau*1.15, FROM=2.85, STEPS=120;
+    const angle=k=>FROM+TURN*k, radius=k=>NEAR+9*Math.pow(Math.max(0,1-k),2.4);
+    const place=(k,out)=>{ out[0]=Math.cos(angle(k))*radius(k); out[1]=Math.sin(angle(k))*radius(k)*.18; };
+    const sheet=(geo,uniforms,vertex,fragment,order)=>{
+      const mesh=new T.Mesh(geo,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms,vertexShader:vertex,fragmentShader:fragment}));
+      mesh.frustumCulled=false;
+      mesh.renderOrder=order;
+      root.add(mesh);
+      return mesh;
+    };
+    const flat=`varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+    const live={clock:{value:0},pull:{value:0},seen:{value:0}};
+    // Starlight from behind slides round an empty spot.
+    const arcs=sheet(new T.PlaneGeometry(2,2),live,flat,`varying vec2 p; uniform float clock,pull,seen;
+      float hash(float n){return fract(sin(n*91.345)*47453.5453);}
+      void main(){
+        float r=length(p); if(r>1.) discard;
+        float lane=floor(r*17.), at=fract(r*17.), n=hash(lane+3.);
+        float turn=atan(p.y,p.x)/6.28318+n+clock*(.05+.10*pull)/max(r,.2);
+        float cell=fract(turn*(2.+floor(n*3.))), size=mix(.012/max(r,.2),.16+.2*hash(lane+9.),pull);
+        float on=step(cell,size)*step(abs(at-.5),mix(.13,.07,pull))*step(5.,lane)*step(.3,hash(lane+21.));
+        if(on<.5) discard;
+        vec3 color=mix(vec3(.45,.72,1.),vec3(1.),step(.6,hash(lane+5.)));
+        gl_FragColor=vec4(color,seen*(1.-smoothstep(.55,1.,r))*(.15+.85*cell/size));
+      }`,1);
+    arcs.scale.setScalar(5.4);
+
+    const points=new Float32Array((STEPS+1)*6), along=[], index=[];
+    for(let i=0;i<=STEPS;i++){
+      along.push(i/STEPS,-1,i/STEPS,1);
+      if(i){ const n=i*2; index.push(n-2,n-1,n,n,n-1,n+1); }
+    }
+    const strip=new T.BufferGeometry(), position=new T.Float32BufferAttribute(points,3);
+    strip.setAttribute('position',position);
+    strip.setAttribute('along',new T.Float32BufferAttribute(along,2));
+    strip.setIndex(index);
+    const stream=sheet(strip,live,`attribute vec2 along; varying vec2 p; void main(){p=along;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      `varying vec2 p; uniform float clock;
+      void main(){
+        float edge=abs(p.y)+.16*sin(p.x*46.-clock*17.)+.08*sin(p.x*91.-clock*31.);
+        if(edge>1.) discard;
+        vec3 color=mix(vec3(.30,.62,1.),vec3(1.,.46,.08),smoothstep(.05,.4,p.x));
+        color=mix(color,mix(vec3(.72,.92,1.),vec3(1.,.80,.30),smoothstep(.05,.4,p.x)),step(edge,.62));
+        color=mix(color,vec3(1.,1.,.92),step(edge,.28));
+        gl_FragColor=vec4(color,1.);
+      }`,3);
+    const star=sheet(new T.PlaneGeometry(2,2),live,flat,`varying vec2 p; uniform float clock;
+      void main(){
+        float r=length(p), a=atan(p.y,p.x), ray=.66+.035*sin(a*5.+clock*3.)+.025*sin(a*8.-clock*4.);
+        float body=.52;
+        if(r>ray) discard;
+        vec3 color=vec3(.20,.50,1.);
+        color=mix(color,vec3(.62,.88,1.),step(r,body+.06));
+        color=mix(color,vec3(1.),step(length(p-vec2(-.06,.08)),body*.74));
+        color=mix(color,vec3(.04,.05,.16),step(ray-.045,r));
+        gl_FragColor=vec4(color,1.);
+      }`,4);
+
+    const here=[0,0], next=[0,0];
+    return (a,t)=>{
+      const k=Math.min(1,Math.max(0,(a-.015)/.285)), at=.62*k+.38*k*k;
+      const drawn=smooth((a-.11)/.24), tip=at+1.15*drawn, gone=smooth((k-.62)/.38);
+      const falling=a<.42;
+      live.clock.value=t;
+      live.pull.value=smooth((a-.07)/.16);
+      live.seen.value=smooth((a-.03)/.06)*(1-smooth((a-.27)/.08));
+      arcs.visible=falling && live.seen.value>0;
+      star.visible=k>0 && gone<1;
+      stream.visible=falling && drawn>.01 && at<1;
+      if(!falling) return {tip:0,sweep:2};
+      place(at,here);
+      place(at+.01,next);
+      star.position.set(here[0],here[1],0);
+      star.rotation.z=Math.atan2(next[1]-here[1],next[0]-here[0]);
+      const size=1.02*(1-gone), tide=smooth((k-.3)/.5);
+      star.scale.set(Math.max(.001,size*(1+.75*tide)),Math.max(.001,size*(1-.35*tide)),1);
+      if(stream.visible){
+        const end=Math.min(tip,1.62);
+        for(let i=0;i<=STEPS;i++){
+          const u=i/STEPS, on=at+(end-at)*u;
+          place(on,here);
+          place(on+.004,next);
+          const x=next[0]-here[0], y=next[1]-here[1], l=Math.hypot(x,y)||1;
+          const wide=mix(.46*(1-gone)+.06,.17,smooth(u/.35))*Math.min(1,(1-u)*2.6);
+          points.set([here[0]+y/l*wide,here[1]-x/l*wide,0,here[0]-y/l*wide,here[1]+x/l*wide,0],i*6);
+        }
+        position.array.set(points);
+        position.needsUpdate=true;
+      }
+      return {tip:angle(tip),sweep:Math.max(0,(tip-1)*1.15)+(tip>1.95 ? 1 : 0)};
+    };
+  }
   // A luminous disk folds around a dark centre. The last world uses a
   // rotating cloud field, foreshortened at the limb, and an inclined ice belt.
   function blackHole(root){
     const material=new T.ShaderMaterial({
       transparent:true,depthWrite:false,
-      uniforms:{clock:{value:0},spin:{value:0},heat:{value:0},blast:{value:0},torn:{value:0},feed:{value:0},strain:{value:0}},
+      uniforms:{clock:{value:0},spin:{value:0},heat:{value:0},blast:{value:0},torn:{value:0},feed:{value:0},strain:{value:0},head:{value:0},sweep:{value:2},fill:{value:1},core:{value:1}},
       vertexShader:`varying vec2 q;
         void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 q; uniform float clock,spin,heat,blast,torn,feed,strain;
+      fragmentShader:`varying vec2 q; uniform float clock,spin,heat,blast,torn,feed,strain,head,sweep,fill,core;
         float band(float d,float s){return exp(-abs(d)*s);}
         void main(){
           vec2 p=q; float d=length(p);
-          float radius=.29;
+          float radius=.29*core;
           float angle=atan(p.y,p.x);
           radius*=1.+strain*(.05*sin(angle*5.+clock*41.)+.035*sin(angle*9.-clock*57.));
           float alpha=0.; vec3 col=vec3(0.);
           float rim=band(d-radius,19.-11.*blast);
           col=vec3(.017,.006,.047)+vec3(1.,.44,.07)*rim;
-          alpha=d<radius?1.:rim;
+          alpha=(d<radius?1.:rim)*smoothstep(0.,.3,core);
           // Light it can't hold down splits the dark open.
           float seam=abs(sin(p.x*23.+3.*sin(p.y*19.+clock*2.))+sin(p.y*27.+2.*sin(p.x*17.)));
           col+=vec3(.75,.92,1.)*strain*(1.-smoothstep(.0,.05+.32*strain,seam))*step(d,radius);
           col+=vec3(.35,.7,1.)*rim*strain*1.4;
           col+=vec3(1.,.97,.55)*band(d-radius,135.)+vec3(1.,.9,.7)*rim*(.35*heat+blast);
           float y=p.y;
-          y-=.24*exp(-p.x*p.x*8.)*smoothstep(0.,.17,p.y);
+          y-=.24*core*exp(-p.x*p.x*8.)*smoothstep(0.,.17,p.y);
           float e=length(vec2(p.x,y/.18));
           float turn=spin;
           // The rings slide inwards as the hole swallows them.
           float at=e+.46*feed;
           float streak=sin(190.*at+3.*sin(angle*6.+turn)+turn*2.);
-          float rings=smoothstep(.52,.59,e)*(1.-smoothstep(.88,.98,at));
+          float inner=mix(.76,.52,fill);
+          float rings=smoothstep(inner,inner+.07,e)*(1.-smoothstep(.88,.98,at));
+          // Laid down behind the head of the stream, brightest where it is fresh.
+          float behind=fract((head-atan(y/.18,p.x))/6.28318);
+          rings*=1.-smoothstep(sweep-.06,sweep,behind);
           // A wounded disk loses whole segments, which flicker as they pass.
           float seg=floor(mod((angle/6.28318+.5)*14.+spin*.5,14.));
           float lost=step(fract(sin(seg*12.9898+1.)*43758.5),.42);
@@ -769,7 +956,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
             col=mix(col,tint*l+vec3(.42,.46,.28)*band(e-.61,19.),rings);
             alpha=max(alpha,rings);
           }
-          float flare=(1.-feed)*band(p.y,28.-14.*blast)*(1.-smoothstep(.32,.99,abs(p.x)));
+          float flare=core*(1.-feed)*band(p.y,28.-14.*blast)*(1.-smoothstep(.32,.99,abs(p.x)));
           col+=vec3(1.,.72,.23)*flare;alpha=max(alpha,flare);
           gl_FragColor=vec4(col,alpha);
         }`
@@ -778,7 +965,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     root.add(disk);
     const live=material.uniforms;
     let before=0, held=0;
-    const nova=supernova(root);
+    const nova=supernova(root), dine=starfall(root);
     const animate=({a,t,fight,shatter=0,w,h})=>{
       if(!fight?.over) held=a;
       root.rotation.z=-.41+.57*held;
@@ -790,6 +977,13 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       before=t;
       Object.entries({heat,blast}).forEach(([name,value])=>{ live[name].value=value; });
       live.torn.value=Number(!!fight?.finisher);
+      const {tip,sweep}=dine(a,t);
+      live.head.value=tip;
+      live.sweep.value=sweep;
+      live.fill.value=smooth((a-.23)/.13);
+      // Springs open a little too wide, then settles.
+      const wake=Math.min(1,Math.max(0,(a-.315)/.1));
+      live.core.value=smooth(wake*1.5)+.22*Math.sin(wake*Math.PI)*wake;
       root.rotation.z+=3*crush*crush;
       const {feed=0,gulp=0,strain=0}=fight?.hole || {};
       live.feed.value=feed;
@@ -798,7 +992,13 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       disk.scale.set(Math.max(.03,swell*(1-crush)),Math.max(.03,swell*(1-crush)),1);
       root.position.x+=strain*(1-crush)*root.scale.x*.05*Math.sin(t*89);
     };
-    return Object.assign(animate,{falls:true});
+    // Once it opens it tugs at the ship, which burns clear.
+    const hunt=(a,t,pose,w,h)=>{
+      const tug=smooth((a-.32)/.05)*(1-smooth((a-.42)/.15));
+      pose.x+=(root.position.x+w/2-pose.x)*.22*tug;
+      pose.y-=h*.05*tug;
+    };
+    return Object.assign(animate,{hunt,falls:true,ownScale:true});
   }
   // Many languages knotted into one page. The free ends of the ribbons hunt like snakes, and
   // defeat pulls the knot apart into one clean line per language.
@@ -1064,12 +1264,15 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
           vec3 n=vec3(out_*rim,sqrt(max(0.,1.-rim*rim)));
           vec3 wet=normalize(n+vec3(.1*sin(p.x*6.+p.y*4.-clock*2.1),.1*sin(p.y*7.-p.x*3.+clock*1.6),0.));
           float f=dot(wet,normalize(vec3(-.5,.7,.52)));
-          vec3 color=mix(vec3(.02,.018,.06),vec3(.045,.045,.14),step(.3,f));
-          color=mix(color,vec3(.10,.12,.33),step(.72,f));
-          color=mix(color,vec3(.22,.29,.62),step(.955,f));
-          color=mix(color,ACID*vec3(.5,.62,.9),step(.82,dot(wet,normalize(vec3(.6,-.62,.3)))));
+          vec3 color=mix(vec3(.07,.04,.24),vec3(.10,.11,.46),step(.3,f));
+          color=mix(color,vec3(.13,.25,.76),step(.72,f));
+          color=mix(color,vec3(.36,.66,1.),step(.955,f));
+          // A lit edge on the Sun's side keeps the dark body clear of the sky.
+          color=mix(color,vec3(.42,.86,1.),step(.74,rim)*step(.62,dot(out_,vec2(-.58,.81))));
+          color=mix(color,ACID*vec3(.72,.86,.9),step(.82,dot(wet,normalize(vec3(.6,-.62,.3)))));
           float vein=abs(sin(p.x*4.6+1.6*sin(p.y*3.7+clock*.6))+sin(p.y*5.3+1.4*sin(p.x*3.4-clock*.5)));
-          color+=ACID*(1.-smoothstep(.03,.13,vein))*(.1+1.1*charge);
+          color=mix(color,vec3(.05,.03,.17),step(vein,.17));
+          color=mix(color,mix(vec3(.30,.78,.12),vec3(.86,1.,.36),charge),step(vein,.075+.05*charge));
           // The maw is a vertical tear. Its teeth interlock and tar strings bridge the gap.
           vec2 q=at-vec2(0.,-.04);
           float arch=max(0.,1.-q.y*q.y/.86), half_=.6*open*pow(arch,.75);
@@ -1233,22 +1436,28 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     for(let i=0;i<7;i++){
       const car=node(root);
       cars.push(car);
-      box(car,iron,0,-.44,0,3.36,.34,1.46);
-      box(car,i?0x198e91:white,0,.16,0,3.06,1.04,1.23);
-      box(car,black,0,.24,0,3.1,.55,1.25);
+      comic(box(car,iron,0,-.44,0,3.36,.34,1.46),`
+        paint=mix(vec3(.24,.18,.58),vec3(.32,.24,.72),step(.5,fract(own.x*1.8)));
+        paint=mix(paint,mix(vec3(.10,.08,.22),vec3(1.,.74,.20),step(.5,fract((own.x+own.y)*3.6))),step(1.18,abs(own.x))*step(abs(own.y),.12));`,.05);
+      // Ribbed roof, bright sides and a cream skirt. The engine wears it the other way round.
+      comic(box(car,white,0,.16,0,3.06,1.04,1.23),`
+        paint=mix(${i ? 'vec3(.10,.72,.68),vec3(.07,.60,.62)' : 'vec3(1.,.90,.68),vec3(1.,.82,.54)'},step(.5,fract(own.x*1.6)));
+        paint=mix(paint,${i ? 'vec3(1.,.90,.68)' : 'vec3(1.,.34,.16)'},step(own.y,-.30));
+        paint=mix(paint,${i ? 'vec3(.42,.95,.80)' : 'vec3(1.,.34,.16)'},step(.40,own.y)*step(own.y,.505));
+        if(own.y>.515) paint=mix(${i ? 'vec3(.42,.92,.80),vec3(.10,.62,.66)' : 'vec3(1.,.90,.68),vec3(1.,.34,.16)'},step(.62,fract(own.x*1.6)));`,.05);
+      comic(box(car,black,0,.24,0,3.1,.55,1.25),'paint=vec3(.13,.11,.34);',0);
       for(let j=0;j<6;j++)box(car,j%3?ice:gold,j*.46-1.15,.24,0,.34,.33,1.27,true);
       box(car,0x20f4af,0,-.29,0,3.14,.08,1.29,true);
       for(const x of [-1,1]){
-        box(car,steelOrWhite(i),x,-.65,0,.62,.26,1.11);
+        comic(box(car,iron,x,-.65,0,.62,.26,1.11),i%2 ? 'paint=vec3(.32,.24,.72);' : 'paint=vec3(1.,.70,.24);',.04);
         box(car,ice,x,-.8,0,.51,.06,.98,true);
       }
       if(!i){
-        box(car,red,1.66,-.02,0,.73,.85,1.26).rotation.z=.44;
+        comic(box(car,red,1.66,-.02,0,.73,.85,1.26),'paint=mix(vec3(1.,.34,.16),vec3(1.,.74,.20),step(.6,fract(own.y*2.6+abs(own.z)*1.3)));',.05).rotation.z=.44;
         box(car,white,2,0,0,.19,.22,1.02,true);
       }
     }
-    function steelOrWhite(i){return i%2?iron:white;}
-    cylinder(cars[0],iron,2.03,.15,0,.36,.36,.14,false,16).rotation.z=Math.PI/2+.44;
+    comic(cylinder(cars[0],iron,2.03,.15,0,.36,.36,.14,false,16),'paint=vec3(.24,.18,.58);',.035).rotation.z=Math.PI/2+.44;
     cylinder(cars[0],0xffe9a0,2.06,.165,0,.26,.26,.18,true,16).rotation.z=Math.PI/2+.44;
 
     // The way in: a tunnel gate far ahead, and rails that lay themselves from it past the ship's left.
@@ -1481,16 +1690,39 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
   function watcher(root){
     const shell=node(root);
     const body=node(shell), lid=node(shell,0,1.55,0);
-    cylinder(body,0xff8438,0,.88,0,1.28,1.68,.88);
-    cylinder(lid,white,0,0,0,.43,1.28,.48);
-    cylinder(body,iron,0,.31,0,1.72,1.61,.34);
-    ring(body,gold,1.72,.29,.09);
+    comic(cylinder(body,0xff8438,0,.88,0,1.28,1.68,.88,false,24),`
+      float panel=floor(turn*12.);
+      paint=mix(vec3(1.,.42,.09),vec3(1.,.52,.14),step(.5,luck(panel)));
+      paint=mix(paint,vec3(.86,.20,.13),1.-step(-.20,own.y));
+      paint=mix(paint,vec3(1.,.80,.36),band(own.y,-.20,-.13));
+      paint=mix(paint,vec3(.86,.20,.13),band(own.y,.27,.36));
+      paint=mix(paint,vec3(.10,.07,.20),.85*step(fract(turn*12.),.045)*band(own.y,-.13,.27));`,.05);
+    comic(cylinder(lid,white,0,0,0,.43,1.28,.48,false,24),`
+      paint=mix(vec3(1.,.90,.68),vec3(1.,.82,.54),step(.5,fract(turn*6.)));
+      paint=mix(paint,vec3(1.,.42,.20),band(own.y,-.06,.04)+step(.235,own.y)*step(r,.30));`,.05);
+    comic(cylinder(body,iron,0,.31,0,1.72,1.61,.34,false,24),`
+      paint=mix(vec3(.16,.17,.44),vec3(.22,.24,.56),step(.5,luck(floor(turn*16.))));
+      if(band(own.y,-.10,.02)*step(.62,fract(turn*16.))>.5) paint=vec3(.43,.98,1.);`,.05);
+    comic(ring(body,gold,1.72,.29,.09),HOOP,.035);
     const eye=node(shell,0,.87,1.49);
     eye.rotation.x=Math.PI/2;
-    cylinder(eye,black,0,0,0,.63,.69,.32);
+    comic(cylinder(eye,black,0,0,0,.63,.69,.32),'paint=mix(vec3(.15,.17,.42),vec3(.24,.27,.62),band(r,.565,.60));',.045);
     const lens=cylinder(eye,ice,0,.19,0,.5,.5,.08,true);
-    lens.material=lens.material.clone();
-    const lit=lens.material.color.clone(), alert=lit.clone().set(0xffd140), dead=lit.clone().set(0x24506b);
+    // Shared with the huge eye on the way in, in units of the lens: a rim, twelve wedges and a glint.
+    const IRIS=`vec3 iris(vec2 q,vec3 tint){
+      float r=length(q);
+      vec3 color=tint*(.80+.20*step(.5,fract(atan(q.y,q.x)*.95493)));
+      color=mix(color,mix(vec3(.10,.42,.80)*tint.b,vec3(.95,.46,.10),step(tint.b,tint.r)),step(.425,r));
+      color=mix(color,mix(tint,vec3(1.),.7),step(.325,r)*step(r,.35));
+      return mix(color,vec3(1.),step(length((q-vec2(-.25,.26))*vec2(1.,1.25)),.085));
+    }`;
+    const glow={value:lens.material.color.clone()};
+    lens.material=new T.ShaderMaterial({
+      uniforms:{glow},vertexShader:LIFT,
+      fragmentShader:'varying vec3 own; uniform vec3 glow;'+IRIS+'void main(){gl_FragColor=vec4(iris(vec2(own.x,-own.z),pow(glow,vec3(.4545))),1.);}'
+    });
+    lens.material.color=glow.value;
+    const lit=glow.value.clone(), alert=lit.clone().set(0xffd140), dead=lit.clone().set(0x24506b);
     const pupil=cylinder(eye,black,0,.25,0,.29,.29,.08);
     const cracks=[[.02,.05,.5,.5],[.19,-.2,.36,1.9],[-.2,-.1,.34,-.5],[-.13,.27,.3,1.25],[.27,.16,.27,-.35],[-.33,.1,.2,.8]].map(([x,z,long,turn])=>{
       const crack=box(eye,white,x,.32,z,long,.03,.045,true);
@@ -1506,6 +1738,8 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       for(let j=0;j<7;j++){
         joint=node(joint,0,j?-length:0,0);
         const link=cylinder(joint,j===6?ice:j%2?gold:iron,0,-.2,0,.14-j*.012,.127-j*.012,length,j===6,6);
+        if(j===6) comic(link,'paint=mix(vec3(.43,.98,1.),vec3(.10,.55,.95),step(own.y,-.02));',.03);
+        else comic(link,j%2 ? 'paint=mix(vec3(1.,.62,.16),vec3(.90,.30,.10),band(own.y,.08,.15));' : 'paint=vec3(.22,.24,.58);',.03);
         chain.push({joint,link});
       }
       chains.push(chain);
@@ -1518,7 +1752,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         transparent:true,depthWrite:false,uniforms:stare,
         vertexShader:`varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
         fragmentShader:`varying vec2 p; uniform float open,slit,wide,lock; uniform vec2 look;
-          const vec3 ICE=vec3(.43,.98,1.), GOLD=vec3(1.,.82,.25), INK=vec3(.03,.035,.09);`+fragment
+          const vec3 ICE=vec3(.45,.98,1.), GOLD=vec3(1.,.82,.25), INK=vec3(.04,.043,.11);`+IRIS+fragment
       }));
       mesh.visible=false;
       root.add(mesh);
@@ -1530,20 +1764,22 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       void main(){
         float r=cut(p), aa=fwidth(r)*.7, gap=abs(p.y)-open*(1.-.35*p.x*p.x);
         if(r>.535) discard;
-        vec3 color=vec3(.067,.082,.17);
-        color=mix(color,mix(ICE,GOLD,lock),1.-smoothstep(.397-aa,.397+aa,r));
+        vec3 color=vec3(.15,.17,.42);
+        color=mix(color,iris(p*1.26,mix(ICE,GOLD,lock)),1.-smoothstep(.397-aa,.397+aa,r));
         float hole=cut(p-look);
         color=mix(color,INK,1.-smoothstep(wide-aa,wide+aa,hole));
         // Two shutters in the hull's paint, with light leaking between them before they part.
         float glare=1.-smoothstep(.05,.14,open);
         color=mix(color,vec3(.8,1.,1.),glare);
         if(gap>0. || glare>0. && abs(p.x)>.46*slit){
-          color=p.y>0. ? vec3(1.,.55,.25) : vec3(.80,.36,.15);
-          if(p.y>0. && r>.34 && p.x<p.y*.5) color=vec3(1.,.74,.47);
+          color=p.y>0. ? vec3(1.,.42,.09) : vec3(.86,.20,.13);
+          if(p.y>0. && r>.34 && p.x<p.y*.5) color=vec3(1.,.66,.26);
           color=mix(INK,color,step(.016,abs(gap)));
         }
-        color=mix(color,vec3(.067,.082,.17),step(.44,r));
-        color=mix(color,vec3(1.,.52,.22),step(.49,r)*step(r,.522));
+        color=mix(color,INK,step(.425,r));
+        color=mix(color,vec3(.15,.17,.42),step(.437,r));
+        color=mix(color,vec3(1.,.62,.16),step(.485,r));
+        color=mix(color,INK,step(.518,r));
         gl_FragColor=vec4(color,1.);
       }`);
     const brackets=flat(`
@@ -1768,6 +2004,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     return cache[i].root;
   }
   function draw(frame,ship,pose,t,w,h,fight){
+    flare.value=fight?.hit || 0;
     if(!frame){
       if(fight) steer(ship,pose,fight);
       if(fight?.over && current?.animate.falls){
