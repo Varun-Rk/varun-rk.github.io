@@ -1144,7 +1144,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     };
   }
 
-  // Extrude a convex profile for the train, car body and rounded instrument panels.
+  // Extrude a convex profile for the train and the rounded instrument panels.
   function shell(g,color,x,y,z,outline,depth,lit=false) {
     const points=[], faces=[], n=outline.length;
     for(const side of [-1,1]) for(const [a,b] of outline) points.push(a,b,side*depth/2);
@@ -1510,7 +1510,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     return tube(g,color,x,y,z,r,d,r,lit).rotateX(Math.PI/2);
   }
   // Combine static hardware by material once. Keep each moving assembly
-  // (a wheel, camera, row of rollers) in its own local coordinate system.
+  // (an arm, camera, row of rollers) in its own local coordinate system.
   function batch(g) {
     g.updateMatrixWorld(true);
     const batches=new Map(), local=g.matrixWorld.clone().invert();
@@ -1541,76 +1541,107 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
   }
 
   function inspection() {
-    // The same A-12 label appears in the technical drawing. The wheel fitting
-    // is an example of the worker activity seen by one of the cameras.
-    function wheel(parent) {
-      const tire=group(parent);
-      disc(tire,ink,0,0,0,.81,.51);
-      mesh(tire,new T.TorusGeometry(.659,.157,7,24),ink,0,0,.184);
-      disc(tire,ivory,0,0,.269,.536,.108);
-      disc(tire,steel,0,0,.329,.441,.041,true);
-      for(let i=0;i<5;i++){
-        const spoke=group(tire);
-        spoke.rotation.z=i*tau/5;
-        box(spoke,ivory,0,.264,.368,.143,.44,.055,true);
+    const workshop=group(root), cell=group(workshop);
+    const orange=0xff6b21, blue=0x1fc5dc, enamel=0x17608b;
+    const bed=-2.14, pitch=.489, sampleId='G-01';
+
+    // An illustrative assembly task. The cover, its mounting point and
+    // the readable label all share the generator's coordinate system.
+    const generator=group(cell);
+    const mount=root.position.clone().set(-.989,1.394,1.013);
+    const id=root.position.clone().set(1.023,1.991,.939);
+    const plate=id.clone(), target=mount.clone();
+    const cover=group(cell);
+    panel(cover,ink,0,0,0,1.694,1.482,.155,.18);
+    panel(cover,blue,0,0,.077,1.553,1.344,.162,.152);
+    panel(cover,enamel,0,-.014,.16,1.194,.985,.044,.087);
+    for(let j=-2;j<=2;j++) {
+      box(cover,glass,j*.224,0,.195,.127,.779,.061,true);
+      box(cover,ice,j*.224-.053,0,.23,.025,.741,.031,true);
+    }
+    for(const x of [-1,1]) for(const y of [-1,1])
+      disc(cover,ivory,x*.648,y*.523,.162,.062,.059,true);
+    batch(cover);
+
+    // Rounded tubular cage, vibration mounts, fuel tank and filler cap.
+    const rail=.116, corner=.289;
+    for(const z of [-.993,.993]){
+      for(const side of [-1,1]){
+        tube(generator,ink,side*2.33,1.778,z,rail,2.484);
+        tube(generator,ink,0,1.778+side*1.531,z,rail,4.082).rotation.z=Math.PI/2;
+        panel(generator,steel,side*1.775,.104,z,.831,.208,.491,.069);
       }
-      disc(tire,ink,0,0,.393,.204,.093);
-      disc(tire,c,0,0,.446,.134,.04,true);
-      batch(tire);
-      return tire;
+      for(let j=0;j<4;j++){
+        const x=j===0||j===3 ? 1 : -1, y=j<2 ? 1 : -1;
+        mesh(generator,new T.TorusGeometry(corner,rail,8,8,Math.PI/2),ink,
+          x*2.041,1.778+y*1.242,z).rotation.z=j*Math.PI/2;
+      }
     }
-
-    const workshop=group(root);
-    const car=group(workshop);
-    // Profile of a two-door coupe, with an exposed front hub on the line.
-    const body=[[-3.02,-.21],[2.97,-.21],[3.06,.04],[3.06,.95],
-      [2.86,1.11],[-1.53,1.11],[-2.73,.87],[-3.02,.58]];
-    shell(car,red,0,0,0,body,2.12);
-    const cabin=[[-1.92,1.04],[2.53,1.04],[1.48,2.15],[1.17,2.27],[-.31,2.27],[-.58,2.18]];
-    shell(car,c,0,0,0,cabin,1.98);
-    shell(car,glass,0,0,0,[[-1.84,1.18],[2.29,1.18],[1.41,2.079],[-.54,2.079]],2.01,true);
-    box(car,glass,-1.285,1.617,0,1.416,.064,1.661,true).rotation.z=.705;
-    box(car,ice,-1.236,1.704,-.34,.092,.079,.847,true).rotation.z=.705;
-    stroke(car,ice,-1.33,1.29,-.48,1.91,1.017,.085);
-    stroke(car,ice,.95,1.28,1.32,1.92,1.017,.097);
-    stroke(car,ice,1.24,1.28,1.62,1.77,1.017,.066);
-    box(car,ink,.47,1.627,1.04,.18,.96,.086).rotation.z=.084;
-    panel(car,red,.42,2.185,0,2.09,.184,2.03,.089);
-    box(car,ivory,-2.28,.993,0,1.41,.039,.69,true).rotation.z=.195;
-    box(car,ink,2.74,1.2,0,.142,.46,1.71);
-    panel(car,red,2.79,1.46,0,.86,.14,2.17,.069);
-    box(car,ink,0,-.167,0,6.18,.23,2.22);
-    box(car,ivory,-2.951,.61,0,.22,.33,2.18,true);
-    box(car,ink,-3.045,.197,0,.16,.271,1.23);
-    box(car,yellow,-3.072,.199,.84,.106,.208,.353,true);
-    box(car,red,3.015,.65,0,.159,.29,2.194,true);
-    box(car,ivory,0,.084,1.078,5.92,.141,.047,true);
-    panel(car,ink,.016,.637,1.102,1.726,.705,.085,.094);
-    letters(car,'A-12',ivory,.016,.637,1.155,1.445,.48);
-    for(const side of [-1,1]) {
-      disc(car,ink,side*1.86,0,1.092,.916,.106);
-      mesh(car,new T.TorusGeometry(.913,.065,5,22,Math.PI),c,side*1.86,0,1.141,true);
+    for(const x of [-1.956,1.956]) for(const y of [.247,3.309])
+      disc(generator,ink,x,y,0,rail,1.986);
+    panel(generator,steel,0,.406,0,4.397,.353,1.839,.087);
+    panel(generator,red,0,2.82,0,4.347,.871,1.865,.197);
+    box(generator,orange,0,3.046,.922,4.032,.116,.044,true);
+    tube(generator,steel,-1.473,3.292,0,.346,.091);
+    tube(generator,ink,-1.473,3.409,0,.301,.177);
+    for(let i=0;i<8;i++){
+      const a=i*tau/8;
+      box(generator,steel,-1.473+.294*Math.sin(a),3.408,.294*Math.cos(a),.094,.134,.052).rotation.y=a;
     }
-    batch(car);
-    const rear=wheel(car);
-    rear.position.set(1.86,0,1.223);
-    const hub=group(car,-1.86,0,1.223);
-    disc(hub,steel,0,0,-.04,.53,.123);
-    disc(hub,gold,0,0,.058,.281,.113);
-    for(let i=0;i<5;i++) disc(hub,ink,.368*Math.cos(i*tau/5),.368*Math.sin(i*tau/5),.034,.064,.044,true);
-    batch(hub);
-    const tire=wheel(workshop);
-    const lift=group(workshop,0,-2.624,0);
-    box(lift,ink,0,0,0,9.43,.714,2.659);
-    box(lift,steel,0,0,1.341,9.216,.521,.131,true);
-    box(lift,c,0,-.35,1.369,9.35,.115,.097,true);
-    const rollers=group(lift);
-    const pitch=8.98/12;
-    for(let i=0;i<12;i++) disc(rollers,ivory,(i-6)*pitch,0,1.438,.158,.08);
-    batch(rollers);
-    const target=root.position.clone();
+    // Carry handle with a ribbed grip.
+    for(const side of [-1,1]){
+      panel(generator,steel,side*.892,3.568,.04,.212,.718,.429,.086);
+      disc(generator,ivory,side*.892,3.806,.293,.088,.089,true);
+    }
+    tube(generator,ink,0,3.853,.04,.149,1.789).rotation.z=Math.PI/2;
+    for(let i=-2;i<=2;i++)
+      tube(generator,steel,i*.218,3.853,.04,.168,.07).rotation.z=Math.PI/2;
+    // Lightning flash on the tank.
+    const flash=group(generator,0,2.812,.964);
+    shell(flash,yellow,0,0,0,[[-.269,-.038],[.027,-.038],[.203,.338],[-.068,.338]],.03,true);
+    shell(flash,yellow,0,0,0,[[-.164,-.35],[.261,.073],[-.009,.073]],.03,true);
+    for(const side of [-1,1]) box(generator,ivory,side*1.209,2.82,.947,1.526,.091,.038,true);
 
-    const worker=group(workshop);
+    // Fins and a recessed opening visible until the cover seats.
+    panel(generator,steel,-.99,1.416,0,2.087,1.854,1.604,.182);
+    panel(generator,ink,mount.x,mount.y,.824,1.799,1.546,.189,.153);
+    for(let i=-2;i<=2;i++){
+      box(generator,steel,mount.x,mount.y+i*.205,.913,1.314,.085,.024,true);
+      box(generator,ivory,-2.056,mount.y+i*.205,0,.09,.075,1.252);
+    }
+    for(const side of [-1,1]) box(generator,gold,mount.x+side*.773,mount.y,.922,.081,1.179,.024,true);
+    // Meter, paired outlets and a switch on the power panel.
+    panel(generator,c,1.07,1.428,0,2.055,1.872,1.771,.129);
+    panel(generator,ink,1.058,1.416,.855,1.902,1.689,.149,.094);
+    letters(generator,sampleId,ivory,id.x,id.y,id.z,1.517,.435);
+    panel(generator,steel,1.02,1.476,.938,1.65,.285,.055,.049,true);
+    for(let j=0;j<5;j++) box(generator,j<4 ? mint : yellow,.454+j*.195,1.476,.991,.125,.149,.043,true);
+    box(generator,red,1.547,1.476,.989,.354,.213,.101,true);
+    for(const x of [.57,1.472]){
+      disc(generator,steel,x,.988,.973,.32,.087);
+      disc(generator,ivory,x,.988,1.03,.237,.054,true);
+      for(const side of [-1,1]) box(generator,ink,x+side*.079,1.024,1.068,.056,.136,.025,true);
+      disc(generator,ink,x,.9,1.066,.045,.034,true);
+    }
+    batch(generator);
+
+    const conveyor=group(cell);
+    panel(conveyor,ink,0,bed-.39,0,9.36,.69,2.513,.14);
+    panel(conveyor,steel,0,bed-.38,1.26,9.16,.48,.13,.08);
+    box(conveyor,orange,0,bed-.68,1.335,9.01,.103,.07,true);
+    for(let i=0;i<18;i++){
+      const x=(i-8.5)*pitch;
+      if(Math.abs(x)<3.3){
+        disc(conveyor,ink,x,bed-.37,1.34,.176,.061);
+        disc(conveyor,ivory,x,bed-.37,1.39,.09,.056,true);
+      }
+      disc(conveyor,steel,x,bed-.17,0,.17,2.47);
+    }
+    for(const side of [-1,1]) for(let i=0;i<3;i++)
+      box(conveyor,yellow,side*(3.408+i*.374),bed-.37,1.451,.192,.451,.042,true).rotation.z=side*.397;
+    batch(conveyor);
+
+    const worker=group(cell);
     panel(worker,steel,0,-1.08,-.026,1.731,2.493,.872,.32);
     panel(worker,c,0,-1.059,.374,1.569,2.476,.214,.221);
     for(const side of [-1,1]){
@@ -1635,7 +1666,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     // The pose overlay uses those very same joints in the camera plane.
     const up=root.position.clone().set(0,1,0);
     const arms=[-1,1].map(side=>{
-      const glove=group(workshop);
+      const glove=group(cell);
       panel(glove,ivory,0,0,0,.458,.576,.468,.161);
       panel(glove,ivory,-side*.133,.213,.07,.383,.205,.378,.086).rotation.z=-side*.39;
       for(const y of [-.063,.079]) box(glove,steel,-side*.063,y,.236,.263,.038,.032,true);
@@ -1650,7 +1681,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
         return dot;
       });
       const bones=list(2,i=>{
-        const sleeve=group(workshop);
+        const sleeve=group(cell);
         tube(sleeve,i?steel:ivory,0,0,0,i ? .268:.311,1,i ? .207:.247);
         tube(sleeve,i?c:ink,0,.339,0,i ? .249:.276,.17);
         const track=group(pose);
@@ -1658,14 +1689,17 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
         box(track,mint,0,0,0,.079,1,.031,true);
         return {sleeve,track};
       });
-      return (hold,scan)=>{
+      const projected=joints.map(p=>p.clone());
+      return (hold,scan,lean)=>{
         shoulder.set(side*.797,-.178,.226).applyMatrix4(worker.matrix);
-        wrist.set(side*(.834+.214*(1-hold)),.051+.218*(1-hold),.228).applyMatrix4(tire.matrix);
-        wrist.lerp(shoulder,.24*(1-hold));
+        wrist.set(side*.91,0,.184).applyMatrix4(cover.matrix);
+        pole.set(side*1.007,-1.222,.955).applyMatrix4(worker.matrix);
+        wrist.lerp(pole,1-hold);
         dir.subVectors(wrist,shoulder);
         const bend=Math.sqrt(Math.max(0,1.16**2-dir.lengthSq()/4));
         dir.normalize();
-        pole.set(side*.843,-.893,-.67);
+        // Keep the elbows in front of the housing during the two-handed fit.
+        pole.set(side*.843,-.893,.416+1.362*lean);
         pole.addScaledVector(dir,-dir.dot(pole)).setLength(bend);
         elbow.copy(shoulder).lerp(wrist,.5).add(pole);
         glove.position.copy(wrist);
@@ -1673,7 +1707,8 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
         pose.visible=scan>.002;
         pose.position.z=3.14;
         dots.forEach((dot,j)=>{
-          dot.position.set(joints[j].x,joints[j].y,.079);
+          projected[j].copy(joints[j]).applyMatrix4(cell.matrix);
+          dot.position.set(projected[j].x,projected[j].y,.079);
           size(dot,scan);
         });
         bones.forEach(({sleeve,track},j)=>{
@@ -1682,9 +1717,10 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
           sleeve.position.copy(a).lerp(b,.5);
           sleeve.scale.y=dir.length()+.205;
           sleeve.quaternion.setFromUnitVectors(up,dir.normalize());
-          track.position.set(sleeve.position.x,sleeve.position.y,0);
-          track.scale.set(scan,Math.hypot(b.x-a.x,b.y-a.y)*scan,1);
-          track.rotation.z=Math.atan2(a.x-b.x,b.y-a.y);
+          const p=projected[j], q=projected[j+1];
+          track.position.set((p.x+q.x)/2,(p.y+q.y)/2,0);
+          track.scale.set(scan,Math.hypot(q.x-p.x,q.y-p.y)*scan,1);
+          track.rotation.z=Math.atan2(p.x-q.x,q.y-p.y);
         });
       };
     });
@@ -1721,12 +1757,12 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       return frame;
     }
     const finder=brackets(root,ivory,4.734,2.994,.087);
-    const detect=brackets(workshop,mint,1.064,.958,.099);
+    const detect=brackets(workshop,mint,1.032,.889,.091);
     const sweep=group(workshop);
     box(sweep,mint,0,0,0,.083,.978,.041,true);
     const tag=group(workshop);
     panel(tag,ink,0,0,0,2.788,.959,.179,.112);
-    letters(tag,'A-12',mint,0,0,.114,2.34,.617);
+    letters(tag,sampleId,mint,0,0,.114,2.34,.617);
     const leader=box(workshop,mint,0,0,3.132,.061,1,.052,true);
     const pop=group(workshop);
     for(let i=0;i<8;i++){
@@ -1735,58 +1771,55 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       box(ray,yellow,0,1.109,0,.089,.394,.05,true);
     }
     batch(pop);
-    const plate=target.clone();
     const signal=group(root);
     disc(signal,red,-.868,0,0,.151,.06,true);
     letters(signal,'REC',ivory,.147,0,.016,1.34,.422);
 
-    // Process identical frames over the same distance. The meters record
-    // elapsed time relative to the original inference time, not wall-clock ms.
-    const race=group(root);
+    // Each processor gets the same camera frame. The scanner finishes twice
+    // as fast in the lower display, with elapsed time shown on a common scale.
+    const monitors=group(root);
+    function feed(screen) {
+      panel(screen,glass,0,0,0,2.74,1.97,.079,.071,true);
+      box(screen,steel,0,-.652,.064,2.46,.245,.045,true);
+      for(let i=-3;i<=3;i++) disc(screen,ivory,i*.31,-.652,.114,.048,.026,true);
+      // Both displays use the same simplified view of the assembly task.
+      panel(screen,c,-.816,-.257,.119,.508,.529,.065,.079,true);
+      panel(screen,ink,-.816,.217,.119,.588,.457,.116,.11,true);
+      for(const x of [-.927,-.705]) box(screen,ice,x,.2,.192,.081,.135,.035,true);
+      panel(screen,yellow,-.816,.464,.163,.556,.24,.086,.09,true);
+      box(screen,yellow,-.816,.38,.22,.69,.091,.039,true);
+      panel(screen,ink,.48,.051,.126,1.526,1.169,.097,.108,true);
+      panel(screen,red,.48,.411,.189,1.362,.289,.07,.05,true);
+      stroke(screen,ivory,-.101,.411,1.063,.411,.237,.051);
+      box(screen,blue,.119,-.107,.188,.553,.583,.09,true);
+      for(let i=-1;i<=1;i++) box(screen,ink,.119+i*.132,-.107,.26,.064,.355,.032,true);
+      box(screen,ivory,.806,.106,.219,.526,.098,.036,true);
+      for(const x of [.65,.949]) disc(screen,ivory,x,-.213,.231,.116,.038,true);
+      stroke(screen,ivory,-.716,-.087,-.179,-.227,.245,.131);
+    }
     const lanes=[c,mint].map((color,i)=>{
-      const lane=group(race,0,1.104-2.93*i,0);
-      panel(lane,ink,0,0,0,9.166,2.705,.527,.211);
-      panel(lane,steel,0,-.432,.267,8.787,1.534,.078,.135,true);
-      letters(lane,i?'TENSORRT':'BEFORE',ivory,-2.741,.747,.282,i?3.114:2.497,.544);
-      panel(lane,steel,.564,.733,.278,2.984,.439,.055,.109,true);
-      const meter=group(lane,-.887,.73,.335);
-      box(meter,color,1.451,0,0,2.902,.292,.078,true);
-      const result=group(lane,3.207,.742,.346);
-      letters(result,i?'50%':'100%',color,0,0,0,i?1.451:1.84,.601);
-
-      const road=group(lane);
-      for(let k=0;k<11;k++) box(road,ivory,-3.931+k*.711,-.423,.34,.337,.066,.043,true);
-      box(road,ink,3.7495,-.4245,.357,.474,1.458,.048,true);
-      for(let row=0;row<6;row++){
-        box(road,ivory,3.631+(row%2)*.237,.183-row*.243,.394,.237,.243,.019,true);
-      }
-      batch(road);
-      const shot=group(lane);
-      panel(shot,ink,0,0,0,2.255,1.391,.105,.085,true);
-      panel(shot,glass,0,0,.058,2.112,1.24,.047,.068,true);
-      const corners=brackets(shot,color,1.091,.647,.068);
-      corners.position.z=.089;
-      // Side profile inside the frame, facing the finish line.
-      const thumbnail=group(shot,0,-.257,.46);
-      thumbnail.rotation.y=Math.PI;
-      thumbnail.scale.setScalar(.305);
-      shell(thumbnail,red,0,0,0,body,.61,true);
-      shell(thumbnail,c,0,0,0,cabin,.52,true);
-      shell(thumbnail,ice,0,0,0,[[-1.628,1.24],[2.04,1.24],[1.38,1.991],[-.478,1.991]],.56,true);
-      box(thumbnail,ink,.34,1.62,-.324,.235,.863,.061,true);
-      box(thumbnail,ivory,-2.746,.496,-.348,.531,.372,.066,true);
-      for(const side of [-1,1]) {
-        disc(thumbnail,ink,side*1.86,0,-.387,.817,.225,true);
-        disc(thumbnail,ivory,side*1.86,0,-.55,.434,.124,true);
-      }
-      batch(shot);
-      const streaks=list(3,j=>box(lane,color,0,-.43+.316*(j-1),.463,1,.066,.059,true));
+      const lane=group(monitors,0,1.104-2.93*i,0);
+      const casing=group(lane);
+      panel(casing,ink,0,0,0,9.316,2.696,.59,.213);
+      panel(casing,steel,0,0,.294,9.082,2.47,.127,.147);
+      panel(casing,ink,1.49,0,.361,5.871,2.247,.082,.104,true);
+      const screen=group(casing,-3.01,0,.371);
+      feed(screen);
+      letters(casing,i?'TENSORRT':'BEFORE',ivory,i ? .264 : -.03,.464,.439,i?2.949:2.356,.541);
+      panel(casing,steel,1.511,-.464,.411,5.392,.604,.086,.09,true);
+      for(let j=0;j<11;j++) box(casing,ivory,-1.072+j*.516,-.888,.444,.047,j%5?.074:.157,.03,true);
+      batch(casing);
+      const sweep=box(lane,color,-4.302,0,.844,.07,1.924,.048,true);
+      const meter=group(lane,-1.072,-.464,.481);
+      box(meter,color,2.58,0,0,5.16,.407,.064,true);
+      const result=group(lane,3.132,.457,.469);
+      letters(result,i?'50%':'100%',color,0,0,0,i?1.472:1.853,.633);
       const finish=badge(lane,true);
-      finish.position.set(3.886,-.434,.817);
-      return {shot,meter,result,streaks,finish};
+      finish.position.set(-1.99,-.716,.929);
+      return {sweep,meter,result,finish};
     });
 
-    // The tracked wheel reappears in one worker's timeline. Feed the three
+    // The fitted vent cover is marked on one worker's timeline. Feed the three
     // rows through the printer slot without stretching the printed marks.
     const printer=group(root);
     panel(printer,ink,0,-2.496,.059,7.93,1.496,2.416,.254);
@@ -1845,14 +1878,10 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       });
       const emblem=i===0?group(band,.839,0,.121):null;
       if(emblem) {
-        disc(emblem,ink,0,0,0,.303,.082,true);
-        disc(emblem,ivory,0,0,.064,.19,.081,true);
-        disc(emblem,c,0,0,.159,.087,.062,true);
-        for(let j=0;j<5;j++){
-          const spoke=group(emblem);
-          spoke.rotation.z=j*tau/5;
-          box(spoke,steel,0,.149,.136,.054,.139,.043,true);
-        }
+        panel(emblem,ink,0,0,0,.811,.589,.074,.056,true);
+        box(emblem,blue,0,0,.059,.658,.388,.04,true);
+        for(let i=-1;i<=1;i++) box(emblem,glass,i*.165,0,.105,.079,.263,.044,true);
+        box(emblem,ivory,0,.218,.071,.682,.086,.05,true);
         batch(emblem);
       }
       return {row,blocks,emblem};
@@ -1860,42 +1889,39 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
 
     return (t,turn,w)=>{
       const tilt=Math.sin(turn), u=t*tau/4;
-      const enter=smooth(.07,.62,t);
-      const fit=smooth(.89,1.664,t);
-      const liftUp=Math.sin(fit*Math.PI);
-      const focus=smooth(.884,1.307,t);
-      size(workshop,(1+.099*focus)*during(t,.077,.36,1.832,2.107));
-      workshop.position.set(-.169*w*(1-fit)*focus,.143+.042*focus,0);
-      car.rotation.set(.156,.203+.156*tilt,.017);
-      // Keep the hub within reach on both narrow and wide screens.
-      target.copy(hub.position).applyQuaternion(car.quaternion);
-      const stop=-.85*w-target.x;
-      car.position.set(mix(1.352*w-.077+.62*(1-enter),stop,fit),-1.344,-.915);
-      rear.rotation.z=1.39*enter+.66*fit;
-      lift.rotation.x=.146;
-      lift.scale.x=w/(1+.11*focus);
-      rollers.position.x=pitch*(1-(enter*1.6+fit*.87)%1);
-      car.updateMatrix();
-      target.add(car.position);
-      tire.position.set(mix(-2.682*w,target.x,fit),mix(-1.504,target.y,fit)+.76*liftUp,
-        mix(1.32,target.z,fit)+.51*liftUp);
-      tire.rotation.set(mix(.11,car.rotation.x,fit),mix(-.17+tilt*.18,car.rotation.y,fit),.286*fit);
+      const enter=smooth(.2,.72,t), focus=smooth(.885,1.21,t);
+      const carry=smooth(.612,1.386,t), seat=smooth(1.347,1.593,t);
+      const lift=Math.sin(carry*Math.PI), scan=during(t,.96,1.14,1.72,1.872);
+      size(workshop,(.95+.05*enter+.035*focus)*during(t,0,.19,1.832,2.107));
+      workshop.position.set(0,.077+.033*focus,0);
+      cell.rotation.set(.124,-.118+.311*tilt,0);
+      cell.updateMatrix();
+      conveyor.scale.x=w;
+      generator.position.set((1.67-.447*enter)*w,bed,0);
+      generator.updateMatrix();
 
-      const hold=during(t,.309,.739,1.655,1.91);
-      const scan=during(t,.96,1.22,1.673,1.846);
-      const lean=during(t,.53,.817,1.62,1.892);
-      worker.position.set(mix(-2.72*w,target.x-1.132,fit),-.046-.166*lean+.123*liftUp,-.062+.081*liftUp);
-      worker.rotation.set(.011,.099+.294*fit,-.124*fit);
-      head.rotation.set(.13+.162*lean-.133*liftUp,.129+.24*fit+.094*tilt,.056*Math.sin(u*5));
+      // Slide the cover across in front of the cage, then press it straight
+      // into the opening. The gloves and tracking box follow the same pose.
+      target.copy(mount).applyMatrix4(generator.matrix);
+      cover.position.set(mix(-2.83*w,target.x,carry),
+        mix(bed+.786,target.y,carry)+.526*lift,
+        mix(.739,target.z+.574,carry)+.33*lift-.574*seat);
+      cover.rotation.set(.139*(1-carry),-.186*(1-carry),-.095*(1-carry)+.11*lift);
+      cover.updateMatrix();
+
+      const hold=during(t,.245,.503,1.602,1.823);
+      const lean=during(t,.592,1.327,1.609,1.888);
+      worker.position.set(mix(-2.806*w,target.x-1.844,lean),.009-.086*lean+.09*lift,-.344+1.185*lean);
+      worker.rotation.set(.011+.233*lean,.14+.212*lean,-.128*lean);
+      head.rotation.set(.151-.039*lean-.153*lift,.121+.29*carry+.094*tilt,.056*Math.sin(u*5));
       eyes.forEach(eye=>eye.scale.y=1-.877*during(t,.396,.421,.442,.479));
       worker.updateMatrix();
-      tire.updateMatrix();
-      arms.forEach(reach=>reach(hold,scan));
+      arms.forEach(reach=>reach(hold,scan,lean));
 
-      const wide=during(t,.036,.376,3.765,4);
+      const wide=smooth(.2,.685,t);
       const cut=during(t,.825,1.13,3.789,3.966);
-      size(camera,(1.32-.851*wide)*(1-cut));
-      camera.position.set((.503+2.617*wide)*w,.204+2.176*wide,2.517);
+      size(camera,(.397-.084*wide)*(1-cut));
+      camera.position.set((-.463-.148*wide)*w,2.032+.082*wide,2.517);
       camera.rotation.set(.143+.239*wide+.063*Math.sin(3*u),-.34+.332*tilt-.212*wide,-.067+.159*wide);
       size(light,.6+.4*wave(t,3));
       iris.scale.setScalar(1-.48*during(t,.061,.133,.163,.267));
@@ -1908,44 +1934,39 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       size(signal,view);
       signal.children[0].scale.setScalar(.65+.35*wave(t,2));
 
-      detect.position.copy(tire.position);
+      detect.position.copy(cover.position).applyMatrix4(cell.matrix);
       detect.position.z=3.2;
       size(detect,scan);
-      plate.set(.016,.637,1.155).applyMatrix4(car.matrix);
+      plate.copy(id).applyMatrix4(generator.matrix).applyMatrix4(cell.matrix);
       const read=during(t,1.245,1.384,1.749,1.923);
       const trace=smooth(1.046,1.339,t);
       sweep.position.set(plate.x+1.572*(trace-.5),plate.y,3.229);
       size(sweep,during(t,1,1.11,1.315,1.396));
-      tag.position.set(plate.x+.707,1.737,3.195);
-      size(tag,read);
+      tag.position.set(2.901*w,2.367,3.195);
+      size(tag,.845*read);
       const length=tag.position.y-plate.y-.29;
       leader.visible=read>.002;
-      leader.position.set(tag.position.x,plate.y+.336+length*.5,3.119);
+      leader.position.set(plate.x+.216,plate.y+.336+length*.5,3.119);
       leader.scale.y=length*read;
-      pop.position.set(tire.position.x,tire.position.y,3.32);
-      size(pop,during(t,1.56,1.673,1.702,1.844));
+      pop.position.copy(detect.position);
+      pop.position.z=3.32;
+      size(pop,during(t,1.556,1.643,1.671,1.794));
 
       const test=during(t,1.845,2.054,2.826,3.079);
-      size(race,test);
-      race.rotation.set(.12,-.104+.252*tilt,.027);
-      race.position.set(0,-.096-.856*smooth(2.826,3.079,t),2.26-4.73*smooth(2.812,2.969,t));
+      size(monitors,test);
+      monitors.rotation.set(.12,-.104+.252*tilt,.027);
+      monitors.position.set(0,-.096-.856*smooth(2.826,3.079,t),2.26-4.73*smooth(2.812,2.969,t));
       const time=Math.max(0,(t-2.105)/.404);
-      lanes.forEach(({shot,meter,result,streaks,finish},i)=>{
+      lanes.forEach(({sweep,meter,result,finish},i)=>{
         const duration=i ? .5 : 1;
         const progress=Math.min(1,time/duration);
         const done=smooth(.953,1.079,time/duration);
-        shot.position.set(mix(-3.154,2.476,progress),-.428,.469);
+        sweep.position.x=mix(-4.302,-1.718,progress);
+        sweep.visible=progress>0 && progress<1;
         meter.visible=time>0;
         meter.scale.x=Math.max(.001,Math.min(time,duration));
         size(result,done);
-        const settle=smooth(duration,duration+.347,time);
-        size(finish,done*(.839+.203*Math.sin(Math.PI*settle)));
-        streaks.forEach((trail,j)=>{
-          const len=Math.min(1.57-j*.286,5.373*progress);
-          trail.position.x=shot.position.x-1.21-len/2;
-          size(trail,time>0 ? 1-done : 0);
-          trail.scale.x*=len;
-        });
+        size(finish,done*.679);
       });
 
       const print=during(t,2.881,3.091,3.777,3.977);
@@ -1972,7 +1993,7 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       knobs.forEach(knob=>knob.rotation.x=-feed*7.64);
       carriage.position.x=-.924-2.034*Math.cos((feed*5+eject)*Math.PI);
       indicators.forEach((lamp,i)=>size(lamp,.376+.624*smooth(.277*i,.277*i+.307,feed)));
-      if(t<1) label('20+ feeds',0,3.07,during(t,.17,.36,.82,1));
+      if(t<1) label('Example feed',0,3.07,during(t,0,.19,.82,1));
       else if(t<2) label('Pose + OCR',0,3.07,during(t,1,1.19,1.81,1.98));
       else if(t<3) label('Time per frame',0,3.144,during(t,2,2.15,2.84,3));
       else label('Shift report',0,3.14,during(t,3,3.16,3.77,3.96));

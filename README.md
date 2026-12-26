@@ -59,7 +59,7 @@ to make models work on the factory floor.
 | 04 | Bayesian Marketing-Mix Modeling | Priors tuned automatically from real platform data, with no hand-fitting |
 | 05 | Multilingual Content Categorization | ~10M page visits a day, each routed to a translation model picked for its language |
 | 06 | Platform Backend & Tracking SDKs | Ad-platform ingestion, Django APIs, and mobile SDKs that start tracking in 2 lines |
-| 07 | Video Analytics for Automotive Assembly Lines | −50% per-frame latency after moving inference to TensorRT |
+| 07 | Video Analytics for Assembly Lines | −50% per-frame latency after moving inference to TensorRT |
 | 08 | Process Monitoring for Chemical Manufacturing | Exact phase-change timing (liquid to powder), live at <100ms across three streams |
 
 **How it works** plays at your scrolling speed. A ring fills around the current step

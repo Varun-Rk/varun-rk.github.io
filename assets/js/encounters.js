@@ -465,31 +465,87 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     };
   }
   function flock(root){
-    const birds=[];
-    for(let i=0;i<13;i++){
+    // A broad, creased raptor stays at the eye of the storm.
+    const leader=node(root), pinions=[], birds=[];
+    for(const side of [-1,1]){
+      const half=node(leader), wing=node(half,.29,.04,0);
+      half.scale.x=side;
+      const shoulder=[0,.18,.12], base=[0,-.32,.07], tip=[1.86,1.02,-.28];
+      const elbow=[.85,.64,-.06], fold=[.71,.09,.19], edge=[1.3,.05,-.31];
+      facet(wing,0xebff95,shoulder,elbow,fold,true);
+      facet(wing,0x91ea21,elbow,tip,fold,true);
+      facet(wing,0x55ad18,tip,[1.49,.36,-.21],fold);
+      facet(wing,white,fold,[1.49,.36,-.21],[1.66,.38,-.24],true);
+      facet(wing,0x97ed23,fold,[1.66,.38,-.24],edge,true);
+      facet(wing,0x168578,fold,edge,[.94,-.27,-.29]);
+      facet(wing,0xb1ff37,shoulder,fold,base);
+      facet(wing,0x5acb51,base,fold,[1.2,-.34,-.22]);
+      facet(wing,0x156557,base,[.98,-.32,-.19],[.72,-.54,-.19]);
+      pinions.push(wing);
+      const brow=[.53,.44,.27], cheek=[.33,-.31,.41], crown=[0,.54,.26];
+      const chin=[0,-.55,.41], bridge=[0,-.055,.76];
+      facet(half,0x218b67,[0,-.71,-.1],[.51,.17,-.12],crown);
+      facet(half,0x9be627,chin,brow,[.48,-.22,.06]);
+      facet(half,0x24485b,crown,brow,chin);
+      facet(half,0xb1ff37,crown,bridge,brow,true);
+      facet(half,white,bridge,[.58,.39,.29],[.39,.09,.51],true);
+      facet(half,black,bridge,[.46,.17,.49],cheek,true);
+      facet(half,0xffaf0c,[.09,-.075,.76],[.365,.06,.59],[.19,-.155,.71],true);
+      facet(half,0xfff9bc,[.12,-.077,.78],[.273,-.014,.687],[.17,-.125,.77],true);
+      facet(half,0x91ea21,bridge,cheek,chin);
+      facet(half,side<0?0xffd738:0xf77b1b,[0,.015,.82],[.145,-.21,.79],[0,-.58,.86],true);
+    }
+    for(let i=1;i<=12;i++){
       const bird=node(root);
       const wings=[];
       for(const side of [-1,1]){
         const wing=node(bird);
         wing.scale.x=side;
         const a=[0,0,.66],b=[0,0,-.46],c=[1.1,.47,-.57],d=[.34,.07,.15];
-        facet(wing,i%3?white:0xafff3e,a,c,d);
+        facet(wing,i%3?white:0xafff3e,a,c,d,true);
         facet(wing,i%3?0x80d6bc:0x55bf4c,d,c,b);
         facet(wing,iron,a,d,b);
         facet(wing,gold,a,[0,.34,.93],[.13,0,.4]);
         wings.push(wing);
       }
-      birds.push({bird,wings});
+      birds.push({bird,wings,i,side:i%2?1:-1,k:Math.ceil(i/2)});
     }
-    return ({a,t})=>{
-      birds.forEach(({bird,wings},i)=>{
-        const side=i%2?1:-1, k=Math.ceil(i/2);
+    const animate=({a,t,fight,h})=>{
+      const storm=fight?.cyclone, cast=storm?smooth(fight.t/.45):0;
+      const beat=storm ? fight.t*6.9 : t*3.4, crush=storm?.crush || 0;
+      if(storm) root.position.y+=Math.max(0,Math.min(h*.076,h*.37-188))*cast;
+      leader.rotation.set(.1*Math.sin(beat),mix(-.62+a*1.1,.18*Math.sin(beat*.45),cast),.08*Math.sin(beat*.54));
+      leader.position.y=.1*Math.cos(beat);
+      leader.scale.setScalar((.76+.24*cast)*(1-.9*crush*crush));
+      pinions.forEach(wing=>{
+        wing.rotation.set(-.11,.24*Math.cos(beat)+crush*1.33,.25*Math.sin(beat)-.08-.86*crush);
+      });
+      birds.forEach(({bird,wings,i,side,k})=>{
         bird.position.set(side*k*.58,-.05+k*.26+.21*Math.cos(i+t*2),-k*.56);
-        bird.scale.setScalar(i===0?1:.53-k*.036);
+        bird.scale.setScalar(.53-k*.036);
         bird.rotation.set(.64,-.64+a*1.4,side*.19);
-        wings.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*.67*Math.sin(t*3.4-i*.64));
+        wings.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*.61*Math.sin(beat-i*.64));
       });
     };
+    // Peel out of the V in pairs. The spiral follows the final, steered ship pose.
+    animate.dive=(fight,pose,w,h)=>{
+      const {spin,reverse,crush}=fight.cyclone, unit=root.scale.x;
+      if(!unit) return;
+      const x=(pose.x-w/2-root.position.x)/unit, y=(h/2-pose.y-root.position.y)/unit;
+      birds.forEach(({bird,side,k})=>{
+        const dive=smooth((fight.t-.031*k)/.32), angle=spin+2.4*k+(side<0?Math.PI:0);
+        const cycle=k/6+spin*.113+side*.045, u=cycle-Math.floor(cycle), z=Math.sin(angle);
+        const r=mix(Math.min(w*.38/unit,3.05),1.36,u)*(1-crush);
+        const run=u*(1-crush);
+        bird.position.set(mix(bird.position.x,x*run+Math.cos(angle)*r,dive),
+          mix(bird.position.y,y*run+z*r*.26,dive),mix(bird.position.z,(-810+1610*run)/unit+z*r,dive));
+        bird.rotation.set(.64+dive*.42,mix(bird.rotation.y,.34*Math.cos(angle),dive),
+          mix(bird.rotation.z,Math.PI*reverse-1.2*z,dive),'ZXY');
+        const size=(.34+z*.12)*smooth(u/.11)*smooth((1-u)/.12)*(1-crush);
+        bird.scale.setScalar(mix(bird.scale.x,size,dive));
+      });
+    };
+    return animate;
   }
   function train(root){
     const cars=[];
@@ -531,29 +587,87 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     cylinder(eye,black,0,0,0,.63,.69,.32);
     cylinder(eye,ice,0,.19,0,.5,.5,.08,true);
     const pupil=cylinder(eye,black,0,.25,0,.29,.29,.08);
-    const chains=[];
+    const chains=[], length=.41, front=7, release=1.95;
     for(let i=0;i<9;i++){
       let joint=node(root);
       joint.rotation.y=tau*i/9;
       joint=node(joint,1.3,.23);
       const chain=[];
       for(let j=0;j<7;j++){
-        joint=node(joint,0,j?-.41:0,0);
-        cylinder(joint,j===6?ice:j%2?gold:iron,0,-.2,0,.14-j*.012,.127-j*.012,.41,j===6,6);
-        chain.push(joint);
+        joint=node(joint,0,j?-length:0,0);
+        const link=cylinder(joint,j===6?ice:j%2?gold:iron,0,-.2,0,.14-j*.012,.127-j*.012,length,j===6,6);
+        chain.push({joint,link});
       }
       chains.push(chain);
     }
-    return ({a,t,fight})=>{
+    // The three legs facing the ship extend from their own sockets. Keep the
+    // swaying joints as the rest pose, and bend the same links around the hull.
+    const point=()=>root.position.clone();
+    const down=point().set(0,-1,0), origin=point(), wrist=point(), aim=point();
+    const from=point(), to=point(), local=point(), axis=point();
+    const inverse=root.matrixWorld.clone(), hull=point(), bank=root.quaternion.clone();
+    function grip(now,ship,pose,w,h){
+      const reach=smooth(now/.42)*(1-smooth((now-release)/.3));
+      if(!reach) return;
+      const curl=smooth((now-.31)/.14)*(1-smooth((now-release)/.1));
+      // Retract from the release point while the ship spins away.
+      if(now<=release){
+        hull.set(pose.x-w/2,h/2-pose.y,0);
+        bank.copy(ship.quaternion);
+      }
+      root.updateMatrixWorld(true);
+      const onShip=(p,x,y,z)=>p.set(x,y,z).multiplyScalar(pose.s).applyQuaternion(bank).add(hull);
+      for(let side=-1;side<=1;side++){
+        const chain=chains[front+side];
+        // The first link stays tucked under the rim, even when the shell tilts.
+        origin.setFromMatrixPosition(chain[1].joint.matrixWorld);
+        from.copy(origin);
+        if(side) onShip(wrist,side*.77,.21,-.38);
+        else onShip(wrist,0,-.02,-1.2);
+        for(let j=1;j<chain.length;j++){
+          const {joint,link}=chain[j];
+          if(j<5){
+            const u=j/4, arch=Math.sin(u*Math.PI);
+            aim.lerpVectors(origin,wrist,u);
+            aim.x+=arch*pose.s*(side*.55+.17*Math.sin(now*7-u*5+side));
+          } else if(side){
+            // Curl around the trailing edges of the wings as the ship banks.
+            if(j===5) onShip(aim,side*.8,-.24,.43);
+            else onShip(aim,side*mix(.93,.54,curl),mix(-.55,.2,curl),.83);
+          } else {
+            // The middle leg cradles the underside, clear of the cockpit.
+            if(j===5) onShip(aim,0,-.24,-.74);
+            else onShip(aim,0,mix(-.54,-.18,curl),.46);
+          }
+          // Both links at a hinge share one world point throughout the blend.
+          to.set(0,-length,0).applyMatrix4(joint.matrixWorld).lerp(aim,reach);
+          inverse.copy(joint.matrixWorld).invert();
+          local.copy(from).applyMatrix4(inverse);
+          from.copy(to);
+          to.applyMatrix4(inverse);
+          axis.subVectors(to,local);
+          link.position.lerpVectors(local,to,.5);
+          link.scale.y=axis.length()/length;
+          link.quaternion.setFromUnitVectors(down,axis.normalize());
+        }
+      }
+    }
+    const animate=({a,t,fight})=>{
       const now=fight?.grab?.t ?? 0, looking=smooth((now-.7)/.15)*(1-smooth((now-1.85)/.15));
       // Rears back before the lash, then leans in for a closer look.
       const lunge=fight ? .3*smooth((now-.2)/.2)*(1-smooth((now-1.9)/.3))-.22*smooth(now/.12)*(1-smooth((now-.15)/.15)) : 0;
       pupil.scale.set(1+.45*looking,1,1+.45*looking);
       root.rotation.set(lunge+.09+.12*Math.sin(t),.7-1.5*a,.14*Math.sin(t*1.3));
-      chains.forEach((chain,i)=>chain.forEach((joint,j)=>{
+      chains.forEach((chain,i)=>chain.forEach(({joint,link},j)=>{
         joint.rotation.z=(j===0?.31:0)+.29*Math.sin(t*2+i*.64-j*.62);
+        if(i>=front-1 && j){
+          link.position.set(0,-.2,0);
+          link.quaternion.identity();
+          link.scale.y=1;
+        }
       }));
     };
+    return Object.assign(animate,{grip});
   }
   // Half-width and half-height of each boss, in its own units.
   const extents=[[1.3,1.3],[2.7,1.25],[1.35,1.9],[2.1,1.5],[2.6,1.5],[6.4,1.1],[1.8,2.1],[2.5,1.8]];
@@ -633,6 +747,8 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       pose.s*=1-.22*fly*fade;
     }
     if(fight) steer(ship,pose,fight);
+    if(fight?.cyclone) animate.dive(fight,pose,w,h);
+    if(fight?.grab) animate.grip?.(fight.grab.t,ship,pose,w,h);
   }
   card.hidden=true;
   return Object.assign(draw,{prepare});

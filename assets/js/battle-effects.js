@@ -245,14 +245,13 @@ window.createBattleEffects = kit => {
 
   // Sweep a beveled profile along moving points. Keep a continuous highlight
   // on the front of the curve even when a bolt runs steeply into the distance.
-  function filament(g,n,c,highlight=bright,band=null) {
+  function filament(g,n,c,highlight=bright) {
     const path=list(n+1,()=>vec()), tris=[], colors=[];
     const profile=[[-1,0],[-.83,.5],[-.31,.92],[.31,.92],[.83,.5],[1,0],[0,-1]];
     const m=profile.length, edge=new T.Color(c), core=new T.Color(highlight);
     const geo=new T.BufferGeometry();
     const coords=new T.Float32BufferAttribute(new Float32Array((n+1)*m*3),3);
     for(let i=0;i<=n;i++) {
-      if (band) core.copy(edge.set(band(i))).multiplyScalar(1.3);
       for(let j=0;j<m;j++) {
         const k=i*m+j, next=i*m+(j+1)%m;
         if (i) tris.push(k-m,k,next,k-m,next,next-m);
@@ -415,44 +414,140 @@ window.createBattleEffects = kit => {
     };
   }
 
+  // Three strips share a tapered spiral. The wide translucent wake sits under
+  // two thin, broken edges, with the far turns dimmed as they travel behind it.
+  function whirlwind(g) {
+    const points=[],tris=[];
+    for(let lane=0;lane<3;lane++) for(let i=0;i<=128;i++){
+      const k=points.length/3;
+      points.push(i/128,-1,lane,i/128,1,lane);
+      if(i) tris.push(k-2,k-1,k,k,k-1,k+1);
+    }
+    const uniforms={top:{value:vec()},base:{value:vec()},width:{value:1},unit:{value:1},
+      spin:{value:0},reach:{value:0},reverse:{value:0}};
+    const wind=new T.Mesh(geometry(points,tris),new T.ShaderMaterial({
+      uniforms,transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true,
+      vertexShader:`uniform vec3 top,base;
+        uniform float spin,width,unit,reach;
+        varying vec4 flow;
+        void main(){
+          float u=position.x, v=position.y, lane=position.z;
+          float a=16.4*u-spin*1.55+lane*.78;
+          float wave=sin(a), gust=.62+.38*cos(a*1.5+spin);
+          float r=mix(.62*unit,width,pow(1.-u,1.42))*reach;
+          float thickness=unit*(lane<.5?.29:(lane<1.5?.064:.036))*(.45+.55*gust);
+          vec3 p=mix(top,base,u*reach);
+          p.x+=cos(a)*(r+v*thickness*.58)+sin(3.14159*u)*sin(spin*.7)*unit*.27;
+          p.y+=wave*r*.18+v*thickness;
+          p.z+=wave*r;
+          flow=vec4(u,v,wave,lane);
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader:`uniform float spin,reverse,reach;
+        varying vec4 flow;
+        void main(){
+          float u=flow.x,v=flow.y,front=.5+.5*flow.z,lane=flow.w;
+          float edge=1.-abs(v);
+          float fade=smoothstep(0.,.14,u)*smoothstep(0.,.12,1.-u)*reach;
+          float flare=sin(u*43.-spin*3.6+lane*4.7);
+          vec3 tint=mix(vec3(.56,1.,.095),vec3(1.,.61,.06),reverse);
+          vec3 tip=mix(vec3(.88,1.,.59),vec3(1.,.96,.62),reverse);
+          float alpha;
+          if(lane<.5){
+            alpha=(.33*edge+.72*smoothstep(.75,.98,v))*(.74+.26*flare);
+          }else{
+            alpha=smoothstep(-.34,.16,flare+edge-.74);
+            tint=mix(tint,tip,lane*.45);
+          }
+          gl_FragColor=vec4(tint,alpha*fade*(.45+.55*front));
+        }`
+    }));
+    wind.frustumCulled=false;
+    g.add(wind);
+    return (s,width,reach,spin,reverse)=>{
+      uniforms.top.value.copy(start).z=-2350;
+      uniforms.base.value.copy(player).z=-128;
+      uniforms.unit.value=s;
+      uniforms.width.value=width;
+      uniforms.reach.value=reach;
+      uniforms.spin.value=spin;
+      uniforms.reverse.value=reverse;
+    };
+  }
+
+  // Keep a fifth of a second of vapour behind each red wingtip. Sample in
+  // fight time so the trails stop on hit pause and reset on a replay.
+  function wingTrail(g) {
+    const draw=filament(g,10,0xff7922,bright), history=list(11,()=>vec());
+    let last=-1;
+    return (wing,t,width)=>{
+      const step=50*(t-last);
+      if(width<=0 || step<0 || step>10){
+        last=-1;
+        draw(0);
+        if(width<=0) return;
+      }
+      if(last>=0) for(let i=10;i>0;i--){
+        const u=Math.max(0,i-step), j=Math.floor(u);
+        history[i].lerpVectors(history[j],history[Math.min(j+1,10)],u-j);
+      }
+      history[0].set(1.16,-.6,.24).applyMatrix4(wing.matrixWorld);
+      if(last<0) for(let i=1;i<=10;i++) history[i].copy(history[0]);
+      last=t;
+      draw(width,(p,_,i)=>{ p.copy(history[i]); p.z-=i*8; },.98);
+    };
+  }
+
   function fold(g) {
     const plane=node(g), lime=0xa7f328;
+    const wind=whirlwind(g), flash=glow(g,lime), trails=list(2,()=>wingTrail(g));
     const wings=[-1,1].map(sign=>{
       const wing=node(plane);
       wing.scale.x=sign;
       const nose=[0,1.14,.14],tip=[1.19,-.62,.24],flap=[.286,-.47,.36],keel=[0,-.74,-.18];
-      facet(wing,sign<0?bright:white,nose,flap,tip);
-      facet(wing,sign<0?lime:0x62b32d,nose,keel,flap);
+      facet(wing,sign<0?bright:white,nose,flap,tip,true);
+      facet(wing,sign<0?lime:0x62b32d,nose,keel,flap,true);
       facet(wing,0xd7c698,tip,keel,flap);
       rod(wing,black,nose,tip,.016);
       rod(wing,black,flap,nose,.016);
       rod(wing,black,flap,tip,.016);
       rod(wing,black,flap,keel,.016);
+      facet(wing,red,[.91,-.21,.23],[1.16,-.6,.25],[.96,-.56,.28],true);
       for(let j=0;j<4;j++) {
         const x=.214+.067*j,y=.052-.125*j;
         rod(wing,j?iron:0x328756,[x,y,.305+.01*j],[x+.19+.065*j,y-.067,.286],j?.018:.033,true);
       }
       return bake(wing);
     });
-    const pages=list(11,i=>{
+    const pages=list(16,i=>{
       const sheet=node(g);
-      box(sheet,i%3?white:lime,0,0,0,.181,.238,.013);
-      for(let j=0;j<3;j++) box(sheet,iron,0,.063-.047*j,.012,.122,.019,.013,true);
+      box(sheet,i%3?white:lime,0,0,0,.21,.28,.013,true);
+      box(sheet,i%2?red:iron,0,.084,.012,.162,.039,.013,true);
+      for(let j=0;j<4;j++) box(sheet,iron,0,.024-.035*j,.012,.162,.014,.013,true);
       return bake(sheet);
     });
-    return ({f,e,s,t,charge})=>{
+    return ({f,t,w,charge})=>{
+      const {spin,reverse,crush,fold,size:s}=f.cyclone;
+      const reach=smooth(charge)*(1-crush), wide=Math.min(w*.37,s*3.3);
+      wind(s,wide,reach,spin,reverse);
+      flash.position.copy(player).z+=s;
+      flash.material.uniforms.tint.value.set(reverse?lemon:lime);
+      size(flash,s*1.8*Math.sin(fold*Math.PI));
       plane.position.copy(player);
-      size(plane,s*smooth(e*2));
-      plane.rotation.set(.16+.17*Math.sin(t*2.5),.33*Math.sin(t*1.94),-.24*Math.sin(t*2.6)-f.v*.33);
-      wings.forEach((wing,i)=>wing.rotation.y=(i?1:-1)*(.94*(1-e)+.16*Math.cos(t*3.1)));
+      size(plane,s*smooth((fold-.18)/.52));
+      plane.rotation.set(.14+.18*Math.sin(t*6.7),.28*Math.sin(t*4),-f.pose.roll,'ZXY');
+      wings.forEach((wing,i)=>wing.rotation.y=(i?1:-1)*(1.8*(1-fold)+.09*Math.cos(t*8)));
+      plane.updateMatrixWorld(true);
+      trails.forEach((trail,i)=>trail(wings[i],t,s*.041*smooth((fold-.8)/.2)));
       pages.forEach((m,i)=>{
-        const k=charge*(1-e)+e*((i/11+t*.75)%1),a=i*2.44+t*4;
-        m.position.lerpVectors(start,player,k);
-        m.position.x+=Math.cos(a)*s*(2.4*(1-charge)+.6+.49*k);
-        m.position.y+=Math.sin(a)*s*.44;
-        m.position.z+=Math.sin(a)*s*1.17;
-        m.rotation.set(i+3*t,1.78*t+i,a);
-        size(m,s*(1.6*(1-e)+.77*e*Math.sin(Math.PI*k)));
+        const cycle=i/pages.length+spin*.14, u=cycle-Math.floor(cycle), a=i*2.4+spin*1.32;
+        const r=mix(wide,s*1.18,u)*reach, z=Math.sin(a);
+        m.position.lerpVectors(start,player,u*reach);
+        m.position.x+=Math.cos(a)*r;
+        m.position.y+=z*r*.23;
+        m.position.z+=z*r*.7-s-1400*(1-u*reach);
+        m.rotation.set(i+spin*.72,spin*.46+i,a);
+        size(m,s*reach*(.91+z*.42)*smooth(u/.14)*smooth((1-u)/.16));
       });
     };
   }
@@ -562,12 +657,6 @@ window.createBattleEffects = kit => {
   }
 
   function seize(g) {
-    const BANDS=22, REST=.58;
-    const arms=list(3,i=>({
-      // Each band has its own pair of rings, which keeps the colors from blending.
-      draw:filament(g,BANDS*2-1,iron,bright,k=>k>=BANDS*2-4 ? cyan : k&2 ? 0xd9781f : 0x302c49),
-      from:vec(), hold:vec(), x:[-.72,.1,.78][i], turn:i%2?-1:1
-    }));
     const fan=glass(part(g,geometry(new Float32Array(9)),cyan,0,0,0,true),.24);
     fan.frustumCulled=false;
     const sheet=fan.geometry.attributes.position;
@@ -581,38 +670,11 @@ window.createBattleEffects = kit => {
     const flare=glow(g,cyan), eye=vec();
     return ({f,s:unit,t,pose})=>{
       const s=Math.min(unit,pose.s*1.15);
-      const {t:now}=f.grab, held=smooth((now-.3)/.2);
-      const reach=smooth(now/.42)*(1-smooth((now-1.95)/.3));
+      const {t:now}=f.grab;
       const looking=smooth((now-.75)/.12)*(1-smooth((now-1.85)/.1));
       eye.copy(start);
       eye.y+=f.boss.ry*mix(.42,.12,smooth((now-.2)/.2));
       eye.z+=s*3;
-      arms.forEach(({draw,from,hold,x,turn},i)=>{
-        from.copy(start);
-        from.x+=(i-1)*f.boss.rx*.5;
-        from.y-=f.boss.ry*.05;
-        from.z=-1450;
-        hold.copy(player);
-        hold.x+=x*s;
-        hold.y+=s*.62;
-        draw(reach>.02 ? f.boss.rx*.085 : 0,(p,_,ring)=>{
-          const v=Math.ceil(ring/2)/BANDS*reach;
-          if(v<REST) {
-            const k=v/REST, loose=Math.sin(k*Math.PI);
-            p.lerpVectors(from,hold,k);
-            // Stay behind the shell until clear of its rim.
-            p.z=mix(from.z,hold.z,k*k);
-            p.x+=loose*s*((i-1)*.9+(1-held*.75)*Math.sin(k*7-now*15+i*2)*.7);
-            p.z+=loose*s*.8;
-          } else {
-            const k=(v-REST)/(1-REST), a=k*tau*1.6;
-            p.copy(hold);
-            p.x+=turn*k*s*.6;
-            p.y-=s*.62*(1-Math.cos(a));
-            p.z+=s*.62*Math.sin(a);
-          }
-        },.45);
-      });
       scan.position.copy(player);
       scan.position.z+=s*1.54;
       size(scan,s*looking);

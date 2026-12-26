@@ -219,7 +219,7 @@
     () => sting(),
     () => { play('lock',.64,.72); play('charge',.29,.79,.09); },
     () => swallow(),
-    () => { play('pass',.52,1.7); play('snap',.25,1.45,.17); },
+    () => { play('pass',.65,1.2); play('snap',.42,1.5,.4); },
     () => express(),
     () => grab(),
     () => hail()
@@ -271,6 +271,13 @@
       play(i%2?'glass':'snap',.3,.7+i*.07,.45+i*.13);
       tone(190-i*12,.09,.16,.45+i*.13,'triangle',.5);
     }
+  }
+
+  // Follow each bank with a short rush. The longer rising sweep signals a reversal.
+  function gust(reverse) {
+    play('pass',reverse ? .78 : .44,reverse ? 1.05 : 1.85);
+    play('snap',.3,reverse ? .8 : 1.6,.06);
+    if (reverse) tone(130,.13,.34,0,'triangle',5);
   }
 
   // White light, then one note for each colour.
@@ -493,7 +500,7 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
-    express, grab, hail, hush, implode, refract, spit, sting, swallow,
+    express, grab, gust, hail, hush, implode, refract, spit, sting, swallow,
     clink: n => play('glass',.2+.03*n,1.5-.12*n),
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {

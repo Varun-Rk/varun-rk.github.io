@@ -177,8 +177,48 @@
         return thrown ? 1 : 0;
       }
     },
-    { name: 'Origami', word: 'Folded!', win: 'Unfolded!',
-      move(f, e) { f.pose.hide = e > .3; f.pose.y = Math.sin(f.t * 3) * 20 * U * e; }
+    { name: 'Origami cyclone', word: 'Folded!', wordY: 155, win: 'Shredded!', outro: .48,
+      hint: hp => hp === HP ? 'the leader to reverse it' : 'again to finish it',
+      // A hit reverses the wind. The second sends the whole flock into its leader.
+      lead(f, dt) {
+        const c = f.cyclone ??= { spin: 0, turn: 0, anchor: f.x };
+        c.size = Math.min(100 * U, H * .11);
+        if (!f.landed) c.anchor = f.x;
+        if (f.finisher && !c.back) {
+          c.back = f.t;
+          // A quick shot can turn the flock around before it folds the ship.
+          f.landed = true;
+          words = [callout(f, 'Reversed!')];
+          burst(f.x, f.y, 24, YELLOW, 1.5, true);
+          Audio.gust(true);
+        }
+        c.reverse = c.back ? ease((f.t - c.back) / .32) : 0;
+        c.spin += dt * 5.8 * (1 - 2.6 * c.reverse);
+        c.crush = f.dying ? ease(1 - f.dying / this.outro) : 0;
+        c.fold = ease(((c.back || f.t) - CAST + .04) / .22) * (1 - c.reverse);
+      },
+      move(f, e, dt) {
+        const c = f.cyclone, phase = Math.max(0, f.t - CAST - .07) * 3.35;
+        const swing = Math.sin(phase), turn = Math.floor(phase / Math.PI + .5);
+        const pull = e * (1 - c.reverse), snap = turn !== c.turn && pull > .5;
+        c.turn = turn;
+        if (snap) {
+          Audio.gust(false);
+          burst(f.x, f.y, 10, PAPER, .9, true);
+        }
+        // Steering moves the centre of the swing. Leave room for both wingtips.
+        const edge = Math.min(W * .45, 1.24 * c.size), radius = Math.min(W * .2, H * .31, W / 2 - edge);
+        c.anchor += (f.goal - c.anchor) * (1 - Math.exp(-dt * 5));
+        const centre = clamp(c.anchor, edge + radius, W - edge - radius);
+        f.x = mix(f.x, centre + radius * swing, pull);
+        const crease = Math.sin(c.fold * Math.PI), lift = clamp(H * .24 - 132 * U, H * .075, H * .13);
+        Object.assign(f.pose, {
+          hide: c.fold > .5, grip: pull, sx: 1 - .86 * crease, sy: 1 + .24 * crease,
+          roll: Math.cos(phase) * .97 * pull, burn: c.reverse * (1 - c.crush),
+          y: -lift * swing * swing * pull + 18 * U * crease
+        });
+        return snap ? .28 : 0;
+      }
     },
     { name: 'Express lane', word: 'Sideswiped!', win: 'Derailed!',
       // Trains charge out of the boss on alternate sides. The first one draws level as the attack lands.
@@ -276,7 +316,12 @@
       boss: { x: W / 2, y: H * .4, rx: 100, ry: 100 },
       // Wingtip on either side, following the ship as it rolls or gets squeezed.
       gun(side) {
-        const { hide, sx, roll } = this.pose, reach = side * (hide ? 12 * U : Space.ship.s * .93 * sx);
+        const { hide, sx, roll } = this.pose;
+        if (hide && this.cyclone) {
+          const x = side * .97 * this.cyclone.size, y = .55 * this.cyclone.size;
+          return { x: this.x + x * Math.cos(roll) - y * Math.sin(roll), y: this.y + y * Math.cos(roll) + x * Math.sin(roll) };
+        }
+        const reach = side * (hide ? 12 * U : Space.ship.s * .93 * sx);
         return { x: this.x + reach * Math.cos(roll), y: this.y + 4 * U + reach * Math.sin(roll) };
       }
     };
@@ -285,9 +330,9 @@
     if (!aim.seen) { aim.x = W / 2; aim.y = H * .4; }
     keys.clear();
     hud.hidden = false;
+    hud.classList.toggle('cyclone', st.idx === 4);
     hud.style.setProperty('--acc', view.accent);
     $('.battle-name').textContent = 'Special attack: ' + fight.attack.name;
-    $('.battle-hint').textContent = (touch ? 'Tap' : 'Click') + ' the boss to break free';
     paint();
     document.body.classList.add('fighting');
     Audio.attack(st.idx);
@@ -295,6 +340,15 @@
 
   function paint() {
     $('.battle-hp i').style.transform = `scaleX(${Math.max(0, fight.hp / HP)})`;
+    const hint = fight.attack.hint?.(fight.hp) || 'the boss to break free';
+    $('.battle-hint').textContent = fight.cyclone && !fight.hp ? 'Direct hit!' : (touch ? 'Tap ' : 'Click ') + hint;
+    if (fight.cyclone && fight.hp < HP) hud.style.setProperty('--acc', YELLOW);
+  }
+
+  function callout(f, text) {
+    const short = f.cyclone && H < 540;
+    const x = short ? W * .16 : f.x, y = short ? H * .84 : f.base + (f.attack.wordY ?? -150) * U;
+    return { text, x, y, age: 0, size: clamp(62 * U, 34, 66) };
   }
 
   function close() {
@@ -380,7 +434,7 @@
     paint();
     if (f.hp <= 0) {
       // Hold on the last hit for a beat before the boss goes up.
-      f.dying = f.attack.collapse || .2;
+      f.dying = f.attack.collapse || f.attack.outro || .2;
       f.stop = .13;
       if (f.attack.collapse) Audio.implode();
     } else {
@@ -419,7 +473,7 @@
       jolt = .7;
       f.x0 = f.iceX = f.stuck = from;
       burst(f.x, f.y, 18, f.view.accent, 1);
-      words.push({ text: f.attack.word, x: f.x, y: f.y + (f.attack.wordY ?? -150) * U, age: 0, size: clamp(62 * U, 34, 66) });
+      words.push(callout(f, f.attack.word));
       Audio.hurt();
     }
     if (f.landed) {
