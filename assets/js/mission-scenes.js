@@ -857,26 +857,35 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
     box(dress,ivory,0,-1.08,.02,1.84,.1,.48,true);
     batch(dress);
 
-    // An origami bird from the paper encounter opens into newsprint.
-    const origami=group(root);
-    function fold(g,color,a,b,d) {
-      const geo=new T.BufferGeometry();
-      geo.setAttribute('position',new T.Float32BufferAttribute([...a,...b,...d,...d,...b,...a],3));
-      mesh(g,geo,color,0,0,0,true);
-    }
-    const breast=[0,-1.24,.35], spine=[0,.18,.26], head=[1.03,1.32,1.04];
-    const wings=[-1,1].map(side=>{
-      const wing=group(origami);
-      const tip=[side*3.32,1.63,-.48], crease=[side*1.29,-.73,.34];
-      fold(wing,side>0?mint:ivory,spine,tip,crease);
-      fold(wing,side>0?0x347989:0x70afab,spine,crease,breast);
-      return wing;
+    // The knot of ribbons from the encounter comes undone into newsprint.
+    const tangle=group(root);
+    [c,ice,yellow,red,0xa680ff].forEach((color,i)=>{
+      const N=120, own=i*1.256, tilt=own*.62;
+      const at=j=>{
+        const a=j/N*tau*2+own*.4, b=j/N*tau*3+own, r=1.55+.5*Math.cos(b), x=r*Math.cos(a), y=.95*Math.sin(b);
+        return [x*Math.cos(tilt)-y*Math.sin(tilt),x*Math.sin(tilt)+y*Math.cos(tilt),r*Math.sin(a)];
+      };
+      // A thin strap lying flat against the ball: outer corners, then inner.
+      const strap=(j,half,top)=>{
+        const p=at(j), q=at(j+.1), t=q.map((v,n)=>v-p[n]);
+        const across=[p[1]*t[2]-p[2]*t[1],p[2]*t[0]-p[0]*t[2],p[0]*t[1]-p[1]*t[0]], l=Math.hypot(...across);
+        return [[1,top],[-1,top],[-1,top-.02],[1,top-.02]].map(([side,depth])=>p.map((v,n)=>v*depth+across[n]/l*side*half));
+      };
+      for(const [shade,half,top] of [[ink,.3,.985],[color,.23,1]]){
+        const vertices=[];
+        for(let j=0;j<N;j++){
+          const p=strap(j,half,top), q=strap(j+1,half,top);
+          for(let k=0;k<4;k++){
+            const n=(k+1)%4;
+            vertices.push(...p[k],...p[n],...q[n],...p[k],...q[n],...q[k]);
+          }
+        }
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+        geo.computeVertexNormals();
+        mesh(tangle,geo,shade,0,0,0,true);
+      }
     });
-    fold(origami,c,[-2.06,.27,.97],[-.08,-.23,1.02],breast);
-    fold(origami,0x56a852,[-.08,-.23,1.02],[.71,-.4,.78],breast);
-    fold(origami,c,[-.08,-.23,1.02],head,[.71,-.4,.78]);
-    fold(origami,ivory,[.71,-.4,.78],head,[1.27,.97,1.03]);
-    fold(origami,gold,head,[1.86,.81,1.11],[1.21,.86,1.03]);
     const extras=[[red,'techPersian'],[ice,'newsUrdu'],[yellow,'tech'],[0xa680ff]].map(([color,word])=>{
       const sheet=memo(root,color);
       box(sheet,color,0,.42,.1,1.58,.96,.06,true);
@@ -1038,12 +1047,11 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       const detect=smooth(.82,1.23,t);
       const tap=during(t,.39,.56,.62,.81);
       const spread=during(t,.03,.48,.81,1.14);
-      const bird=1-during(t,.165,.36,4.74,4.98);
+      const knotted=1-during(t,.165,.36,4.74,4.98);
 
-      size(origami,bird*1.18);
-      origami.position.set(0,.12+.42*Math.sin(5*u),2.9);
-      origami.rotation.set(.14,turn+.21*Math.sin(u*3),-.066);
-      wings.forEach((wing,i)=>wing.rotation.y=(i?1:-1)*(.015+.88*wave(t+.04,3)));
+      size(tangle,knotted*1.05);
+      tangle.position.set(0,.12+.2*Math.sin(5*u),2.9);
+      tangle.rotation.set(.3,turn+t*1.6+4*(1-knotted),.2*Math.sin(u*3));
       extras.forEach((sheet,i)=>{
         const side=i<2 ? -1 : 1;
         const outer=i===0 || i===3;

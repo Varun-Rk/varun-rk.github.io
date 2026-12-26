@@ -64,7 +64,7 @@
 
   const state = {
     lever: 0, leverReady: false, deploy: 0, lean: 0, roll: null, cruise: 0, underway: 0, boost: 0, kick: 1,
-    time: 0, dt: 16, speed: 0.8, slowmo: 0, warp: 0, shake: 0, flash: 0, focus: 0, progress: 0,
+    time: 0, dt: 16, speed: 0.8, vel: 0, slowmo: 0, warp: 0, shake: 0, flash: 0, focus: 0, progress: 0,
     pointer: { x: 0, y: 0 },
     stages: stages.map(st => ({
       accent: st.el.style.getPropertyValue('--acc'), type: st.type, p: -1, R: 0, side: st.side, idx: st.idx, arrival: st.arrival,
@@ -561,6 +561,29 @@
         // The ray passes overhead, then comes about.
         if (crossed(IMPACT * .04)) { Audio.flyby(); state.shake = Math.max(state.shake, .45); }
         if (crossed(IMPACT * .42)) Audio.whoosh(.8);
+      }
+      if (st.idx === 4 && !reduce && Battle) {
+        // The ribbons reel in, cinch into a knot, and their ends whip out.
+        [.02, .1, .18].forEach(x => { if (crossed(IMPACT * x)) Audio.whoosh(.6); });
+        if (crossed(IMPACT * .32)) { Audio.cinch(); state.shake = Math.max(state.shake, .4); }
+        [.4, .43, .46, .49, .52].forEach((x, i) => { if (crossed(IMPACT * x)) Audio.lash(i); });
+      }
+      if (st.idx === 5 && !reduce && Battle) {
+        // The tunnel opens, the train bursts out and roars by, then comes round again.
+        if (crossed(IMPACT * .02)) Audio.airlock();
+        if (crossed(IMPACT * .17)) { Audio.express(); state.shake = Math.max(state.shake, .3); }
+        if (crossed(IMPACT * .27)) { Audio.flyby(); state.shake = Math.max(state.shake, .5); }
+        if (crossed(IMPACT * .42)) Audio.whoosh(.8);
+      }
+      if (st.idx === 6 && !reduce && Battle) {
+        // The eye flies in and opens, looks both ways, finds the ship and unfolds its legs.
+        if (crossed(IMPACT * .02)) Audio.whoosh(.6);
+        if (crossed(IMPACT * .13)) Audio.engage();
+        if (crossed(IMPACT * .19)) Audio.label(0);
+        if (crossed(IMPACT * .255)) Audio.label(2);
+        if (crossed(IMPACT * .285)) { Audio.clink(5); state.shake = Math.max(state.shake, .2); }
+        if (crossed(IMPACT * .345)) { Audio.whoosh(.7); state.shake = Math.max(state.shake, .3); }
+        [.42, .46, .5, .54].forEach((x, i) => { if (crossed(IMPACT * x)) Audio.clink(i); });
       }
       if (crossed(IMPACT + 0.03)) Audio.reveal();
     } else if (st.type === 'cockpit') {
@@ -1387,6 +1410,7 @@
     const rawV = (y - lastY) / dt;
     lastY = y;
     vel = lerp(vel, clamp(rawV, -12, 12), follow(0.15, dt));
+    state.vel = vel;
     promptScroll(y, rawV, now);
 
     state.time = now;

@@ -373,15 +373,3 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
   .battle-hud { top: 68px; width: 72vw; }
   .battle-name { font-size: 19px; }
 }
-/* Leave the lead bird's wings clear of the controls on short screens. */
-@media (orientation: landscape) and (max-height: 730px) {
-  .battle-hud.cyclone:not([hidden]) {
-    top: 62px; width: min(92vw, 610px); display: flex; align-items: center; gap: 12px;
-  }
-  .cyclone .battle-name { font-size: clamp(15px, 2.6vw, 19px); }
-  .cyclone .battle-hp { flex: 1; height: 13px; margin: 0; }
-  .cyclone .battle-hint { font-size: clamp(12px, 1.7vw, 14px); padding: 3px 9px; }
-}
-@media (max-width: 355px) {
-  .cyclone .battle-name { font-size: 16px; }
-}

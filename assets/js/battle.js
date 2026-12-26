@@ -16,6 +16,8 @@
   const BEAM = .2, BEAM_EVERY = .11, IMPLODE = 1.12;
   // Seconds into each brew when the liquid sets, when each blow lands, when the rock breaks and when it starts over.
   const SETS = .95, BLOWS = [1.36, 1.66, 1.98], BREAK = BLOWS[2], BREW = 3.6;
+  // Seconds into each round when a ribbon catches the ship, the swinging starts, they rip loose and it starts over.
+  const LASH = i => CAST + [2, 0, 4, 1, 3][i] * .1, SWING = 1, SLING = 2.45, TIED = 3.7;
   const GUESSES = ['Forklift', 'Shopping cart', 'Pigeon'];
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const mix = (a, b, k) => a + (b - a) * k;
@@ -319,69 +321,80 @@
         return thrown ? 1 : 0;
       }
     },
-    { name: 'Origami cyclone', word: 'Folded!', wordY: 155, win: 'Recycled!', outro: 1.55, fade: .72, blast: [PAPER, YELLOW, '#a7f328', '#209e78'],
-      death: { PACK: .5, OPEN: .64, CRUMPLE: 1.16 },
-      // The flock turns on its leader, which unfolds into the sheet it was made from and gets scrunched up.
+    { name: 'Tongue-tied', word: 'Tied up!', win: 'Sorted.', outro: 1.62, fade: 1, blast: ['#a7f328', '#3fd0f0', YELLOW, '#ff5a3c', '#b07cff'],
+      death: { POP: .4, EACH: .13 },
+      // The knot strains and pops, then every language pulls out into a line of its own.
       die(f, d, crossed) {
-        const { x, y, rx, ry } = f.boss, { PACK, OPEN, CRUMPLE } = d;
-        if (crossed(.02)) words = [{ text: 'Mutiny!', x, y: Math.max(196, y - ry - 34 * U), age: 0, size: clamp(62 * U, 34, 66) }];
-        for (let i = 0; i < 5; i++) {
-          if (!crossed(.1 + i * .08)) continue;
-          Audio.peck(i);
-          const a = i * 2.4, bx = x + Math.cos(a) * rx * .4, by = y + Math.sin(a) * ry * .4;
-          burst(bx, by, 9, i % 2 ? PAPER : f.view.accent, 1);
-          boom(bx, by, 34 * U, PAPER, .16);
-          return .35;
+        const { x, y } = f.boss, { t, POP, EACH } = d;
+        if (crossed(.02)) Audio.strain();
+        if (crossed(POP)) {
+          Audio.cinch();
+          burst(x, y, 26, PAPER, 1.7, true);
+          boom(x, y, 74 * U, PAPER, .22);
+          return .5;
         }
-        if (crossed(PACK)) Audio.gust(false);
-        for (let i = 0; i < 2; i++) if (crossed(OPEN + i * .17)) { Audio.crease(i); return .15; }
-        for (let i = 0; i < 3; i++) if (crossed(CRUMPLE + i * .12)) { Audio.scrunch(i); return .3; }
-        return 0;
+        for (let i = 0; i < 5; i++) {
+          if (!crossed(POP + .03 + i * EACH)) continue;
+          Audio.unravel(i);
+          burst(x, y + (i - 2) * 20 * U, 12, this.blast[i], 1.5, true);
+          return .2;
+        }
+        return t < POP ? .16 : 0;
       },
       after(f, crossed) {
-        if (crossed(.01)) Audio.confetti();
+        if (crossed(.01)) Audio.tear();
         return 0;
       },
-      hint: hp => hp === HP ? 'the leader to reverse it' : 'again to finish it',
-      // A hit reverses the wind. The second turns the whole flock against its leader.
+      hint: hp => hp === HP ? 'the knot to break free' : 'again to untangle it',
+      // The ends bind the ship one by one, swing it about, then rip loose and set it spinning.
+      // The first hit leaves two of them limp.
       lead(f, dt) {
-        const c = f.cyclone ??= { spin: 0, turn: 0, anchor: f.x };
-        c.size = Math.min(100 * U, H * .11);
-        if (!f.landed) c.anchor = f.x;
-        if (f.finisher && !c.back) {
-          c.back = f.t;
-          // A quick shot can turn the flock around before it folds the ship.
-          f.landed = true;
-          words = [callout(f, 'Reversed!')];
-          burst(f.x, f.y, 24, YELLOW, 1.5, true);
-          Audio.gust(true);
+        const k = f.knot ??= { n: 0, t: 0, was: 0, hold: [0, 0, 0, 0, 0], limp: [0, 0, 0, 0, 0], wound: 0, rear: 0, flash: 0, x: f.x, lift: 0 };
+        k.was = k.t;
+        k.flash *= Math.exp(-dt * 9);
+        if (f.death) {
+          if (k.t < SLING) k.t = k.t > CAST ? SLING : TIED;
+          k.t += dt;
+        } else {
+          const at = f.landed ? f.held + CAST : f.t, n = Math.floor(at / TIED);
+          if (n !== k.n) { k.n = n; k.was = 0; }
+          k.t = at - n * TIED;
         }
-        c.reverse = c.back ? ease((f.t - c.back) / .32) : 0;
-        c.spin += dt * 5.8 * (1 - 2.6 * c.reverse);
-        c.crush = f.death ? ease(f.death.t / .35) : 0;
-        c.fold = ease(((c.back || f.t) - CAST + .04) / .22) * (1 - c.reverse);
+        if (f.finisher) k.wound = Math.min(1, k.wound + dt * 4);
+        k.limp = k.limp.map((v, i) => i === 1 || i === 4 ? ease(k.wound) : 0);
+        const off = clamp((k.t - SLING) / .26);
+        k.hold = k.hold.map((v, i) => ease((k.t - LASH(i) + .16) / .18) * (1 - ease(off)) * (1 - k.limp[i]));
+        k.rear = f.death ? 0 : ease(k.t / .26) * (1 - ease((k.t - .3) / .15));
       },
       move(f, e, dt) {
-        const c = f.cyclone, phase = Math.max(0, f.t - CAST - .07) * 3.35;
-        const swing = Math.sin(phase), turn = Math.floor(phase / Math.PI + .5);
-        const pull = e * (1 - c.reverse), snap = turn !== c.turn && pull > .5;
-        c.turn = turn;
-        if (snap) {
-          Audio.gust(false);
-          burst(f.x, f.y, 10, PAPER, .9, true);
+        const k = f.knot, crossed = at => k.was < at && k.t >= at;
+        let jolt = 0;
+        for (let i = 0; i < 5; i++) {
+          if (!crossed(LASH(i)) || k.limp[i] > .5) continue;
+          Audio.lash(i);
+          k.flash = 1;
+          burst(f.x + (i - 2) * 22 * U, f.y, 7, this.blast[i], 1, true);
+          jolt = .22;
         }
-        // Steering moves the centre of the swing. Leave room for both wingtips.
-        const edge = Math.min(W * .45, 1.24 * c.size), radius = Math.min(W * .2, H * .31, W / 2 - edge);
-        c.anchor += (f.goal - c.anchor) * (1 - Math.exp(-dt * 5));
-        const centre = clamp(c.anchor, edge + radius, W - edge - radius);
-        f.x = mix(f.x, centre + radius * swing, pull);
-        const crease = Math.sin(c.fold * Math.PI), lift = clamp(H * .24 - 132 * U, H * .075, H * .13);
-        Object.assign(f.pose, {
-          hide: c.fold > .5, grip: pull, sx: 1 - .86 * crease, sy: 1 + .24 * crease,
-          roll: Math.cos(phase) * .97 * pull, burn: c.reverse * (1 - c.crush),
-          y: -lift * swing * swing * pull + 18 * U * crease
-        });
-        return snap ? .28 : 0;
+        const q = clamp((k.t - SWING) / (SLING - SWING)), pull = f.death ? 0 : ease((k.t - SWING) / .2) * (1 - ease((k.t - SLING) / .3));
+        const phase = q * TAU * 1.25, swing = Math.sin(phase), edge = 96 * U, radius = Math.min(W * .24, W / 2 - edge);
+        if (k.t < SWING) k.x = f.x;
+        k.x += (f.goal - k.x) * (1 - Math.exp(-dt * 2));
+        f.x = mix(f.x, clamp(k.x, edge + radius, W - edge - radius) + radius * swing, pull * e);
+        for (const turn of [.2, .6]) if (!f.death && crossed(SWING + (SLING - SWING) * turn)) { Audio.whoosh(.5); jolt = .25; }
+        if (crossed(SLING)) {
+          Audio.sling();
+          k.flash = 1;
+          burst(f.x, f.y, 22, PAPER, 1.6, true);
+          jolt = .6;
+        }
+        // Spins like a top as the ribbons come off it, slowing to a stop the right way up.
+        const s = clamp((k.t - SLING) / .95), spin = k.t >= SLING ? TAU * 2 * (1 - (1 - s) ** 3) : 0;
+        const bound = ease((k.t - LASH(0)) / .4) * (1 - ease((k.t - SLING) / .2)) * (f.death ? 0 : 1);
+        f.pose.roll = Math.cos(phase) * .55 * pull + spin + .07 * bound * Math.sin(k.t * 31);
+        f.pose.y = -H * .1 * swing * swing * pull - H * .05 * Math.sin(s * Math.PI);
+        f.pose.grip = Math.max(pull, s > 0 && s < 1 ? 1 : 0);
+        return Math.max(jolt, .05 * bound);
       }
     },
     { name: 'Express lane', word: 'Sideswiped!', win: 'Mind the gap!', outro: 1.65, fade: .72, blast: [PAPER, YELLOW, '#20f4af', '#e4472f'],
@@ -631,10 +644,6 @@
       // Wingtip on either side, following the ship as it rolls or gets squeezed.
       gun(side) {
         const { hide, sx, roll } = this.pose;
-        if (hide && this.cyclone) {
-          const x = side * .97 * this.cyclone.size, y = .55 * this.cyclone.size;
-          return { x: this.x + x * Math.cos(roll) - y * Math.sin(roll), y: this.y + y * Math.cos(roll) + x * Math.sin(roll) };
-        }
         const reach = side * (hide ? 12 * U : Space.ship.s * .93 * sx);
         return { x: this.x + reach * Math.cos(roll), y: this.y + 4 * U + reach * Math.sin(roll) };
       }
@@ -644,7 +653,6 @@
     if (!aim.seen) { aim.x = W / 2; aim.y = H * .4; }
     keys.clear();
     hud.hidden = false;
-    hud.classList.toggle('cyclone', st.idx === 4);
     hud.style.setProperty('--acc', view.accent);
     $('.battle-name').textContent = 'Special attack: ' + fight.attack.name;
     paint();
@@ -656,13 +664,10 @@
     $('.battle-hp i').style.transform = `scaleX(${Math.max(0, hp / HP)})`;
     const hint = fight.attack.hint?.(hp) || 'the boss to break free';
     $('.battle-hint').textContent = !hp ? 'Direct hit!' : fight.death ? 'Wait, what?' : (touch ? 'Tap ' : 'Click ') + hint;
-    if (fight.cyclone && fight.hp < HP) hud.style.setProperty('--acc', YELLOW);
   }
 
   function callout(f, text) {
-    const short = f.cyclone && H < 540;
-    const x = short ? W * .16 : f.x, y = short ? H * .84 : f.base + (f.attack.wordY ?? -150) * U;
-    return { text, x, y, age: 0, size: clamp(62 * U, 34, 66) };
+    return { text, x: f.x, y: f.base + (f.attack.wordY ?? -150) * U, age: 0, size: clamp(62 * U, 34, 66) };
   }
 
   function close() {

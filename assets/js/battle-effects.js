@@ -436,138 +436,25 @@ window.createBattleEffects = kit => {
 
   // Three strips share a tapered spiral. The wide translucent wake sits under
   // two thin, broken edges, with the far turns dimmed as they travel behind it.
-  function whirlwind(g) {
-    const points=[],tris=[];
-    for(let lane=0;lane<3;lane++) for(let i=0;i<=128;i++){
-      const k=points.length/3;
-      points.push(i/128,-1,lane,i/128,1,lane);
-      if(i) tris.push(k-2,k-1,k,k,k-1,k+1);
-    }
-    const uniforms={top:{value:vec()},base:{value:vec()},width:{value:1},unit:{value:1},
-      spin:{value:0},reach:{value:0},reverse:{value:0}};
-    const wind=new T.Mesh(geometry(points,tris),new T.ShaderMaterial({
-      uniforms,transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true,
-      vertexShader:`uniform vec3 top,base;
-        uniform float spin,width,unit,reach;
-        varying vec4 flow;
-        void main(){
-          float u=position.x, v=position.y, lane=position.z;
-          float a=16.4*u-spin*1.55+lane*.78;
-          float wave=sin(a), gust=.62+.38*cos(a*1.5+spin);
-          float r=mix(.62*unit,width,pow(1.-u,1.42))*reach;
-          float thickness=unit*(lane<.5?.29:(lane<1.5?.064:.036))*(.45+.55*gust);
-          vec3 p=mix(top,base,u*reach);
-          p.x+=cos(a)*(r+v*thickness*.58)+sin(3.14159*u)*sin(spin*.7)*unit*.27;
-          p.y+=wave*r*.18+v*thickness;
-          p.z+=wave*r;
-          flow=vec4(u,v,wave,lane);
-          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-        }`,
-      fragmentShader:`uniform float spin,reverse,reach;
-        varying vec4 flow;
-        void main(){
-          float u=flow.x,v=flow.y,front=.5+.5*flow.z,lane=flow.w;
-          float edge=1.-abs(v);
-          float fade=smoothstep(0.,.14,u)*smoothstep(0.,.12,1.-u)*reach;
-          float flare=sin(u*43.-spin*3.6+lane*4.7);
-          vec3 tint=mix(vec3(.56,1.,.095),vec3(1.,.61,.06),reverse);
-          vec3 tip=mix(vec3(.88,1.,.59),vec3(1.,.96,.62),reverse);
-          float alpha;
-          if(lane<.5){
-            alpha=(.33*edge+.72*smoothstep(.75,.98,v))*(.74+.26*flare);
-          }else{
-            alpha=smoothstep(-.34,.16,flare+edge-.74);
-            tint=mix(tint,tip,lane*.45);
-          }
-          gl_FragColor=vec4(tint,alpha*fade*(.45+.55*front));
-        }`
-    }));
-    wind.frustumCulled=false;
-    g.add(wind);
-    return (s,width,reach,spin,reverse)=>{
-      uniforms.top.value.copy(start).z=-2350;
-      uniforms.base.value.copy(player).z=-128;
-      uniforms.unit.value=s;
-      uniforms.width.value=width;
-      uniforms.reach.value=reach;
-      uniforms.spin.value=spin;
-      uniforms.reverse.value=reverse;
-    };
-  }
-
-  // Keep a fifth of a second of vapour behind each red wingtip. Sample in
-  // fight time so the trails stop on hit pause and reset on a replay.
-  function wingTrail(g) {
-    const draw=filament(g,10,0xff7922,bright), history=list(11,()=>vec());
-    let last=-1;
-    return (wing,t,width)=>{
-      const step=50*(t-last);
-      if(width<=0 || step<0 || step>10){
-        last=-1;
-        draw(0);
-        if(width<=0) return;
-      }
-      if(last>=0) for(let i=10;i>0;i--){
-        const u=Math.max(0,i-step), j=Math.floor(u);
-        history[i].lerpVectors(history[j],history[Math.min(j+1,10)],u-j);
-      }
-      history[0].set(1.16,-.6,.24).applyMatrix4(wing.matrixWorld);
-      if(last<0) for(let i=1;i<=10;i++) history[i].copy(history[0]);
-      last=t;
-      draw(width,(p,_,i)=>{ p.copy(history[i]); p.z-=i*8; },.98);
-    };
-  }
-
-  function fold(g) {
-    const plane=node(g), lime=0xa7f328;
-    const wind=whirlwind(g), flash=glow(g,lime), trails=list(2,()=>wingTrail(g));
-    const wings=[-1,1].map(sign=>{
-      const wing=node(plane);
-      wing.scale.x=sign;
-      const nose=[0,1.14,.14],tip=[1.19,-.62,.24],flap=[.286,-.47,.36],keel=[0,-.74,-.18];
-      facet(wing,sign<0?bright:white,nose,flap,tip,true);
-      facet(wing,sign<0?lime:0x62b32d,nose,keel,flap,true);
-      facet(wing,0xd7c698,tip,keel,flap);
-      rod(wing,black,nose,tip,.016);
-      rod(wing,black,flap,nose,.016);
-      rod(wing,black,flap,tip,.016);
-      rod(wing,black,flap,keel,.016);
-      facet(wing,red,[.91,-.21,.23],[1.16,-.6,.25],[.96,-.56,.28],true);
-      for(let j=0;j<4;j++) {
-        const x=.214+.067*j,y=.052-.125*j;
-        rod(wing,j?iron:0x328756,[x,y,.305+.01*j],[x+.19+.065*j,y-.067,.286],j?.018:.033,true);
-      }
-      return bake(wing);
+  // The ribbons belong to the boss. This is the snap as each one catches, and the rush as they rip away.
+  function snare(g) {
+    const flash=glow(g,0xfffbe8), rush=node(g);
+    const arcs=list(3,i=>{
+      const arc=node(rush);
+      glass(part(arc,new T.TorusGeometry(1.05+.2*i,.035-.007*i,4,30,1.9),[lemon,cyan,0xb07cff][i],0,0,0,true),1);
+      arc.rotation.z=i*2.1;
+      return arc;
     });
-    const pages=list(16,i=>{
-      const sheet=node(g);
-      box(sheet,i%3?white:lime,0,0,0,.21,.28,.013,true);
-      box(sheet,i%2?red:iron,0,.084,.012,.162,.039,.013,true);
-      for(let j=0;j<4;j++) box(sheet,iron,0,.024-.035*j,.012,.162,.014,.013,true);
-      return bake(sheet);
-    });
-    return ({f,t,w,charge})=>{
-      const {spin,reverse,crush,fold,size:s}=f.cyclone;
-      const reach=smooth(charge)*(1-crush), wide=Math.min(w*.37,s*3.3);
-      wind(s,wide,reach,spin,reverse);
-      flash.position.copy(player).z+=s;
-      flash.material.uniforms.tint.value.set(reverse?lemon:lime);
-      size(flash,s*1.8*Math.sin(fold*Math.PI));
-      plane.position.copy(player);
-      size(plane,s*smooth((fold-.18)/.52));
-      plane.rotation.set(.14+.18*Math.sin(t*6.7),.28*Math.sin(t*4),-f.pose.roll,'ZXY');
-      wings.forEach((wing,i)=>wing.rotation.y=(i?1:-1)*(1.8*(1-fold)+.09*Math.cos(t*8)));
-      plane.updateMatrixWorld(true);
-      trails.forEach((trail,i)=>trail(wings[i],t,s*.041*smooth((fold-.8)/.2)));
-      pages.forEach((m,i)=>{
-        const cycle=i/pages.length+spin*.14, u=cycle-Math.floor(cycle), a=i*2.4+spin*1.32;
-        const r=mix(wide,s*1.18,u)*reach, z=Math.sin(a);
-        m.position.lerpVectors(start,player,u*reach);
-        m.position.x+=Math.cos(a)*r;
-        m.position.y+=z*r*.23;
-        m.position.z+=z*r*.7-s-1400*(1-u*reach);
-        m.rotation.set(i+spin*.72,spin*.46+i,a);
-        size(m,s*reach*(.91+z*.42)*smooth(u/.14)*smooth((1-u)/.16));
+    return ({f,s})=>{
+      const {flash:snap,t}=f.knot, u=Math.max(0,Math.min(1,(t-2.45)/.7)), on=u>0 && u<1 ? Math.sin(Math.PI*Math.sqrt(u)) : 0;
+      flash.position.copy(player).z+=s*1.4;
+      size(flash,s*1.5*snap);
+      rush.visible=on>.01;
+      rush.position.copy(player).z+=s*1.2;
+      rush.rotation.z=-f.pose.roll*1.2;
+      arcs.forEach((arc,i)=>{
+        size(arc,s*(.75+.7*u+.05*i));
+        arc.children.forEach(m=>m.material.opacity=on);
       });
     };
   }
@@ -981,7 +868,7 @@ window.createBattleEffects = kit => {
     };
   }
 
-  const builders=[split,shock,stopTime,gravity,fold,rails,seize,engulf];
+  const builders=[split,shock,stopTime,gravity,snare,rails,seize,engulf];
   const cache=[], bolts=[], blasts=[];
   let current, debris, wave, flashes;
   // Enough for held fire and the final chain of blasts, built once.

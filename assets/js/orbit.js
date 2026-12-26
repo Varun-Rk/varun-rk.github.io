@@ -464,6 +464,7 @@
     camera.updateProjectionMatrix();
   }
   const effects=window.createBattleEffects({T,scene,ship,part,box,smooth,mix,white,iron,black,red});
+  const feel=window.createFlightFeel({T,scene,ship});
   function draw(s,pose,bank,thrust,worlds,sun){
     if(context.isContextLost()) return false;
     const time=reduce?0:s.time*.001;
@@ -490,12 +491,6 @@
       ship.rotation.y*=1-inside;
       ship.rotation.z*=1-inside;
     }
-    // Red flames would vanish against the Sun.
-    heatExhaust(s.chapter?.type==='sun' ? 0 : s.boost);
-    for(const {mesh,length} of flames){
-      mesh.scale.y=(.6+(reduce ? .55 : thrust)*.76+Math.sin(time*29)*.08)*(1+(s.fight?.pose.burn || 0));
-      mesh.position.z=2.75+length*mesh.scale.y/2;
-    }
     drawWorlds(worlds,sun,time);
     earth.visible=launch<1;
     if(earth.visible){
@@ -508,6 +503,15 @@
     }
     flightDeck(progress,time,w,h,reduce,s.lever,s.leverReady,s.deploy);
     flyChapter(reduce ? null : s.chapter, pose, time);
+    // The launch film and the finale steer the ship themselves.
+    const loose=!reduce && progress>=1 && s.chapter?.id!=='contact';
+    const push=feel.fly(s,pose,w,h,loose);
+    // Red flames would vanish against the Sun.
+    heatExhaust(s.chapter?.type==='sun' ? 0 : s.boost);
+    for(const {mesh,length} of flames){
+      mesh.scale.y=Math.max(.35,.6+(reduce ? .55 : thrust+push)*.76+Math.sin(time*29)*.08)*(1+(s.fight?.pose.burn || 0));
+      mesh.position.z=2.75+length*mesh.scale.y/2;
+    }
     encounter?.(s.encounter, ship, pose, time, w, h, s.fight);
     ship.position.set(pose.x-w/2,h/2-pose.y,s.fight ? s.fight.pose.z : 0);
     ship.scale.setScalar(pose.s/4.2);
@@ -521,6 +525,7 @@
       ship.position.y+=s.roll.lift*pose.s;
       ship.scale.multiplyScalar(1+.1*s.roll.swell);
     }
+    feel.streak(s,w,h,loose && !s.fight && s.chapter?.type!=='sun');
     effects(s.fight,pose,w,h,window.VMBattle?.effects);
     setFlash(s,pose);
     const film=window.VMLaunch.at(progress);

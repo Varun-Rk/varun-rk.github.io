@@ -800,230 +800,231 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     };
     return Object.assign(animate,{falls:true});
   }
-  // The square the raptor was folded from, its face still printed on it. Opens like a map, then scrunches up.
-  function paper(root){
-    const N=10, position=[], live={across:{value:0},down:{value:0},ball:{value:0},clock:{value:0}};
-    for(let i=0;i<N*N;i++){
-      const x=i%N, y=Math.floor(i/N), at=(a,b)=>[(x+a)/N*2-1,(y+b)/N*2-1,0];
-      const flip=(x+y)%2, [a,b,c,d]=[at(0,0),at(1,0),at(1,1),at(0,1)];
-      position.push(...(flip ? [a,b,c,a,c,d] : [a,b,d,b,c,d]).flat());
+  // Many languages knotted into one page. The free ends of the ribbons hunt like snakes, and
+  // defeat pulls the knot apart into one clean line per language.
+  function tangle(root){
+    const RIBBONS=[[0xa7f328,'أخبار'],[0x3fd0f0,'پوشاک'],[0xffd23f,'NEWS'],[0xff5a3c,'فیشن'],[0xb07cff,'STYLE']];
+    // Resting angle and reach of each free end.
+    const ARMS=[[3.45,3.25],[2.66,3.3],[1.3,2.45],[.46,3.3],[-.32,3.25]];
+    const N=170, ROWS=3, KNOT=.74, WIDTH=.46, COLS=64, LINES=20, INK=0x14162c;
+    const clamp=v=>Math.min(1,Math.max(0,v)), luck=n=>Math.abs(Math.sin(n*12.9898)*43758.5453)%1;
+    const snap=v=>{ v=clamp(v); return 1+2.4*(v-1)**3+1.4*(v-1)**2; };
+
+    // Set in real type, then kept as one number per column of dots.
+    function stencil(text){
+      const c=document.createElement('canvas'), g=c.getContext('2d',{willReadFrequently:true});
+      c.width=COLS; c.height=LINES;
+      const font=size=>`900 ${size}px "Geeza Pro", Tahoma, Arial, sans-serif`;
+      g.font=font(40);
+      const ink=g.measureText(text), tall=ink.actualBoundingBoxAscent+ink.actualBoundingBoxDescent;
+      const scale=Math.min((LINES-1)/tall,(COLS-4)/ink.width);
+      g.font=font(40*scale);
+      g.textAlign='center';
+      g.fillText(text,COLS/2,LINES/2+(ink.actualBoundingBoxAscent-ink.actualBoundingBoxDescent)*scale/2);
+      const {data}=g.getImageData(0,0,COLS,LINES), columns=new Float32Array(COLS);
+      for(let x=0;x<COLS;x++) for(let y=0;y<LINES;y++) if(data[(y*COLS+x)*4+3]>110) columns[x]+=2**y;
+      return columns;
     }
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(position,3));
-    const sheet=new T.Mesh(geo,new T.ShaderMaterial({
-      side:T.DoubleSide,uniforms:live,
-      vertexShader:`varying vec2 g; varying vec3 v; uniform float across,down,ball,clock;
-        float hash(vec2 q){return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5453);}
-        float zigzag(float x){return abs(fract(x)*2.-1.)*.5;}
-        void main(){
-          g=position.xy;
-          vec2 fold=(1.-vec2(across,down))*1.25;
-          vec3 p=vec3(g*cos(fold),zigzag(g.x)*sin(fold.x)+zigzag(g.y)*sin(fold.y));
-          p.z+=.07*sin(g.x*3.+clock*9.)*across*down;
-          vec2 cell=floor(g*5.+.5);
-          vec3 way=normalize(vec3(g*1.5,.9*sin(cell.x*2.1+cell.y*3.7)+.3));
-          p=mix(p,way*(.32+.2*hash(cell)),ball);
-          vec4 seen=modelViewMatrix*vec4(p,1.);
-          v=seen.xyz;
-          gl_Position=projectionMatrix*seen;
-        }`,
-      fragmentShader:`varying vec2 g; varying vec3 v; uniform float across,down,ball,clock;
-        float dent(vec2 at,float r){vec2 d=g-at; return length(d)-r*(1.+.16*sin(atan(d.y,d.x)*9.));}
-        void main(){
-          // Beak-sized bites out of the edges.
-          float bite=min(min(dent(vec2(1.02,.42),.17),dent(vec2(-.98,-.5),.2)),dent(vec2(.3,-1.03),.14));
-          if(bite<0.) discard;
-          vec3 n=normalize(cross(dFdx(v),dFdy(v)));
-          float light=.62+.42*abs(dot(n,normalize(vec3(-.5,.7,.52))))+.1*n.x;
-          float panel=mod(floor(g.x*2.)+floor(g.y*2.),2.);
-          vec3 color=gl_FrontFacing ? mix(vec3(.61,.9,.15),vec3(.74,1.,.32),panel) : vec3(1.,.98,.9);
-          vec3 ink=vec3(.04,.04,.11);
-          vec2 line=abs(fract(g*2.+.5)-.5)/2.;
-          color=mix(color,color*.5,(1.-smoothstep(.006,.014,min(line.x,line.y)))*step(.35,fract((g.x+g.y)*9.)));
-          if(gl_FrontFacing){
-            vec2 q=vec2(abs(g.x)-.33,g.y-.2);
-            float eye=length(q);
-            color=mix(ink,color,smoothstep(.245,.255,eye));
-            color=mix(vec3(1.),color,smoothstep(.205,.215,eye));
-            vec2 look=vec2(.07*sin(clock*17.)*sign(g.x),-.03);
-            color=mix(ink,color,smoothstep(.075,.085,length(q-look)));
-            float beak=max(abs(g.x)*1.5+(-.12-g.y)*.75-.17,g.y+.12);
-            float tip=max(abs(g.x)*1.5-(g.y+.42)*.75,g.y+.12);
-            color=mix(ink,color,smoothstep(.0,.012,tip-.035));
-            color=mix(vec3(1.,.66,.1),color,smoothstep(.0,.012,tip));
-          }
-          color*=light;
-          float rim=min(bite,1.-max(abs(g.x),abs(g.y)));
-          gl_FragColor=vec4(mix(ink,color,smoothstep(.02,.03,rim)),1.);
-        }`
-    }));
-    sheet.frustumCulled=false;
-    root.add(sheet);
-    return {sheet,live};
-  }
-  // Scraps that shoot out, slow down and flutter to the bottom of the screen.
-  function confetti(root){
-    const position=[], seed=[], live={burst:{value:0},clock:{value:0}};
-    const luck=n=>Math.abs(Math.sin(n*12.9898)*43758.5453)%1;
-    for(let i=0;i<190;i++) for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){
-      position.push(x,y,0);
-      seed.push(luck(i+1),luck(i+301),luck(i+601));
+
+    const core=node(root);
+    cylinder(core,0x232a45,0,.36,0,.3,.82,.72,false,6);
+    cylinder(core,0x39435f,0,-.36,0,.82,.3,.72,false,6);
+    const embers=node(core);
+    for(let i=0;i<6;i++){
+      const side=node(embers);
+      side.rotation.y=i*tau/6+tau/12;
+      box(side,0xfff2d8,0,0,.73,.12,.6,.08,true);
     }
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(position,3));
-    geo.setAttribute('seed',new T.Float32BufferAttribute(seed,3));
-    const scraps=new T.Mesh(geo,new T.ShaderMaterial({
-      side:T.DoubleSide,uniforms:live,
-      vertexShader:`attribute vec3 seed; varying vec3 tint; varying vec2 q; uniform float burst,clock;
-        void main(){
-          q=position.xy;
-          float a=seed.x*6.2832, out_=1.-pow(1.-burst,3.);
-          float turn=seed.y*20.+clock*(5.+9.*seed.z), roll=seed.z*6.+burst*8.*(seed.x-.5);
-          vec2 e=position.xy*vec2(.085,.055)*(1.+1.5*step(.82,fract(seed.x*7.+seed.y*3.)));
-          vec3 p=vec3(e.x*cos(roll)-e.y*cos(turn)*sin(roll),e.x*sin(roll)+e.y*cos(turn)*cos(roll),e.y*sin(turn));
-          p*=smoothstep(0.,.06,burst)*(1.-smoothstep(.8,1.,burst));
-          p.xy+=vec2(cos(a),sin(a)*.8+.25)*out_*(.7+4.*seed.y);
-          p.x+=.22*sin(clock*4.+seed.y*30.)*burst;
-          p.y-=burst*burst*(2.4+1.6*seed.z);
-          p.z+=1.;
-          float pick=floor(seed.z*5.);
-          tint=pick<1.?vec3(.66,.95,.16):pick<2.?vec3(1.,.98,.9):pick<3.?vec3(1.,.82,.25):pick<4.?vec3(.13,.62,.47):vec3(1.,.48,.11);
-          tint*=.72+.28*abs(cos(turn));
-          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-        }`,
-      fragmentShader:`varying vec3 tint; varying vec2 q;
-        void main(){gl_FragColor=vec4(max(abs(q.x),abs(q.y))>.84?vec3(.04,.04,.11):tint,1.);}`
-    }));
-    scraps.frustumCulled=false;
-    root.add(scraps);
-    return burst=>{
-      scraps.visible=burst>0 && burst<1;
-      live.burst.value=burst;
-      return live.clock;
-    };
-  }
-  function flock(root){
-    // A broad, creased raptor stays at the eye of the storm.
-    const leader=node(root), pinions=[], birds=[];
-    for(const side of [-1,1]){
-      const half=node(leader), wing=node(half,.29,.04,0);
-      half.scale.x=side;
-      const shoulder=[0,.18,.12], base=[0,-.32,.07], tip=[1.86,1.02,-.28];
-      const elbow=[.85,.64,-.06], fold=[.71,.09,.19], edge=[1.3,.05,-.31];
-      facet(wing,0xebff95,shoulder,elbow,fold,true);
-      facet(wing,0x91ea21,elbow,tip,fold,true);
-      facet(wing,0x55ad18,tip,[1.49,.36,-.21],fold);
-      facet(wing,white,fold,[1.49,.36,-.21],[1.66,.38,-.24],true);
-      facet(wing,0x97ed23,fold,[1.66,.38,-.24],edge,true);
-      facet(wing,0x168578,fold,edge,[.94,-.27,-.29]);
-      facet(wing,0xb1ff37,shoulder,fold,base);
-      facet(wing,0x5acb51,base,fold,[1.2,-.34,-.22]);
-      facet(wing,0x156557,base,[.98,-.32,-.19],[.72,-.54,-.19]);
-      pinions.push(wing);
-      const brow=[.53,.44,.27], cheek=[.33,-.31,.41], crown=[0,.54,.26];
-      const chin=[0,-.55,.41], bridge=[0,-.055,.76];
-      facet(half,0x218b67,[0,-.71,-.1],[.51,.17,-.12],crown);
-      facet(half,0x9be627,chin,brow,[.48,-.22,.06]);
-      facet(half,0x24485b,crown,brow,chin);
-      facet(half,0xb1ff37,crown,bridge,brow,true);
-      facet(half,white,bridge,[.58,.39,.29],[.39,.09,.51],true);
-      facet(half,black,bridge,[.46,.17,.49],cheek,true);
-      facet(half,0xffaf0c,[.09,-.075,.76],[.365,.06,.59],[.19,-.155,.71],true);
-      facet(half,0xfff9bc,[.12,-.077,.78],[.273,-.014,.687],[.17,-.125,.77],true);
-      facet(half,0x91ea21,bridge,cheek,chin);
-      facet(half,side<0?0xffd738:0xf77b1b,[0,.015,.82],[.145,-.21,.79],[0,-.58,.86],true);
+
+    const point=[0,0,0], from=[0,0,0], to=[0,0,0];
+    const set=(out,x,y,z)=>{ out[0]=x; out[1]=y; out[2]=z; };
+    const blend=(out,other,k)=>{ for(let n=0;n<3;n++) out[n]+=(other[n]-out[n])*k; };
+    function curve(out,a,bx,by,bz,cx,cy,cz,dx,dy,dz,v){
+      const k=1-v, p=k*k*k, q=3*k*k*v, r=3*k*v*v, s=v*v*v;
+      set(out,a[0]*p+bx*q+cx*r+dx*s,a[1]*p+by*q+cy*r+dy*s,a[2]*p+bz*q+cz*r+dz*s);
     }
-    for(let i=1;i<=12;i++){
-      const bird=node(root);
-      const wings=[];
-      for(const side of [-1,1]){
-        const wing=node(bird);
-        wing.scale.x=side;
-        const a=[0,0,.66],b=[0,0,-.46],c=[1.1,.47,-.57],d=[.34,.07,.15];
-        facet(wing,i%3?white:0xafff3e,a,c,d,true);
-        facet(wing,i%3?0x80d6bc:0x55bf4c,d,c,b);
-        facet(wing,iron,a,d,b);
-        facet(wing,gold,a,[0,.34,.93],[.13,0,.4]);
-        wings.push(wing);
+    function knot(out,i,u,t,scale){
+      const own=i*1.256, a=u/KNOT*tau*2+own*.4, b=u/KNOT*tau*3+own+.16*Math.sin(t*1.3+i*2);
+      const r=1.55+.5*Math.cos(b), x=r*Math.cos(a), y=.95*Math.sin(b), tilt=own*.62+.1*Math.sin(t*.7);
+      set(out,(x*Math.cos(tilt)-y*Math.sin(tilt))*scale,(x*Math.sin(tilt)+y*Math.cos(tilt))*scale,r*Math.sin(a)*scale);
+    }
+    function hunting(out,i,v,t,base,rear,limp){
+      const [angle,reach]=ARMS[i], turn=angle+.11*Math.sin(t*1.7+i*1.9)*(1-limp), x=Math.cos(turn), y=Math.sin(turn);
+      const long=reach+.16*Math.sin(t*2.3+i*2.6)+.25*rear, hang=.35*Math.sin(t*1.4+i);
+      curve(out,base,base[0]*1.4+x*.5,base[1]*1.4+y*.5,base[2]*.6+.4,
+        mix(x*long*1.06,x*2.2,limp),mix(y*long+1.15+.7*rear,-.7,limp),.5,
+        mix(x*long,x*1.8+hang,limp),mix(y*long-.12+.45*rear,-2.5,limp),1.5,v);
+    }
+
+    const sites=[], columns=N+1;
+    const ribbons=RIBBONS.map(([color,text],i)=>{
+      const count=N*ROWS*4, position=new Float32Array(count*3), strip=new Float32Array(count*3), index=[];
+      const centre=new Float32Array(columns*3), across=new Float32Array(columns*3);
+      let length=0;
+      const last=[0,0,0], base=[0,0,0], run=new Float32Array(columns);
+      knot(base,i,KNOT,0,.8);
+      for(let j=0;j<columns;j++){
+        const u=j/N;
+        if(u<KNOT) knot(point,i,u,0,.8); else hunting(point,i,(u-KNOT)/(1-KNOT),0,base,0,0);
+        if(j) length+=Math.hypot(point[0]-last[0],point[1]-last[1],point[2]-last[2]);
+        set(last,...point);
+        run[j]=length;
       }
-      birds.push({bird,wings,i,side:i%2?1:-1,k:Math.ceil(i/2),last:bird.position.clone()});
-    }
-    const {sheet,live}=paper(root), scatter=confetti(root);
-    const ahead=root.position.clone().set(0,0,1), way=ahead.clone();
-    const animate=({a,t,fight,h,shatter=0})=>{
-      const end=fight?.death, dying=end ? end.t : 0;
-      scatter(shatter).value=t;
-      leader.visible=!shatter && (!end || dying<end.OPEN);
-      sheet.visible=!!end && !shatter && dying>=end.OPEN;
-      if(shatter){
-        // Free of their leader, the birds fly off past the camera.
-        birds.forEach(({bird,wings,i,last})=>{
-          const angle=i*tau/12+.4, far=shatter*shatter*4.5+shatter*1.6;
-          way.set(Math.cos(angle),Math.sin(angle)*.8+.35,.45);
-          bird.position.copy(last).addScaledVector(way,far);
-          bird.quaternion.setFromUnitVectors(ahead,way.normalize());
-          bird.scale.setScalar((.36+1.1*shatter)*(1-smooth((shatter-.8)/.2)));
-          wings.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*.8*Math.sin(t*26+i));
-        });
-        return;
+      for(let j=0,n=0;j<N;j++) for(let r=0;r<ROWS;r++){
+        const low=r/ROWS*2-1, high=(r+1)/ROWS*2-1;
+        index.push(n,n+1,n+2,n,n+2,n+3);
+        for(const [at,side] of [[j,low],[j+1,low],[j+1,high],[j,high]]) strip.set([run[at],side,at/N],n++*3);
       }
-      const storm=fight?.cyclone, cast=storm?smooth(fight.t/.45):0;
-      const beat=storm ? fight.t*6.9 : t*3.4;
-      const pecked=end ? smooth(dying/.12) : 0, pack=end ? smooth((dying-end.PACK)/(end.OPEN-end.PACK)) : 0;
-      if(end){
-        const snap=u=>{ u=Math.min(1,Math.max(0,u)); return 1+2.2*(u-1)**3+1.2*(u-1)**2; };
-        live.across.value=snap((dying-end.OPEN)/.2);
-        live.down.value=snap((dying-end.OPEN-.17)/.2);
-        // Three squeezes, each one tighter.
-        live.ball.value=[0,1,2].reduce((sum,i)=>sum+smooth((dying-end.CRUMPLE-i*.12)/.09),0)/3;
-        live.clock.value=t;
-        sheet.scale.setScalar(1.5+.1*Math.sin(dying*60)*live.ball.value);
-        sheet.rotation.set(-.12,.2*Math.sin(t*3),.1*Math.sin(t*5)+live.ball.value*2.4);
-      }
-      if(storm) root.position.y+=Math.max(0,Math.min(h*.076,h*.37-188))*cast;
-      leader.rotation.set(.1*Math.sin(beat),mix(-.62+a*1.1,.18*Math.sin(beat*.45),cast)+.35*pecked*Math.sin(t*47),.08*Math.sin(beat*.54)+.3*pecked*Math.sin(t*61));
-      leader.position.y=.1*Math.cos(beat);
-      leader.scale.setScalar((.76+.24*cast)*(1-.55*pack));
-      pinions.forEach(wing=>{
-        wing.rotation.set(-.11,.24*Math.cos(beat)+pack*1.4,.25*Math.sin(beat*(1+2*pecked))-.08-.9*pack);
-      });
-      birds.forEach(({bird,wings,i,side,k})=>{
-        bird.position.set(side*k*.58,-.05+k*.26+.21*Math.cos(i+t*2),-k*.56);
-        bird.scale.setScalar(.53-k*.036);
-        bird.rotation.set(.64,-.64+a*1.4,side*.19);
-        wings.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*.61*Math.sin(beat-i*.64));
-      });
-    };
-    // Peel out of the V in pairs. The spiral follows the final, steered ship pose.
-    animate.dive=(fight,pose,w,h)=>{
-      const {spin,reverse}=fight.cyclone, end=fight.death, unit=root.scale.x;
+      const geo=new T.BufferGeometry(), points=new T.Float32BufferAttribute(position,3);
+      geo.setAttribute('position',points);
+      geo.setAttribute('strip',new T.Float32BufferAttribute(strip,3));
+      geo.setIndex(index);
+      const live={tint:{value:new T.Color(color)},ink:{value:new T.Color(INK)},word:{value:stencil(text)},run:{value:0},fit:{value:1},bound:{value:0},hurt:{value:0}};
+      // Colours pass straight through, so undo the conversion to linear light.
+      for(const c of [live.tint.value,live.ink.value]) c.convertLinearToSRGB?.();
+      const mesh=new T.Mesh(geo,new T.ShaderMaterial({
+        side:T.DoubleSide,uniforms:live,
+        vertexShader:`attribute vec3 strip; varying vec3 tape, at;
+          void main(){tape=strip;vec4 p=modelViewMatrix*vec4(position,1.);at=p.xyz;gl_Position=projectionMatrix*p;}`,
+        fragmentShader:`varying vec3 tape, at;
+          uniform vec3 tint,ink; uniform float word[${COLS}],run,fit,bound,hurt;
+          void main(){
+            vec3 n=normalize(cross(dFdx(at),dFdy(at)));
+            float lit=abs(dot(n,normalize(vec3(-.42,.62,.66))));
+            vec3 color=tint*(lit>.62?1.:lit>.3?.8:.6);
+            if(lit>.94) color=mix(color,vec3(1.),.35);
+            // The back of the tape is in shade, with its print the right way round.
+            float s=tape.x;
+            if(!gl_FrontFacing){color*=.62;s=-s;}
+            float x=mod(s*fit-run,1.36)*60., y=(.7-tape.y)/1.4*${LINES}.;
+            // No print on the thin stretch that holds the ship.
+            if(tape.z<${(KNOT+(1-KNOT)*.84).toFixed(4)}-bound*${((1-KNOT)*.8).toFixed(4)} && x<${COLS}. && y>=0. && y<${LINES}.
+              && mod(floor(word[int(x)]/exp2(floor(y))),2.)>.5) color=ink;
+            if(abs(tape.y)>.86) color=ink*.5;
+            gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+          }`
+      }));
+      mesh.frustumCulled=false;
+      root.add(mesh);
+      return {mesh,live,points,position,centre,across,lengths:run,base:[0,0,0]};
+    });
+
+    const animate=()=>{};
+    animate.weave=({a,t,fight,pose,w,h,shatter=0})=>{
+      const unit=root.scale.x;
       if(!unit) return;
-      const x=(pose.x-w/2-root.position.x)/unit, y=(h/2-pose.y-root.position.y)/unit;
-      birds.forEach(({bird,wings,i,side,k,last})=>{
-        const dive=smooth((fight.t-.031*k)/.32), angle=spin+2.4*k+(side<0?Math.PI:0);
-        const cycle=k/6+spin*.113+side*.045, u=cycle-Math.floor(cycle), z=Math.sin(angle);
-        const r=mix(Math.min(w*.38/unit,3.05),1.36,u);
-        bird.position.set(mix(bird.position.x,x*u+Math.cos(angle)*r,dive),
-          mix(bird.position.y,y*u+z*r*.26,dive),mix(bird.position.z,(-810+1610*u)/unit+z*r,dive));
-        bird.rotation.set(.64+dive*.42,mix(bird.rotation.y,.34*Math.cos(angle),dive),
-          mix(bird.rotation.z,Math.PI*reverse-1.2*z,dive),'ZXY');
-        const size=(.34+z*.12)*smooth(u/.11)*smooth((1-u)/.12);
-        bird.scale.setScalar(mix(bird.scale.x,size,dive));
-        if(!end) return;
-        // Each bird stabs back and forth through the leader, then backs off to watch.
-        const join=smooth(end.t/.22), rest=smooth((end.t-end.PACK)/.16), course=i*2.4, reach=Math.min(2.7,w*.42/unit);
-        const swing=mix(Math.cos(end.t*15+i*1.9),1,rest), speed=mix(-Math.sin(end.t*15+i*1.9),-1,rest);
-        const drift=course+end.t*.8*rest;
-        way.set(Math.cos(drift)*reach*swing,Math.sin(drift)*reach*.62*swing,.9);
-        bird.position.lerp(way,join);
-        last.copy(bird.position);
-        way.set(Math.cos(drift)*(speed<0?-1:1),Math.sin(drift)*(speed<0?-1:1),.35).normalize();
-        bird.quaternion.setFromUnitVectors(ahead,way);
-        bird.scale.setScalar(mix(bird.scale.x,.36,join));
-        wings.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*.7*Math.sin(end.t*34+i));
+      const end=fight?.death, d=end ? end.t : 0, held=fight?.knot;
+      const popped=end ? smooth((d-end.POP)/.12) : 0, strain=end ? smooth(d/end.POP)*(1-popped) : 0;
+      const wounded=held?.wound || 0, half=w/2/unit, reach=Math.min(3.3,half*.9);
+      const cinch=smooth((a-.29)/.05);
+      const scale=.8*(mix(1.3,1,cinch)-.13*Math.sin(clamp((a-.31)/.1)*Math.PI)+.1*wounded-.16*strain+.03*Math.sin(t*2.6));
+      const shake=strain*.05;
+      core.visible=!shatter && popped<1;
+      core.scale.setScalar(Math.max(.001,smooth((a-.2)/.1)*(1-popped)*(.95+.25*strain)));
+      core.rotation.set(.3,t*(.8+5*strain),.2);
+      embers.scale.set(1,.5+.5*Math.sin(t*(4+20*strain))**2,1);
+      const ship=fight ? {
+        x:(pose.x-w/2-root.position.x)/unit, y:(h/2-pose.y-root.position.y)/unit, z:-root.position.z/unit,
+        size:pose.s/unit, cos:Math.cos(fight.pose.roll), sin:-Math.sin(fight.pose.roll)
+      } : null;
+      ribbons.forEach((ribbon,i)=>{
+        const {live,points,position,centre,across,lengths,base}=ribbon;
+        const hold=held?.hold[i] || 0, limp=held?.limp[i] || 0, rear=held?.rear || 0;
+        const out=clamp((a-.37-i*.03)/.07), free=out>0 ? snap(out) : 0;
+        const start=end ? end.POP+i*end.EACH : 0, course=i*1.256+.6, off=half+9, above=h/2/unit+9;
+        ribbon.mesh.visible=a>.004+i*.03;
+        live.run.value=t*(.22+.5*hold+1.2*strain);
+        live.hurt.value=fight?.hit || 0;
+        live.bound.value=hold;
+        // Reset the type to suit the shorter line.
+        live.fit.value=end ? mix(1,2*reach/lengths[N],smooth((d-start)/.3)) : 1;
+        knot(base,i,KNOT,t,scale);
+        for(let j=0;j<columns;j++){
+          const u=j/N, v=clamp((u-KNOT)/(1-KNOT));
+          knot(point,i,u,t,scale);
+          if(v>0 && free){
+            hunting(from,i,v,t,base,rear,limp);
+            if(hold){
+              // Straight to the ship, then once round it.
+              const grip=smooth(hold*1.8-v*.8), lane=(i-2)*.4*ship.size, C=.6;
+              const q=clamp((v-C)/(1-C)), turn=q*tau*1.04, ox=lane, oy=Math.cos(turn)*.36*ship.size;
+              const x=ship.x+ox*ship.cos-oy*ship.sin, y=ship.y+ox*ship.sin+oy*ship.cos;
+              if(v<C) curve(to,base,base[0]*1.6,base[1]*1.6,base[2]+2,ship.x+lane*1.6,ship.y+1.7,ship.z,x,y,ship.z,v/C);
+              else set(to,x,y,ship.z+Math.sin(turn)*.7*ship.size);
+              blend(from,to,grip);
+            }
+            blend(point,from,free);
+          }
+          if(a<.36){
+            // Reeled in from beyond the edge of the screen, winding on as it comes.
+            const k=smooth((a-.012-i*.03-u*.1)/.13), away=1-k;
+            if(away>0){
+              const spin=away*2.4, c=Math.cos(spin), s=Math.sin(spin), [x,y]=point, far=away**1.5*off;
+              point[0]=(x*c-y*s)*(1+away)+Math.cos(course)*far+Math.sin(u*14+i)*away*.7;
+              point[1]=(x*s+y*c)*(1+away)+Math.sin(course)*away**1.5*above+Math.cos(u*11+i*2)*away*.7;
+              point[2]+=away*3;
+            }
+          }
+          if(end){
+            const q=snap((d-start-.14*(1-u))/.3);
+            const wave=u*7-t*5+i*.8;
+            set(to,(lengths[j]/lengths[N]-.5)*2*reach-(half<4.5 ? root.position.x/unit : 0),(2-i)*.6+.1*Math.sin(wave),.5+.35*Math.cos(wave));
+            if(d>start) blend(point,to,q);
+            if(shake) point[(j+i)%2]+=shake*Math.sin(t*70+j*.3);
+          }
+          centre.set(point,j*3);
+        }
+        for(let j=0;j<columns;j++){
+          const p=Math.max(0,j-1)*3, n=Math.min(N,j+1)*3, at=j*3, u=j/N, v=clamp((u-KNOT)/(1-KNOT));
+          let tx=centre[n]-centre[p], ty=centre[n+1]-centre[p+1], tz=centre[n+2]-centre[p+2];
+          // Flat against the ball inside the knot, and turned to face the reader everywhere else.
+          let x=tz*centre[at+1]-ty*centre[at+2], y=tx*centre[at+2]-tz*centre[at], z=ty*centre[at]-tx*centre[at+1];
+          let l=Math.hypot(x,y,z)||1, m=Math.hypot(tx,ty)||1;
+          x/=l; y/=l; z/=l;
+          const open=smooth(v/.4)*free;
+          x=mix(x,-ty/m,open); y=mix(y,tx/m,open); z*=1-open;
+          let wide=WIDTH*mix(1,.8,open);
+          if(hold && v>0) wide=mix(wide,.19*ship.size,smooth(v/.45)*smooth(hold*1.8-v*.8));
+          if(hold && v>.4){
+            const wrap=smooth((v-.4)/.12)*smooth(hold*1.8-v*.8), s=x*ship.cos+y*ship.sin<0 ? -1 : 1;
+            x=mix(x,ship.cos*s,wrap); y=mix(y,ship.sin*s,wrap); z*=1-wrap;
+          }
+          if(end && d>start){
+            const q=smooth((d-start-.14*(1-u))/.2);
+            x=mix(x,0,q); y=mix(y,1,q); z*=1-q;
+          }
+          l=Math.hypot(x,y,z)||1;
+          // Each free end is a barbed point.
+          const barb=clamp((v-.84)/.16), sorted=end ? smooth((d-start)/.3) : 0;
+          if(barb>0) wide*=mix(mix(1,2.1*(1-barb),free),1,sorted);
+          across[at]=x/l*wide/2; across[at+1]=y/l*wide/2; across[at+2]=z/l*wide/2;
+        }
+        for(let j=0,n=0;j<N;j++) for(let r=0;r<ROWS;r++){
+          const low=r/ROWS*2-1, high=(r+1)/ROWS*2-1, a0=j*3, b0=a0+3, first=n;
+          for(const [at,side] of [[a0,low],[b0,low],[b0,high],[a0,high]]){
+            for(let k=0;k<3;k++) position[n+k]=centre[at+k]+across[at+k]*side;
+            n+=3;
+          }
+          if(!shatter) continue;
+          // The lines let go from one end to the other and scatter like ticker tape.
+          const id=(i*N+j)*ROWS+r+1, A=luck(id), B=luck(id+7001), D=luck(id+15013);
+          const q=clamp((shatter-.34*(j/N)-.08*A)/.56);
+          if(!q) continue;
+          const cx=(position[first]+position[first+6])/2, cy=(position[first+1]+position[first+7])/2, cz=(position[first+2]+position[first+8])/2;
+          const roll=q*(6+9*A)*(B<.5?-1:1), flip=Math.cos(q*(9+12*D)), size=1.5*(1-smooth((q-.55)/.45));
+          const kick=1-(1-q)**3, mx=cx+kick*(A-.32)*3.4+q*q*1.6, my=cy+kick*(B-.4)*2.8-q*q*1.1+.2*Math.sin(q*9+D*6), mz=cz+D*3*q;
+          for(let k=first;k<n;k+=3){
+            const x=(position[k]-cx)*size, y=(position[k+1]-cy)*size*mix(1,flip,Math.min(1,q*5));
+            position[k]=mx+x*Math.cos(roll)-y*Math.sin(roll);
+            position[k+1]=my+x*Math.sin(roll)+y*Math.cos(roll);
+            position[k+2]=mz;
+          }
+        }
+        points.array.set(position);
+        points.needsUpdate=true;
       });
     };
-    return Object.assign(animate,{falls:true});
+    return Object.assign(animate,{falls:true,ownScale:true});
   }
   // Living tar with an acid-lit maw. It dies the way the chemical in the project is made:
   // liquid, solid, granules, powder.
@@ -1247,6 +1248,135 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       }
     }
     function steelOrWhite(i){return i%2?iron:white;}
+    cylinder(cars[0],iron,2.03,.15,0,.36,.36,.14,false,16).rotation.z=Math.PI/2+.44;
+    cylinder(cars[0],0xffe9a0,2.06,.165,0,.26,.26,.18,true,16).rotation.z=Math.PI/2+.44;
+
+    // The way in: a tunnel gate far ahead, and rails that lay themselves from it past the ship's left.
+    const FAR=34, NEAR=3.1, FOCAL=9, BURST=.17, PACE=230, RETURN=.39;
+    const portal={clock:{value:0},glow:{value:0}};
+    const gate=new T.Mesh(new T.PlaneGeometry(2.2,2.2),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:portal,
+      vertexShader:`varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p; uniform float clock,glow;
+        const vec3 INK=vec3(.04,.05,.11), MINT=vec3(.13,.96,.69);
+        void main(){
+          float r=length(p), a=atan(p.y,p.x);
+          if(r>1.07) discard;
+          vec3 color;
+          if(r<.78){
+            float depth=log(max(r,.02))*2.3-clock*1.5, rib=fract(depth);
+            color=mix(vec3(.035,.05,.13),vec3(.07,.14,.25),step(.5,rib))*(.35+.65*smoothstep(0.,.7,r));
+            float lamp=abs(fract(a*1.2732+.5)-.5);
+            color=mix(color,MINT,step(lamp,.05)*step(rib,.5)*step(.1,r));
+            float star=glow*(.62+.13*cos(a*8.+clock*3.)), core=r/max(star,.001);
+            color=mix(color,mix(color,vec3(1.,.5,.15),.65),step(core,1.));
+            color=mix(color,vec3(1.,.82,.25),step(core,.72));
+            color=mix(color,vec3(1.,1.,.93),step(core,.45));
+          }else{
+            float cell=a*2.5465+clock*.25, part=fract(cell);
+            float lit=dot(p/r,vec2(-.45,.89));
+            color=mix(vec3(.17,.21,.32),vec3(.27,.33,.46),step(-.2,lit));
+            color=mix(color,vec3(.95,.92,.84),step(.55,lit));
+            if(mod(floor(cell),4.)<1.) color=mix(vec3(.62,.16,.1),vec3(1.,.3,.15),step(-.2,lit));
+            color=mix(color,MINT,step(abs(part-.5),.2)*step(abs(r-.89),.035));
+            color=mix(color,INK,step(min(part,1.-part),.05));
+            color=mix(color,INK,max(step(r,.81),step(1.,r)));
+          }
+          gl_FragColor=vec4(color,1.);
+        }`
+    }));
+    root.add(gate);
+    const SPAN=48, laid={reach:{value:FAR},tail:{value:FAR}}, bed=new T.BufferGeometry();
+    {
+      const uv=[], faces=[];
+      for(let i=0;i<=SPAN;i++){
+        const d=FAR*Math.pow(NEAR/FAR,i/SPAN);
+        uv.push(-1,d,1,d);
+        if(i) faces.push(i*2-2,i*2-1,i*2,i*2-1,i*2+1,i*2);
+      }
+      bed.setAttribute('position',new T.Float32BufferAttribute(new Float32Array((SPAN+1)*6),3));
+      bed.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      bed.setIndex(faces);
+    }
+    const rails=new T.Mesh(bed,new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:laid,
+      vertexShader:`varying vec2 at; void main(){at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 at; uniform float reach,tail;
+        void main(){
+          if(at.y<reach || at.y>tail) discard;
+          float side=abs(abs(at.x)-.72), tie=abs(fract(at.y*.8)-.5);
+          vec3 color=vec3(.13,.96,.69);
+          if(side>.2){
+            if(tie>.24) discard;
+            color=tie>.16 ? vec3(.04,.05,.11) : vec3(.27,.33,.46);
+          }else if(side>.12) color=vec3(.04,.05,.11);
+          gl_FragColor=vec4(color,1.);
+        }`
+    }));
+    rails.frustumCulled=false;
+    root.add(rails);
+    const level=root.quaternion.clone(), spot=root.position.clone();
+    // Where the track runs at a given distance from the eye, and how large things look there.
+    function track(d,half){
+      const q=Math.max(0,(FAR-d)/FAR), size=FOCAL/d, x=-half*1.05*Math.pow(q,3), y=-1.9*Math.pow(q,2);
+      const gx=half*.24, gy=.95;
+      return {x:gx*Math.min(1,size*4)*(d/FAR)+x*size,y:gy*(d/FAR)+y*size,size,
+        z:(FAR-d)*.34,heading:half*1.05*3*q*q/FAR};
+    }
+    const place=(thing,x,y,z)=>thing.position.copy(spot.set(x,y,z).applyQuaternion(level));
+
+    function approach(a,t,half){
+      const opened=smooth((a-.01)/.09), shut=smooth((a-.41)/.06), front=FAR-PACE*(a-BURST);
+      level.copy(root.quaternion).invert();
+      const mouth=track(FAR,half);
+      gate.visible=opened>0 && shut<1;
+      gate.quaternion.copy(level);
+      place(gate,mouth.x,mouth.y,-1.5);
+      gate.scale.set(opened*(1+.25*Math.sin(opened*Math.PI))*(1-shut*shut),opened*(1+.25*Math.sin(opened*Math.PI))*(1-shut),1);
+      portal.clock.value=t;
+      portal.glow.value=Math.pow(smooth((a-.05)/(BURST-.05)),2)*(1-smooth((a-BURST-.01)/.05));
+      rails.visible=a>.08 && a<.44;
+      if(rails.visible){
+        laid.reach.value=mix(FAR,NEAR,smooth((a-.08)/.12));
+        laid.tail.value=mix(FAR,0,smooth((a-.31)/.1));
+        const {position,uv}=bed.attributes;
+        for(let i=0;i<=SPAN;i++){
+          const at=track(uv.getY(i*2),half), turn=at.heading+Math.atan2(-at.x,FOCAL);
+          for(let k=0;k<2;k++){
+            const across=(k ? 1 : -1)*.82*at.size;
+            position.setXYZ(i*2+k,at.x+across*Math.cos(turn),at.y-.86*at.size,at.z-1.4);
+          }
+        }
+        position.needsUpdate=true;
+        rails.quaternion.copy(level);
+      }
+      const puff=(a-BURST)/.13;
+      if(puff>0 && puff<1){
+        cloud.visible=true;
+        cloud.quaternion.copy(level);
+        place(cloud,mouth.x,mouth.y,-1.2);
+        cloud.scale.setScalar(2.1);
+        steam.burst.value=puff;
+        steam.clock.value=t*2;
+      }
+      cars.forEach((car,i)=>{
+        const d=front+i*3.42;
+        car.visible=d<FAR && d>NEAR;
+        if(!car.visible) return;
+        const at=track(d,half), rattle=.03*Math.sin(t*46+i*2)*at.size;
+        place(car,at.x,at.y+rattle,at.z);
+        car.rotation.set(Math.atan2(-at.y,FOCAL)+.12,-Math.PI/2-at.heading-Math.atan2(-at.x,FOCAL),.05*Math.sin(t*9+i));
+        car.quaternion.premultiply(level);
+        car.scale.setScalar(at.size);
+      });
+    }
+    // Comes round at full speed, then brakes to the pace it keeps for the fight.
+    function noseAt(a){
+      if(a>.6) return 27*a-6.1;
+      const u=Math.max(0,(a-RETURN)/(.6-RETURN)), v=1-u;
+      return -13*v*v*(1+2*u)+55*u*v*v+10.1*u*u*(3-2*u)-5.7*u*u*v;
+    }
+
     // Loose wheels, kept upright whatever the wreck is doing.
     const yard=node(root), wheels=Array.from({length:6},(_,i)=>{
       const wheel=node(yard);
@@ -1293,9 +1423,15 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         shift=Math.max((-room-root.position.x)/unit+6.4*fit,Math.min(0,(room-root.position.x)/unit-4*fit));
         end.wreck={x:shift*unit,unit:unit*fit};
       }
+      gate.visible=rails.visible=yard.visible=false;
+      cloud.visible=shatter>0 && shatter<.9;
+      if(!fight && a<RETURN+.08){
+        approach(a,t,w/2/root.scale.x);
+        if(a<RETURN+.01) return;
+      }
       const out=1-Math.pow(1-shatter,2.6), swell=end ? smooth((dying-end.TAP-.06)/.22) : 0;
       cars.forEach((car,i)=>{
-        const nose=mix(27*held-6.1,2.55,back), x=nose-i*3.42;
+        const nose=mix(noseAt(held),2.55,back), x=nose-i*3.42;
         car.position.set(x,.5*Math.sin(x*.47+t*.33),-.04*x*x);
         car.rotation.set(0,Math.atan(.08*x),.21*Math.cos(x*.47+t*.33));
         car.scale.setScalar(1);
@@ -1324,7 +1460,9 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         car.rotation.z+=out*(i%2?5:-6);
         car.scale.multiplyScalar(1+.45*out*(i%3===1?1:-.7));
       });
-      cloud.visible=shatter>0 && shatter<.9;
+      if(!shatter) return;
+      cloud.position.set(0,0,-2);
+      cloud.quaternion.set(0,0,0,1);
       cloud.scale.setScalar(4.4*fit);
       steam.burst.value=shatter;
       steam.clock.value=t*2;
@@ -1338,7 +1476,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         wheel.rotation.z=-side*run*13;
         wheel.scale.setScalar(.8+.12*(i%3)+.35*shatter);
       });
-    },{falls:true});
+    },{falls:true,ownScale:true});
   }
   function watcher(root){
     const shell=node(root);
@@ -1352,7 +1490,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     cylinder(eye,black,0,0,0,.63,.69,.32);
     const lens=cylinder(eye,ice,0,.19,0,.5,.5,.08,true);
     lens.material=lens.material.clone();
-    const lit=lens.material.color.clone(), dead=lit.clone().set(0x24506b);
+    const lit=lens.material.color.clone(), alert=lit.clone().set(0xffd140), dead=lit.clone().set(0x24506b);
     const pupil=cylinder(eye,black,0,.25,0,.29,.29,.08);
     const cracks=[[.02,.05,.5,.5],[.19,-.2,.36,1.9],[-.2,-.1,.34,-.5],[-.13,.27,.3,1.25],[.27,.16,.27,-.35],[-.33,.1,.2,.8]].map(([x,z,long,turn])=>{
       const crack=box(eye,white,x,.32,z,long,.03,.045,true);
@@ -1372,6 +1510,70 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       }
       chains.push(chain);
     }
+    // The way in: a shuttered eye flies in, opens and hunts for the ship.
+    const HUNT=.185, FIND=.255, LOCK=.285, HULL=.335, LEGS=.41;
+    const stare={open:{value:0},slit:{value:0},wide:{value:0},lock:{value:0},look:{value:[0,0]}};
+    const flat=fragment=>{
+      const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+        transparent:true,depthWrite:false,uniforms:stare,
+        vertexShader:`varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader:`varying vec2 p; uniform float open,slit,wide,lock; uniform vec2 look;
+          const vec3 ICE=vec3(.43,.98,1.), GOLD=vec3(1.,.82,.25), INK=vec3(.03,.035,.09);`+fragment
+      }));
+      mesh.visible=false;
+      root.add(mesh);
+      return mesh;
+    };
+    // The same lens as the one on the hull, seen up close: housing .63, ring .5 and pupil .29, on a scale of .5 to .63.
+    const orb=flat(`
+      float cut(vec2 q){ return length(q)*cos(mod(atan(q.x,q.y),.5236)-.2618)/.9659; }
+      void main(){
+        float r=cut(p), aa=fwidth(r)*.7, gap=abs(p.y)-open*(1.-.35*p.x*p.x);
+        if(r>.535) discard;
+        vec3 color=vec3(.067,.082,.17);
+        color=mix(color,mix(ICE,GOLD,lock),1.-smoothstep(.397-aa,.397+aa,r));
+        float hole=cut(p-look);
+        color=mix(color,INK,1.-smoothstep(wide-aa,wide+aa,hole));
+        // Two shutters in the hull's paint, with light leaking between them before they part.
+        float glare=1.-smoothstep(.05,.14,open);
+        color=mix(color,vec3(.8,1.,1.),glare);
+        if(gap>0. || glare>0. && abs(p.x)>.46*slit){
+          color=p.y>0. ? vec3(1.,.55,.25) : vec3(.80,.36,.15);
+          if(p.y>0. && r>.34 && p.x<p.y*.5) color=vec3(1.,.74,.47);
+          color=mix(INK,color,step(.016,abs(gap)));
+        }
+        color=mix(color,vec3(.067,.082,.17),step(.44,r));
+        color=mix(color,vec3(1.,.52,.22),step(.49,r)*step(r,.522));
+        gl_FragColor=vec4(color,1.);
+      }`);
+    const brackets=flat(`
+      void main(){
+        vec2 q=abs(p);
+        vec2 bar=vec2(.1,.16);
+        // Corners only, with bars of one thickness on a frame wider than it is tall.
+        bool across=q.y>1.-bar.y && q.x>.66, upright=q.x>1.-bar.x && q.y>.46;
+        if(!across && !upright) discard;
+        gl_FragColor=vec4(GOLD,1.);
+      }`);
+    const cone=new T.BufferGeometry();
+    cone.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(12),3));
+    cone.setAttribute('uv',new T.Float32BufferAttribute([0,0,1,0,0,1,1,1],2));
+    cone.setIndex([0,1,2,1,3,2]);
+    const shine={power:{value:0},lock:stare.lock};
+    const beam=new T.Mesh(cone,new T.ShaderMaterial({
+      side:T.DoubleSide,transparent:true,depthWrite:false,uniforms:shine,
+      vertexShader:`varying vec2 at; void main(){at=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 at; uniform float power,lock;
+        void main(){
+          vec3 color=mix(vec3(.43,.98,1.),vec3(1.,.82,.25),lock);
+          float core=step(abs(at.x-.5),.27);
+          gl_FragColor=vec4(color,power*(.13+.12*core)*(1.-.55*at.y));
+        }`
+    }));
+    beam.frustumCulled=false;
+    beam.visible=false;
+    root.add(beam);
+
     // The three legs facing the ship extend from their own sockets. Keep the
     // swaying joints as the rest pose, and bend the same links around the hull.
     const point=()=>root.position.clone();
@@ -1424,6 +1626,55 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         }
       }
     }
+    const level=root.quaternion.clone(), spot=point(), socket=point();
+    // Runs after the ship has its final place for the frame, so the searchlight lands on it.
+    function hunt(a,t,pose,w,h){
+      level.copy(root.quaternion).invert();
+      const unit=root.scale.x, shrink=smooth((a-HULL)/.07);
+      const place=(mesh,x,y,z,size)=>{
+        mesh.position.copy(spot.set(x,y,z).applyQuaternion(level));
+        mesh.quaternion.copy(level);
+        mesh.scale.setScalar(size);
+      };
+      const wake=smooth((a-.125)/.045), blink=Math.exp(-Math.pow((a-.245)/.009,2));
+      stare.slit.value=smooth((a-.065)/.04);
+      stare.open.value=.012+.6*wake*(1-.96*blink);
+      const caught=smooth((a-LOCK)/.012);
+      stare.wide.value=mix(mix(mix(.23,.28,smooth((a-FIND)/.03)),.15,caught),.23,shrink);
+      stare.lock.value=caught;
+      // The real lens sits off the root's centre, so the huge eye shrinks into wherever it has turned to.
+      eye.getWorldPosition(socket);
+      const inside=Math.max(0,(-w/2+10-root.position.x)/unit+1.15)*(1-shrink);
+      const ex=(socket.x-root.position.x)/unit, ey=(socket.y-root.position.y)/unit;
+      const near=Math.min(1,Math.max(0,(a-.015)/.075)), come=smooth(near)+.16*Math.sin(near*Math.PI);
+      orb.visible=near>0 && a<HULL+.07;
+      place(orb,ex*shrink+inside,mix(.6,ey,shrink),3.4,mix(2.1,1.26,shrink)*come);
+
+      const x0=root.position.x+(ex*shrink+inside)*unit, y0=root.position.y+mix(.6,ey,shrink)*unit;
+      const shipX=pose.x-w/2, shipY=h/2-pose.y, over=smooth((a-HUNT)/.045), found=smooth((a-FIND)/.028);
+      const tx=mix(mix(-w*.6,w*.62,over),shipX,found), ty=mix(mix(-h*.42,-h*.2,over),shipY,found);
+      const dx=tx-x0, dy=ty-y0, far=Math.hypot(dx,dy) || 1;
+      stare.look.value=[dx/far*.105*wake*(1-shrink),dy/far*.105*wake*(1-shrink)];
+      shine.power.value=smooth((a-.16)/.02)*(1-smooth((a-.35)/.04))*(1-blink);
+      beam.visible=shine.power.value>0;
+      if(beam.visible){
+        root.updateMatrixWorld(true);
+        inverse.copy(root.matrixWorld).invert();
+        const long=Math.max(w,h)*1.5, spread=pose.s*1.25/Math.max(far,h*.3), nx=-dy/far, ny=dx/far;
+        [[-.12*unit,0],[.12*unit,0],[-spread*long,long],[spread*long,long]].forEach(([side,reach],i)=>{
+          spot.set(x0+dx/far*reach+nx*side,y0+dy/far*reach+ny*side,root.position.z+3.2*unit).applyMatrix4(inverse);
+          cone.attributes.position.setXYZ(i,spot.x,spot.y,spot.z);
+        });
+        cone.attributes.position.needsUpdate=true;
+      }
+      const held=smooth((a-LOCK)/.03);
+      brackets.visible=a>LOCK && a<.44;
+      if(brackets.visible){
+        place(brackets,(shipX-root.position.x)/unit,(shipY-root.position.y)/unit,(1450+400)/unit,pose.s*(1.35+1.1*(1-held)+.05*Math.sin(t*14))/unit*(1-smooth((a-.41)/.03)));
+        brackets.scale.y*=.62;
+      }
+    }
+
     let gaze=0, tilt=0, before=0, stopped=0;
     const lean=root.rotation.clone();
     const animate=({a,t,fight,shatter=0,h})=>{
@@ -1449,7 +1700,12 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       pupil.position.x=shatter ? .16*Math.cos(t*15) : .17*gaze;
       pupil.position.z=shatter ? .16*Math.sin(t*15) : .17*tilt;
       if(end) pupil.scale.setScalar(shatter ? .7 : mix(1.15,.42,fear));
+      const entering=!fight && !shatter && a<.6, hull=entering ? smooth((a-HULL)/.05) : 1;
+      if(!entering) for(const mesh of [orb,brackets,beam]) mesh.visible=false;
+      shell.visible=hull>0;
+      shell.scale.setScalar(entering ? Math.max(.001,.72+.28*hull+.1*Math.sin(hull*Math.PI)) : 1);
       lens.material.color.copy(lit);
+      if(entering) lens.material.color.lerp(alert,1-smooth((a-.42)/.05));
       if(end) lens.material.color.lerp(dead,shatter ? 0 : dark*(.8+.2*Math.sin(t*9)));
       cracks.forEach((crack,i)=>{ crack.visible=!!end && (shatter>0 || dying>end.CRACK+i*.03); });
       const out=1-Math.pow(1-shatter,2.4), drop=shatter*shatter;
@@ -1472,6 +1728,15 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
           joint.rotation.z+=fallen*(i%2?5:-4);
           joint.visible=joint.position.y*root.scale.x>-h*.75;
         }
+        if(entering){
+          // Each leg drops out coiled and whips open.
+          const k=Math.min(1,Math.max(0,(a-LEGS-.016*((i*4)%9))/.05)), out_=smooth(k);
+          joint.rotation.z+=(1-out_)*(j ? .95 : .5)-.24*Math.sin(k*Math.PI)*(j ? 1 : 0);
+          if(!j){
+            joint.visible=k>0;
+            joint.scale.setScalar(Math.max(.001,Math.min(1,k*3)));
+          }
+        }else if(!j) joint.scale.setScalar(1);
         if(i>=front-1 && j){
           link.position.set(0,-.2,0);
           link.quaternion.identity();
@@ -1479,10 +1744,10 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
         }
       }));
     };
-    return Object.assign(animate,{grip,falls:true});
+    return Object.assign(animate,{grip,hunt,falls:true,ownScale:true});
   }
   // Half-width and half-height of each boss, in its own units.
-  const extents=[[1.3,1.3],[2.7,1.25],[1.35,1.9],[2.1,1.5],[2.6,1.5],[6.4,1.1],[1.8,2.1],[1.6,1.45]];
+  const extents=[[1.3,1.3],[2.7,1.25],[1.35,1.9],[2.1,1.5],[2.1,1.9],[6.4,1.1],[1.8,2.1],[1.6,1.45]];
   // During a fight the visitor flies the ship, so the scripted pass gives way.
   function steer(ship,pose,fight){
     const k=smooth(fight.k);
@@ -1491,7 +1756,7 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     ship.rotation.z=mix(ship.rotation.z,-Math.max(-.6,Math.min(.6,fight.v*.55))-fight.pose.roll,k);
     ship.rotation.y=mix(ship.rotation.y,0,k);
   }
-  const builders=[prism,manta,hourglass,blackHole,flock,train,watcher,reagent];
+  const builders=[prism,manta,hourglass,blackHole,tangle,train,watcher,reagent];
   const cache=[];
   let current;
   function prepare(i){
@@ -1507,7 +1772,9 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       if(fight) steer(ship,pose,fight);
       if(fight?.over && current?.animate.falls){
         card.hidden=true;
-        current.animate({a:1,t,fight,shatter:1-fight.k,w,h,u:Math.min(w,h)});
+        const last={a:1,t,fight,shatter:1-fight.k,pose,w,h,u:Math.min(w,h)};
+        current.animate(last);
+        current.animate.weave?.(last);
         return;
       }
       if(current) current.root.visible=false;
@@ -1539,7 +1806,8 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
     const py=[.06,.07+.31*pass,.09,.07,.02+.23*pass,.08,.18-.09*fly,.045][i];
     card.style.opacity=String(smooth(a/.11)*smooth((.95-a)/.19));
     root.position.set(w*px,h*py,-1450);
-    root.scale.setScalar(u*size*(.28+.72*fly+pass*.52)*fade);
+    root.scale.setScalar(animate.ownScale ? u*size*(1+pass*.52)*smooth((1.19-a)/.19)
+      : u*size*(.28+.72*fly+pass*.52)*fade);
     animate({a,t,fight,w,h,u});
     if(fight){
       root.position.x+=fight.dx;
@@ -1559,7 +1827,8 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       pose.s*=1-.22*fly*fade;
     }
     if(fight) steer(ship,pose,fight);
-    if(fight?.cyclone) animate.dive(fight,pose,w,h);
+    else if(a<.6) animate.hunt?.(a,t,pose,w,h);
+    animate.weave?.({a,t,fight,pose,w,h});
     if(fight?.grab) animate.grip?.(fight.grab.t,ship,pose,w,h);
   }
   card.hidden=true;

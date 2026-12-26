@@ -219,7 +219,7 @@
     () => sting(),
     () => { play('lock',.64,.72); play('charge',.29,.79,.09); },
     () => swallow(),
-    () => { play('pass',.65,1.2); play('snap',.42,1.5,.4); },
+    () => play('pass',.65,1.2),
     () => express(),
     () => grab(),
     () => engulf()
@@ -297,13 +297,16 @@
   }
 
 
-  // Follow each bank with a short rush. The longer rising sweep signals a reversal.
-  function gust(reverse) {
-    play('pass',reverse ? .78 : .44,reverse ? 1.05 : 1.85);
-    play('snap',.3,reverse ? .8 : 1.6,.06);
-    if (reverse) tone(130,.13,.34,0,'triangle',5);
+  function lash(i) {
+    play('snap',.5,1.15+.16*i);
+    tone(210+46*i,.1,.12,0,'triangle',.55);
   }
-
+  // Tape running off a reel, with the ship whipping round.
+  function sling() {
+    play('pass',.75,1.25);
+    play('snap',.5,.7);
+    tone(170,.12,.5,0,'triangle',4);
+  }
   // White light, then one note for each colour.
   function refract() {
     play('charge',.3,1.3);
@@ -374,22 +377,22 @@
     play('glass',.35,.6,.08);
   }
   function bounce(i) { tone(290-45*i,.16-.03*i,.13,0,'sine',.6); }
-  function peck(i) {
-    play('snap',.4,1.5+.18*i);
-    tone(1250+190*i,.05,.07,0,'square',1.5);
+  function strain() {
+    play('charge',.34,.7);
+    [0,.11,.2,.27,.32].forEach((at,i) => tone(120+34*i,.09,.09,at,'sawtooth',1.2));
   }
-  function crease(i) {
-    play('snap',.55,.9+.35*i);
-    play('pass',.3,2.4+.3*i);
+  function cinch() {
+    play('snap',.8,.6);
+    play('lock',.4,.8,.02);
   }
-  function scrunch(i) {
-    [0,.025,.05].forEach((at,n) => play('snap',.4,.62+.2*n-.06*i,at));
-    play('glass',.12,1.9,.01);
+  // Each language pulls free on its own note.
+  function unravel(i) {
+    play('pass',.34,1.9+.16*i);
+    tone([392,440,523,587,784][i],.09,.3,.04,'triangle',1.02);
   }
-  // A pop, then the freed birds chirping as they leave.
-  function confetti() {
-    play('snap',.8,.55);
-    [0,.09,.2,.27,.4,.5].forEach((at,i) => tone(1500+260*(i%3),.045,.08,.18+at,'sine',1.6));
+  function tear() {
+    play('snap',.7,.75);
+    [.07,.15,.24,.33,.43].forEach((at,i) => play('snap',.22,1.5+.22*i,at));
   }
   function freeze() {
     play('lock',.7,.5);
@@ -625,7 +628,7 @@
     },
     hurt: () => play('boom',.58,1.42),
     attack: boss => attacks[boss]?.(),
-    boil, boiler, bounce, brakes, confetti, crackle, crease, crunch, curdle, denied, dim, engulf, express, freeze, fry, grab, gulp, gust, hush, implode, label, leak, nova, peck, plummet, pound, pour, refract, rewind, scatter, scrunch, slurp, spit, splat, sting, swallow, tink, unplug, whistle,
+    boil, boiler, bounce, brakes, cinch, crackle, crunch, curdle, denied, dim, engulf, express, freeze, fry, grab, gulp, hush, implode, label, lash, leak, nova, plummet, pound, pour, refract, rewind, scatter, sling, slurp, spit, splat, sting, strain, swallow, tear, tink, unplug, unravel, whistle,
     clink: n => play('glass',.2+.03*n,1.5-.12*n),
     // A jump over several moments plays only the one it lands on. Rewinding just ticks between steps.
     story(mission, from, to) {
