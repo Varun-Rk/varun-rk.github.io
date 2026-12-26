@@ -2050,7 +2050,8 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
       root.position.x+=fight.dx;
       root.position.y+=fight.dy;
       const knock=fight.hit*u*.012;
-      root.position.x+=Math.sin(t*90)*knock;
+      root.position.x+=Math.sin(t*90)*knock+fight.push.x*fight.recoil*u*.035;
+      root.position.y-=fight.push.y*fight.recoil*u*.035;
       root.scale.multiplyScalar(1+.07*fight.hit);
     }
     const [ex,ey]=extents[i];

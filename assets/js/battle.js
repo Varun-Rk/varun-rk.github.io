@@ -639,7 +639,7 @@
       st, view, done, attack: ATTACKS[st.idx], hp: HP, t: 0, k: 0, e: 0, held: 0, landed: false,
       x: Space.ship.x, y: Space.ship.y, v: 0, goal: W / 2, dx: 0, dy: 0, hit: 0,
       pose: restPose(), ghosts: [], lastFire: FIRE_MS, help: 0, over: 0,
-      muzzle: 0, stop: 0, dying: 0, mark: 0, ember: 0, finisher: false,
+      muzzle: 0, recoil: 0, push: { x: 0, y: -1 }, wound: { x: 0, y: 0 }, stop: 0, dying: 0, mark: 0, ember: 0, finisher: false,
       boss: { x: W / 2, y: H * .4, rx: 100, ry: 100 },
       // Wingtip on either side, following the ship as it rolls or gets squeezed.
       gun(side) {
@@ -696,14 +696,15 @@
     f.over = 1;
     f.pose = restPose();
     const { x, y, rx } = f.boss;
-    for (const [n, c] of [[34, f.view.accent], [22, PAPER], [18, YELLOW]]) burst(x, y, n, c, 1.9);
-    burst(x, y, 26, YELLOW, 2.6, true);
-    boom(x, y, clamp(rx * 1.1, 110 * U, Math.min(H * .25, W * .3)), f.view.accent, f.attack.blast ? .38 : .7);
+    debris(f, x, y, 54, 2);
+    for (const [n, c] of [[14, f.view.accent], [14, PAPER], [22, YELLOW]]) burst(x, y, n, c, 2.6, true);
+    f.recoil = 2;
+    boom(x, y, clamp(rx * 1.1, 110 * U, Math.min(H * .25, W * .3)) * (STUFF[f.st.idx].blast || 1), f.view.accent, f.attack.blast ? .5 : .95);
     for (const c of f.attack.blast || []) burst(x, y, 9, c, 2.7, true);
     // Smaller blasts ripple across the wreck.
     for (let i = 0; i < (f.attack.blast ? 0 : 5); i++) {
       const a = i * 2.4, r = .5 + .12 * i;
-      boom(x + Math.cos(a) * rx * r, y + Math.sin(a) * f.boss.ry * r, rx * (.7 - .07 * i), i % 2 ? YELLOW : f.view.accent, .45, .08 + i * .08);
+      boom(x + Math.cos(a) * rx * r, y + Math.sin(a) * f.boss.ry * r, rx * (.5 - .05 * i), f.view.accent, .6, .1 + i * .09);
     }
     if (f.landed) burst(f.x, f.y, 24, f.st.idx === 7 ? '#d9f6ff' : f.view.accent, 1.1);
     words = [];
@@ -737,6 +738,30 @@
     booms.push({ x, y, r, color, life, age: -delay, spin: Math.random() * TAU });
   }
 
+  // What each boss is made of, for the pieces that come off it. Hot ones smoke where they were hit.
+  // A smaller blast leaves room for the words or dust a boss breaks into.
+  const STUFF = [
+    { colors: ['#73faff', '#f4ffff', '#2aa7e8', '#b98cff'], long: 1.9, ring: true },
+    { colors: ['#ff6a1f', '#e0263f', '#6b2a9c', '#ffb43a'], long: 1.5, smoke: true },
+    { colors: ['#c9a6ff', '#6a3fd0', '#ffb52e', '#fff1d0'], long: 1.7, ring: true },
+    { colors: ['#ffb52e', '#ff7a1c', '#fff3c4', '#ffd23f'], long: 1 },
+    { colors: ['#22c7c0', '#ffc93c', '#ff5a36', '#8ee03a', '#a06bff'], long: 2.6, blast: .5 },
+    { colors: ['#3fe0bd', '#fff0c8', '#5a3fc4', '#ffbd33'], long: 1.4, smoke: true, ring: true },
+    { colors: ['#ff6a1f', '#ffe9bd', '#33308f', '#e8392b'], long: 1.4, smoke: true, ring: true },
+    { colors: ['#2446c8', '#9eff14', '#8c93ad', '#5fb4ff'], long: 1, blast: .55 }
+  ];
+
+  // Inked pieces that tumble and fall. With a heading they fan out around it.
+  function debris(f, x, y, n, power, heading) {
+    const { colors, long } = STUFF[f.st.idx];
+    for (let i = 0; i < n; i++) {
+      const a = heading === undefined ? Math.random() * TAU : heading + (Math.random() - .5) * 2.1;
+      const v = (.25 + Math.random()) * 430 * U * power, size = Math.random();
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: (5 + 11 * size * size) * U * Math.sqrt(power), color: colors[i % colors.length],
+        age: 0, life: .6 + Math.random() * .6, spin: Math.random() * TAU, long, chunk: true });
+    }
+  }
+
   function burst(x, y, n, color, power, streak = false) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, v = (.15 + Math.random()) * 420 * U * power;
@@ -758,26 +783,33 @@
   const reachOf = (f, x, y) => Math.hypot((x - f.boss.x) / f.boss.rx, (y - f.boss.y) / f.boss.ry);
 
   function strike(f, b) {
-    burst(b.x, b.y, 7, PAPER, 1.3 * b.power, true);
+    burst(b.x, b.y, 5, PAPER, 1.3 * b.power, true);
     if (b.volley.spent || f.dying) return 0;
     b.volley.spent = true;
     f.hp--;
     f.hit = 1;
     f.mark = 1;
-    burst(b.x, b.y, 12, f.view.accent, b.power);
-    boom(b.x, b.y, 74 * U * b.power, b.color, .32);
+    const speed = Math.hypot(b.vx, b.vy) || 1, stuff = STUFF[f.st.idx];
+    f.push = { x: b.vx / speed, y: b.vy / speed };
+    f.recoil = b.power;
+    f.wound = { x: clamp((b.x - f.boss.x) / f.boss.rx, -.55, .55), y: clamp((b.y - f.boss.y) / f.boss.ry, -.55, .55) };
+    // Pieces spray back out of the hole, towards the gun.
+    debris(f, b.x, b.y, Math.round(13 * b.power), 1.1 * b.power, Math.atan2(-b.vy, -b.vx));
+    burst(b.x, b.y, 7, YELLOW, 1.7 * b.power, true);
+    boom(b.x, b.y, 80 * U * b.power, f.view.accent, .6);
+    if (stuff.ring) Audio.clink(3);
     paint();
     if (f.hp <= 0) {
       // Hold on the last hit for a beat before the boss goes up.
       f.dying = f.attack.outro || .2;
-      f.stop = .13;
+      f.stop = .17;
       if (f.attack.death) f.death = { t: 0, ...f.attack.death };
     } else {
       f.finisher = true;
-      f.stop = .06;
+      f.stop = .09;
     }
     Audio.hit();
-    return .4;
+    return .3 * b.power;
   }
 
   // Returns how hard to shake the screen this frame.
@@ -859,7 +891,10 @@
     if (f.finisher && !f.death && (f.ember += dt) > .16) {
       f.ember = 0;
       const a = Math.random() * TAU, r = Math.random() * .6;
-      burst(f.boss.x + Math.cos(a) * f.boss.rx * r, f.boss.y + Math.sin(a) * f.boss.ry * r, 3, YELLOW, .45);
+      burst(f.boss.x + Math.cos(a) * f.boss.rx * r, f.boss.y + Math.sin(a) * f.boss.ry * r, 2, YELLOW, .45);
+      const x = f.boss.x + f.wound.x * f.boss.rx, y = f.boss.y + f.wound.y * f.boss.ry;
+      if (STUFF[f.st.idx].smoke) booms.push({ x, y, r: (19 + 9 * Math.random()) * U, color: f.view.accent, life: .95, age: 0, spin: a, smoke: true, vx: (Math.random() - .5) * 50 * U, vy: -95 * U });
+      else debris(f, x, y, 1, .4);
     }
     if (f.death) {
       const before = f.death.t;
@@ -930,6 +965,7 @@
   function draw(dt) {
     ctx.clearRect(0, 0, W, H);
     const f = fight;
+    if (f?.stop > 0 && !f.over) dt *= .2;
     if (f) {
       f.y = Space.ship.y;
       if (f.view.boss && !f.over) f.boss = f.view.boss;
@@ -940,9 +976,13 @@
       s.x += s.vx * dt; s.y += s.vy * dt;
       const drag = Math.exp(-dt * 1.8);
       s.vx *= drag; s.vy *= drag;
+      if (s.chunk) s.vy += 620 * U * dt;
     }
     sparks = sparks.filter(s => s.age < s.life);
-    for (const b of booms) b.age += dt;
+    for (const b of booms) {
+      b.age += dt;
+      if (b.smoke) { b.x += b.vx * dt; b.y += b.vy * dt; }
+    }
     booms = booms.filter(b => b.age < b.life);
     for (const w of words) {
       w.age += dt;
@@ -1006,7 +1046,8 @@
     // The brightest explosion right now, for whatever it should light up.
     get glare() {
       let best = null;
-      for (const { x, y, r, color, life, age } of booms) {
+      for (const { x, y, r, color, life, age, smoke } of booms) {
+        if (smoke) continue;
         const power = age < 0 || age > life ? 0 : (1 - age / life) ** 2 * Math.min(1, r / (130 * U));
         if (power > (best?.power || .02)) best = { x, y, color, power };
       }
@@ -1016,6 +1057,7 @@
     get justEnded() { return performance.now() - endedAt < 500; },
     start, cancel,
     update(ms) {
+      if (fight) fight.recoil *= Math.exp(-seconds(ms) * 9);
       if (busy()) return step(seconds(ms));
       if (!fight) return 0;
       const f = fight, before = 1 - f.k;

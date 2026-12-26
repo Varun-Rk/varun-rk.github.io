@@ -537,8 +537,10 @@
     // The cockpit rattles as the countdown runs.
     const rattle=reduce || launch ? 0 : s.shake*h*.016;
     const shot=reduce ? {zoom:1,x:0,y:0} : window.VMLaunch.push(s.lean,progress,w,h);
-    aim(shot.zoom);
-    camera.position.set(shot.x+Math.sin(time*67)*rattle,shot.y+Math.sin(time*83)*rattle,5000);
+    // A hit shoves the view along the shot and punches in slightly.
+    const kick=reduce ? 0 : s.fight?.recoil || 0, shove=s.fight?.push;
+    aim(shot.zoom*(1+.014*kick));
+    camera.position.set(shot.x+Math.sin(time*67)*rattle-(shove?.x || 0)*kick*h*.012,shot.y+Math.sin(time*83)*rattle+(shove?.y || 0)*kick*h*.012,5000);
     const rush=reduce || inside || s.chapter?.type==='sun' ? 0
       : s.sky*Math.max(s.roll?.swell || 0,s.cruise,s.boost,smooth(s.warp*1.5-.2));
     if(rush>.01) launchFilm.tunnel(rush,time,w,h);

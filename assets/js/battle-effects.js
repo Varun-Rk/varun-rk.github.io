@@ -760,27 +760,86 @@ window.createBattleEffects = kit => {
     return own(part(g,geometry(points),c,0,0,z,true));
   }
 
-  // The comic "pow": an inked starburst with a hot center, over a soft flash and a thin ring.
+  // An inked comic explosion: a jagged flash, rolling fire that cools to smoke, and a broken ring.
+  // The middle clears first, so whatever is breaking stays in view.
+  const REACH=2.7;
   function blast() {
-    const g=node(arms), pow=node(g);
-    star(pow,0x0e0a16,11,.6,0).scale.setScalar(1.13);
-    const body=star(pow,lemon,11,.56,2), core=star(pow,bright,9,.5,4);
-    core.scale.setScalar(.56);
-    const halo=glow(g,lemon), ring=glass(rim(g,bright,1,.013,0,true),1);
-    halo.position.z=-4;
-    return (b,w,h)=>{
+    const live={u:{value:0},seed:{value:0},ink:{value:.05},smoke:{value:0},tint:{value:new T.Color()}};
+    const g=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:live,
+      vertexShader:`varying vec2 p; void main(){p=position.xy*${REACH};gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p; uniform float u,seed,ink,smoke; uniform vec3 tint;
+        const vec3 INK=vec3(.055,.04,.09);
+        float luck(float n){return fract(sin(n*12.9898+seed*7.13)*43758.5453);}
+        // Uneven spikes around a circle. Returns how far inside the outline a point is.
+        float spikes(float a,float r,float n,float low,float high){
+          float k=(a+seed)/6.2831853*n, id=mod(floor(k),n), t=1.-abs(fract(k)-.5)*2.;
+          return mix(low,high*(.68+.5*luck(id)),t*t)-r;
+        }
+        void main(){
+          float r=length(p), a=atan(p.y,p.x)+3.1415927, out_=1.-pow(1.-u,3.);
+          vec4 color=vec4(0.);
+          if(smoke<.5){
+            // A thin ring, broken up as it spreads, with speed lines riding just inside it.
+            float ring=.55+2.*out_, wide=.055*(1.-u), gap=luck(floor((a+seed)*2.7));
+            float off=abs(r-ring)-wide;
+            if(off<ink*.45 && u*1.5<gap+.2) color=vec4(off<0. ? mix(tint,vec3(1.,1.,.94),.65) : INK,1.);
+            float k=(a+seed)/6.2831853*17., id=floor(k), from=.75+1.15*out_+.3*luck(id+30.), long_=(.25+.5*luck(id+60.))*(1.-u);
+            float along=(r-from)/max(long_,.001), thin=(.13*(1.-along))*(1.-smoothstep(.3,.62,u));
+            float line=abs(fract(k)-.5)*6.2831853/17.*r-thin*.5;
+            if(along>0. && along<1. && luck(id+90.)>.35 && line<ink*.5) color=vec4(line<0. ? vec3(1.,.93,.55) : INK,1.);
+          }
+          // Puffs roll outwards. The inner ones burn out first.
+          float edge=9., lit=0., cool=0.;
+          for(int i=0;i<15;i++){
+            float n=float(i), ring=mod(n,3.), start=.05*ring;
+            float age=clamp((u-start)/(1.-start),0.,1.), size=.20+.30*luck(n);
+            float w=size*smoothstep(0.,.14,age)*(1.-smoothstep(.22+.17*ring,.66+.16*ring,age));
+            float turn=n*2.39996+seed+.5*age+.9*luck(n+20.);
+            vec2 q=p-vec2(cos(turn),sin(turn))*(.2+out_*(.22+.27*ring))*(.7+.55*luck(n+10.))*mix(1.,.45,smoke);
+            float d=length(q)-w;
+            if(w>.01 && d<edge){edge=d; lit=dot(q/w,vec2(-.55,.83)); cool=age+.12*luck(n+40.);}
+          }
+          if(edge<0.){
+            float heat=1.05-cool*1.75+.2*lit;
+            vec3 dark=mix(vec3(.20,.14,.38),tint*vec3(.34,.24,.46),.35);
+            vec3 fire=mix(dark,tint*vec3(.72,.5,.66),step(.16,heat));
+            fire=mix(fire,tint,step(.36,heat));
+            fire=mix(fire,vec3(1.,.80,.22),step(.56,heat));
+            fire=mix(fire,vec3(1.,.98,.82),step(.80,heat));
+            vec3 puff=mix(vec3(.21,.17,.38),mix(vec3(.37,.32,.56),vec3(.62,.58,.78),step(.45,lit)),step(-.15,lit));
+            fire=mix(fire,puff,smoke);
+            // Printed dots on the shaded side.
+            vec2 cell=fract(mat2(.8,-.6,.6,.8)*p*mix(9.,3.5,smoke))-.5;
+            fire*=1.-.34*step(length(cell),.30)*step(lit,-.12);
+            color=vec4(edge>-ink ? INK : fire,1.);
+          }
+          if(smoke<.5 && u<.26){
+            float k=u/.26, grow=(.82+.3*k)*(1.-smoothstep(.55,1.,k));
+            float body=spikes(a,r/max(grow,.001),13.,.62,1.62)*grow;
+            if(body>-ink*1.2){
+              color=vec4(INK,1.);
+              if(body>0.) color.rgb=tint;
+              if(body>.13*grow) color.rgb=vec3(1.,.82,.24);
+              if(spikes(a+.4,r/max(grow,.001),9.,.34,.85)>0.) color.rgb=vec3(1.,1.,.94);
+            }
+          }
+          if(color.a<.5) discard;
+          gl_FragColor=color;
+        }`
+    }));
+    g.frustumCulled=false;
+    arms.add(g);
+    return (b,w,h,unit)=>{
       g.visible=!!b && b.age>=0;
       if (!g.visible) return;
-      const u=b.age/b.life, grow=1-(1-Math.min(1,u*3.2))**3;
-      g.position.set(b.x-w/2,h/2-b.y,330);
-      size(pow,b.r*(grow+.18*Math.sin(Math.PI*Math.min(1,u*3.2)))*(1-smooth((u-.42)/.5)));
-      pow.rotation.z=b.spin+u*.5;
-      body.material.color.set(b.color);
-      size(halo,b.r*(1.5+1.1*u));
-      halo.material.uniforms.tint.value.set(b.color);
-      halo.material.uniforms.power.value=.95*(1-u)**2;
-      size(ring,b.r*(.5+2.1*(1-(1-u)**2)));
-      ring.material.opacity=(1-u)**2;
+      g.position.set(b.x-w/2,h/2-b.y,b.smoke ? -700 : 330);
+      size(g,b.r*REACH);
+      live.u.value=Math.min(1,b.age/b.life);
+      live.seed.value=b.spin;
+      live.ink.value=Math.max(2.4,4*unit)/b.r;
+      live.smoke.value=b.smoke ? 1 : 0;
+      live.tint.value.set(b.color).convertLinearToSRGB();
     };
   }
 
@@ -805,8 +864,8 @@ window.createBattleEffects = kit => {
   // One dynamic mesh for all of the tumbling comic-book chips. Their centers
   // still follow the original particle simulation in battle.js.
   function chips() {
-    const max=260, coords=new T.Float32BufferAttribute(new Float32Array(max*36),3);
-    const colors=new T.Float32BufferAttribute(new Float32Array(max*36),3);
+    const max=260, coords=new T.Float32BufferAttribute(new Float32Array(max*72),3);
+    const colors=new T.Float32BufferAttribute(new Float32Array(max*72),3);
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',coords);
     geo.setAttribute('color',colors);
@@ -818,10 +877,10 @@ window.createBattleEffects = kit => {
     return (sparks,w,h)=>{
       let n=0;
       for(const p of sparks) {
-        const u=p.age/p.life, r=p.r*(1-u);
+        const u=p.age/p.life, r=p.r*(p.chunk ? 1-u**4 : 1-u);
         // Streaks point along their flight. Chips tumble.
         const a=p.streak ? -Math.atan2(p.vy,p.vx) : p.spin+p.age*5, pitch=p.age*9+p.spin;
-        const long=p.streak ? 5 : 1;
+        const long=p.streak ? 5 : p.long || 1;
         const cs=Math.cos(a), sn=Math.sin(a), cp=Math.cos(pitch), sp=Math.sin(pitch);
         const x=p.x-w/2, y=h/2-p.y, z=140+Math.sin(p.spin*7)*u*420;
         points[0].set(1,0,0);
@@ -838,6 +897,12 @@ window.createBattleEffects = kit => {
           const q=points[tri[j]], shade=j<3 ? 1.33 : j<6 ? .47 : .94;
           coords.setXYZ(n,q.x,q.y,q.z);
           colors.setXYZ(n++,tint.r*shade,tint.g*shade,tint.b*shade);
+        }
+        // An ink copy, a little larger and just behind.
+        if(p.chunk) for(const j of tri) {
+          const q=points[j], dx=q.x-x, dy=q.y-y, grow=1+3.2*Math.min(1,r/6)/Math.max(1,Math.hypot(dx,dy));
+          coords.setXYZ(n,x+dx*grow,y+dy*grow,q.z-r*4);
+          colors.setXYZ(n++,.004,.003,.01);
         }
       }
       geo.setDrawRange(0,n);
@@ -876,7 +941,7 @@ window.createBattleEffects = kit => {
     if (!flashes) {
       flashes=muzzles();
       bolts.push(...list(12,laserBolt));
-      blasts.push(...list(9,blast));
+      blasts.push(...list(15,blast));
     }
     return arms;
   }
@@ -905,7 +970,7 @@ window.createBattleEffects = kit => {
     debris(sparks,w,h);
     wave(f,w,h);
     bolts.forEach((show,i)=>show(fx.bolts[i],w,h,unit));
-    blasts.forEach((show,i)=>show(fx.booms[i],w,h));
+    blasts.forEach((show,i)=>show(fx.booms[i],w,h,unit));
     for (const flash of flashes) flash(f,w,h,unit);
     if (current && (current.index!==f?.st.idx || f.over)) {
       root.remove(current.g);
