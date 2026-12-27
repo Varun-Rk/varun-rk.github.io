@@ -785,12 +785,6 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
       '000706018700e1fb200f06018700f0ff400706018300703f40070e038300701fc003ffffffffffff8003ffffffffffff'+
       '8003ffffffffffff8003f3f83ffffffec003000000000000c00f000000000000e07e000000000000fffc0000000cc000'+
       '7ff80000001fe0007fe00000000ce0001f00000000004000',
-    // Arabic: technology
-    tech:'02000000000000007700000300660000ff800003c07f011073000007803203b800000001800007fc0040000000000198'+
-      '00c000000003000000c00000000f800000c00000000fc00003c002001019c0040fc003003830e00c184007003830e01e'+
-      '30400780783c601e204007803c3f601e784003801c3fe00f7fc003801c0fe00f7fe003c01c03e0077f7fffffffffffff'+
-      '1e7fffffffffffff003fffffffffffff003fffffffffffff000000000000000000000000000000000000000000000000'+
-      '00004400000000000000e600000000000000ff000000000000006600000000000000000000000000',
     // Persian: technology
     techPersian:'0000000000000008000000000020e01c000000000060e00c00000000006040000000000000600008000000002060001c'+
       '000700007060003e001f0000f860082700390000fc601c63006001819c601c7b40c001c18c600c7f40c001c1ec600c1f'+
@@ -886,11 +880,11 @@ window.createMissionModel = (index, c, {T, mesh, box, tube, hoop, group, ink, st
         mesh(tangle,geo,shade,0,0,0,true);
       }
     });
-    const extras=[[red,'techPersian'],[ice,'newsUrdu'],[yellow,'tech'],[0xa680ff]].map(([color,word])=>{
+    const extras=[[red,'techPersian'],[ice,'newsUrdu'],[yellow,null,'NEWS'],[0xa680ff,null,'MODA']].map(([color,word,latin])=>{
       const sheet=memo(root,color);
       box(sheet,color,0,.42,.1,1.58,.96,.06,true);
       if(word) headline(sheet,word,ink,0,.42,.15,1.34);
-      else letters(sheet,'NEWS',ink,0,.42,.15,1.3,.5);
+      else letters(sheet,latin,ink,0,.42,.15,1.3,.5);
       return sheet;
     });
     const paper=group(root);

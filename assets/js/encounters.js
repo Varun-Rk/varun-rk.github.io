@@ -1111,7 +1111,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
   // Many languages knotted into one page. The free ends of the ribbons hunt like snakes, and
   // defeat pulls the knot apart into one clean line per language.
   function tangle(root){
-    const RIBBONS=[[0xa7f328,'أخبار'],[0x3fd0f0,'پوشاک'],[0xffd23f,'NEWS'],[0xff5a3c,'فیشن'],[0xb07cff,'STYLE']];
+    const RIBBONS=[[0xa7f328,'أخبار'],[0x3fd0f0,'پوشاک'],[0xffd23f,'NEWS'],[0xff5a3c,'فیشن'],[0xb07cff,'MODA']];
     // Resting angle and reach of each free end.
     const ARMS=[[3.45,3.25],[2.66,3.3],[1.3,2.45],[.46,3.3],[-.32,3.25]];
     const N=170, ROWS=3, KNOT=.74, WIDTH=.46, COLS=64, LINES=20, INK=0x14162c;
