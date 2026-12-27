@@ -7,7 +7,7 @@
   if (reduce || !Space?.prism) return;
 
   const TAU = Math.PI * 2, INK = '#0e0a16', PAPER = '#fbf1dc', YELLOW = '#ffd23f';
-  const HP = 2, FIRE_MS = 280, HELP_AFTER = 5;
+  const HP = 2, FIRE_MS = 280, HELP_AFTER = 5, NUDGE_MS = 900;
   const CAST = .45; // seconds from the wind-up to the attack landing
   const RELEASE = 1.95; // seconds into a grab when the ship is thrown
   // Seconds into each swallow when the ship starts to fall, vanishes, is thrown out and steadies.
@@ -34,8 +34,7 @@
   hud.setAttribute('aria-label', 'Encounter');
   hud.innerHTML = `
     <p class="battle-name"></p>
-    <div class="battle-hp"><i></i></div>
-    <p class="battle-hint"></p>`;
+    <div class="battle-hp"><i></i></div>`;
   document.body.append(canvas, hud);
   const $ = s => hud.querySelector(s);
 
@@ -345,7 +344,6 @@
         if (crossed(.01)) Audio.tear();
         return 0;
       },
-      hint: hp => hp === HP ? 'the knot to break free' : 'again to untangle it',
       // The ends bind the ship one by one, swing it about, then rip loose and set it spinning.
       // The first hit leaves two of them limp.
       lead(f, dt) {
@@ -662,8 +660,6 @@
 
   function paint(hp = fight.hp) {
     $('.battle-hp i').style.transform = `scaleX(${Math.max(0, hp / HP)})`;
-    const hint = fight.attack.hint?.(hp) || (hp === HP ? 'the boss to break free' : 'it again to win');
-    $('.battle-hint').textContent = !hp ? 'Direct hit!' : fight.death ? 'Wait, what?' : (touch ? 'Tap ' : 'Click ') + hint;
   }
 
   function callout(f, text) {
@@ -938,6 +934,22 @@
       ctx.lineJoin = 'miter';
       stroke(9, INK); stroke(4, sure ? YELLOW : '#73faff');
       plate(text, x - wide, y + tall + 8, sure);
+    }
+    // Corners close in on the boss when the guns have been quiet, to show where to shoot.
+    const quiet = f.landed && !f.death ? clamp((f.lastFire - NUDGE_MS) / 250) : 0;
+    if (quiet) {
+      const beat = .5 + .5 * Math.sin(f.t * 7), { x, y, rx, ry } = f.boss;
+      const half = clamp(Math.min(rx, ry) * .6, 44, 84) + 8 * beat, arm = half * .4;
+      ctx.globalAlpha = quiet * (.65 + .35 * beat);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        ctx.moveTo(x + sx * (half - arm), y + sy * half);
+        ctx.lineTo(x + sx * half, y + sy * half);
+        ctx.lineTo(x + sx * half, y + sy * (half - arm));
+      }
+      stroke(10, INK); stroke(5, YELLOW);
+      ctx.globalAlpha = 1;
     }
     if (f.mark) {
       const x = touch ? f.boss.x : aim.x, y = touch ? f.boss.y : aim.y, far = 34 + 12 * (1 - f.mark);

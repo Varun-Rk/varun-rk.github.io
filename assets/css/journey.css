@@ -383,7 +383,7 @@ main { position: relative; z-index: 1; }
 }
 .js .stage.near .frame { will-change: transform, opacity; }
 /* These re-filter on every frame behind them, which weak GPUs can't afford. */
-html.lite :is(.model, .strip, .racks, .flight-model) canvas { filter: none; }
+html.lite :is(.model, .strip, .hood-ship, .flight-model) canvas { filter: none; }
 html.lite .menu::backdrop { background: #050311f2; backdrop-filter: none; }
 .js .stage.live .frame { pointer-events: auto; }
 .js .stage.live .pin { z-index: 2; }

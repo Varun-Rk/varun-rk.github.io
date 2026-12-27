@@ -2144,8 +2144,6 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
     const pass=smooth((a-.66)/.43);
     const u=Math.min(w,h);
     const fly=smooth(a/.6);
-    const sway=Math.sin(a*Math.PI)*fade;
-    const side=i%2?1:-1;
     const size=[.15,.119,.146,.157,.126,.117,.136,.147][i];
     const px=[0,.36-.55*a,.17*Math.cos(a*4),-.26+.39*a,.32-.52*a,0,-.3+.53*a,.31-.46*a][i];
     const py=[.06,.07+.31*pass,.09,.07,.02+.23*pass,.08,.18-.09*fly,.045][i];
@@ -2165,10 +2163,6 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
     const [ex,ey]=extents[i];
     st.boss={x:root.position.x+w/2,y:h/2-root.position.y,rx:root.scale.x*ex,ry:root.scale.x*ey};
     if(i){
-      const bank=i===5 ? -.57 : .48*side;
-      ship.rotation.z+=sway*bank;
-      ship.rotation.y-=sway*bank*.87;
-      pose.x+=sway*w*.145*side;
       pose.y+=h*fade*(i===6?.06:-.035);
       pose.s*=1-.22*fly*fade;
     }

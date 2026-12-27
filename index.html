@@ -19,9 +19,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Patrick+Hand&display=swap">
-<link rel="stylesheet" href="assets/css/journey.css?v=118">
-<link rel="stylesheet" href="assets/css/missions.css?v=16">
-<link rel="stylesheet" href="assets/css/armory.css?v=4">
+<link rel="stylesheet" href="assets/css/journey.css?v=119">
+<link rel="stylesheet" href="assets/css/missions.css?v=17">
+<link rel="stylesheet" href="assets/css/hood.css?v=8">
 <link rel="stylesheet" href="assets/css/pilot-log.css?v=3">
 <script>document.documentElement.classList.add('js')</script>
 </head>
@@ -745,105 +745,104 @@
     </div>
   </section>
 
-  <section class="stage" id="skills" data-type="cargo" data-label="Armory" data-len="240">
+  <section class="stage" id="skills" data-type="cargo" data-label="What powers the ship" data-len="240">
     <div class="pin">
-      <article class="frame page armory" style="--acc:var(--lime)">
-        <header class="m-head">
-          <div>
-            <p class="caption">Armory · Stack</p>
-            <h2 class="m-title">Loadout. 42 tools, <em>4 racks.</em></h2>
-            <p class="armory-guide">Pick a tool with a colored tip to see where I used it.</p>
-          </div>
-          <div class="armory-controls" hidden>
-            <button class="armory-pause" type="button"><span aria-hidden="true">Ⅱ</span> Pause</button>
-            <button class="armory-reload" type="button"><span aria-hidden="true">↻</span> Reload</button>
-          </div>
+      <article class="frame page hood" style="--acc:var(--cyan)">
+        <header class="hood-head">
+          <h2 class="m-title">What powers the ship</h2>
+          <p class="hood-guide">Every part runs on different tools.</p>
         </header>
-        <div class="racks">
-          <section class="rack" style="--acc:var(--cyan)" data-at="0.13" data-sound="reload" data-count="12">
-            <header class="rack-head">
-              <h3><small>Primary</small>LLM &amp; Agentic AI</h3>
-              <p class="mag" aria-label="12 tools"><b style="--total:12"></b>/12</p>
+        <div class="hood-ship">
+          <svg class="leaders" aria-hidden="true">
+            <g data-system="cockpit"><path/><circle r="6"/></g>
+            <g data-system="sensors"><path/><circle r="6"/></g>
+            <g data-system="reactor"><path/><circle r="6"/></g>
+            <g data-system="engines"><path/><circle r="6"/></g>
+            <path class="feed" pathLength="1"/>
+          </svg>
+          <button class="system-tab" type="button" data-system="cockpit" style="--acc:var(--cyan)" aria-pressed="true" aria-controls="system-cockpit">Cockpit</button>
+          <button class="system-tab" type="button" data-system="sensors" style="--acc:var(--orange)" aria-pressed="false" aria-controls="system-sensors">Sensors</button>
+          <button class="system-tab" type="button" data-system="reactor" style="--acc:var(--yellow)" aria-pressed="false" aria-controls="system-reactor">Reactor</button>
+          <button class="system-tab" type="button" data-system="engines" style="--acc:var(--lime)" aria-pressed="false" aria-controls="system-engines">Engines</button>
+        </div>
+        <div class="systems">
+          <div class="hood-steps" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <section class="system on" id="system-cockpit" data-system="cockpit" style="--acc:var(--cyan)">
+            <header>
+              <h3>LLM &amp; Agentic AI</h3>
+              <p>Makes the decisions.</p>
             </header>
-            <div class="rack-visual" aria-hidden="true">
-              <svg class="gun" viewBox="0 0 120 50" aria-hidden="true"><path d="M10 18 H84 L92 14 H112 V24 H92 L84 28 H48 L40 44 H24 L30 28 H10Z" fill="#e8ecf2" stroke="#0e0a16" stroke-width="3.5" stroke-linejoin="round"/><path d="M22 18 H70 V24 H22Z" fill="#3fd0f0" stroke="#0e0a16" stroke-width="2.5"/><path d="M52 28 L48 38" stroke="#0e0a16" stroke-width="3" stroke-linecap="round"/><circle cx="104" cy="19" r="3" fill="#ffd23f" stroke="#0e0a16" stroke-width="2"/><path d="M60 10 H76 V18 H60Z" fill="#ff4b3e" stroke="#0e0a16" stroke-width="2.5"/></svg>
-            </div>
-            <ul class="rounds">
-              <li style="--i:0" data-missions="project-1 project-2" data-used="Used in Flashback 01 & 02">LLM Agents</li>
-              <li style="--i:1" data-missions="project-1" data-used="Used in Flashback 01">Tool Calling</li>
-              <li style="--i:2" data-missions="project-3" data-used="Used in Flashback 03">RAG</li>
-              <li style="--i:3" data-missions="project-3" data-used="Used in Flashback 03">Embeddings</li>
-              <li style="--i:4" data-missions="project-1" data-used="Used in Flashback 01">Text-to-SQL</li>
-              <li style="--i:5">Prompt &amp; Context Engineering</li>
-              <li style="--i:6" data-missions="project-3" data-used="Used in Flashback 03">Evaluation</li>
-              <li style="--i:7" data-missions="project-1" data-used="Used in Flashback 01">MCP</li>
-              <li style="--i:8">LangChain</li>
-              <li style="--i:9">LangSmith</li>
-              <li style="--i:10" data-missions="project-3" data-used="Used in Flashback 03">pgvector</li>
-              <li style="--i:11">OpenAI &amp; OpenRouter APIs</li>
+            <p class="tools-key"><span>12 tools</span><span>Numbers open the project</span></p>
+            <ul class="tools">
+              <li class="wide used" style="--i:0"><svg aria-hidden="true"><use href="assets/img/tools.svg#agents"/></svg><b>LLM Agents</b><span><a href="#project-1" aria-label="LLM Agents, used in project 01">01</a><a href="#project-2" aria-label="LLM Agents, used in project 02">02</a></span></li>
+              <li class="wide used" style="--i:1"><svg aria-hidden="true"><use href="assets/img/tools.svg#tools"/></svg><b>Tool Calling</b><span><a href="#project-1" aria-label="Tool Calling, used in project 01">01</a></span></li>
+              <li class="used" style="--i:2"><svg aria-hidden="true"><use href="assets/img/tools.svg#rag"/></svg><b>RAG</b><span><a href="#project-3" aria-label="RAG, used in project 03">03</a></span></li>
+              <li class="used" style="--i:3"><svg aria-hidden="true"><use href="assets/img/tools.svg#embed"/></svg><b>Embeddings</b><span><a href="#project-3" aria-label="Embeddings, used in project 03">03</a></span></li>
+              <li class="used" style="--i:4"><svg aria-hidden="true"><use href="assets/img/tools.svg#t2sql"/></svg><b>Text-to-SQL</b><span><a href="#project-1" aria-label="Text-to-SQL, used in project 01">01</a></span></li>
+              <li class="used" style="--i:5"><svg aria-hidden="true"><use href="assets/img/tools.svg#eval"/></svg><b>Evaluation</b><span><a href="#project-3" aria-label="Evaluation, used in project 03">03</a></span></li>
+              <li class="used" style="--i:6"><svg aria-hidden="true"><use href="assets/img/tools.svg#mcp"/></svg><b>MCP</b><span><a href="#project-1" aria-label="MCP, used in project 01">01</a></span></li>
+              <li class="used" style="--i:7"><svg aria-hidden="true"><use href="assets/img/tools.svg#postgres"/></svg><b>pgvector</b><span><a href="#project-3" aria-label="pgvector, used in project 03">03</a></span></li>
+              <li class="wide" style="--i:8"><svg aria-hidden="true"><use href="assets/img/tools.svg#prompt"/></svg><b>Prompt &amp; Context Engineering</b></li>
+              <li style="--i:9"><svg aria-hidden="true"><use href="assets/img/tools.svg#langchain"/></svg><b>LangChain</b></li>
+              <li style="--i:10"><svg aria-hidden="true"><use href="assets/img/tools.svg#trace"/></svg><b>LangSmith</b></li>
+              <li class="wide" style="--i:11"><svg aria-hidden="true"><use href="assets/img/tools.svg#openai"/></svg><b>OpenAI &amp; OpenRouter APIs</b></li>
             </ul>
           </section>
-          <section class="rack" style="--acc:var(--red)" data-at="0.15" data-sound="reload" data-count="14">
-            <header class="rack-head">
-              <h3><small>Heavy</small>ML &amp; Computer Vision</h3>
-              <p class="mag" aria-label="14 tools"><b style="--total:14"></b>/14</p>
+          <section class="system" id="system-sensors" data-system="sensors" style="--acc:var(--orange)">
+            <header>
+              <h3>ML &amp; Computer Vision</h3>
+              <p>Sees what’s there, predicts what’s next.</p>
             </header>
-            <div class="rack-visual" aria-hidden="true">
-              <svg class="gun" viewBox="0 0 120 50" aria-hidden="true"><path d="M6 14 H70 V34 H6Z" fill="#8b95a8" stroke="#0e0a16" stroke-width="3.5" stroke-linejoin="round"/><path d="M70 18 H114 V22 H70 M70 26 H114 V30 H70" fill="#e8ecf2" stroke="#0e0a16" stroke-width="3" stroke-linejoin="round"/><path d="M18 34 L14 46 H32 L36 34Z" fill="#8b95a8" stroke="#0e0a16" stroke-width="3" stroke-linejoin="round"/><path d="M14 20 H60 V28 H14Z" fill="#ff4b3e" stroke="#0e0a16" stroke-width="2.5"/><circle cx="84" cy="24" r="4" fill="#ffd23f" stroke="#0e0a16" stroke-width="2"/><circle cx="100" cy="24" r="4" fill="#ffd23f" stroke="#0e0a16" stroke-width="2"/></svg>
-            </div>
-            <ul class="rounds">
-              <li style="--i:0" data-missions="project-7" data-used="Used in Flashback 07">PyTorch</li>
-              <li style="--i:1">TensorFlow</li>
-              <li style="--i:2" data-missions="project-7" data-used="Used in Flashback 07">TensorRT</li>
-              <li style="--i:3" data-missions="project-4" data-used="Used in Flashback 04">PyMC</li>
-              <li style="--i:4">scikit-learn</li>
-              <li style="--i:5">Prophet</li>
-              <li style="--i:6">OpenCV</li>
-              <li style="--i:7" data-missions="project-7 project-8" data-used="Used in Flashback 07 & 08">Object Detection</li>
-              <li style="--i:8" data-missions="project-7 project-8" data-used="Used in Flashback 07 & 08">Segmentation</li>
-              <li style="--i:9" data-missions="project-7 project-8" data-used="Used in Flashback 07 & 08">OCR</li>
-              <li style="--i:10" data-missions="project-7" data-used="Used in Flashback 07">Pose Estimation</li>
-              <li style="--i:11" data-missions="project-7" data-used="Used in Flashback 07">Tracking</li>
-              <li style="--i:12" data-missions="project-7" data-used="Used in Flashback 07">CLIP</li>
-              <li style="--i:13" data-missions="project-7" data-used="Used in Flashback 07">SAM</li>
+            <p class="tools-key"><span>14 tools</span><span>Numbers open the project</span></p>
+            <ul class="tools">
+              <li class="wide used" style="--i:0"><svg aria-hidden="true"><use href="assets/img/tools.svg#detect"/></svg><b>Object Detection</b><span><a href="#project-7" aria-label="Object Detection, used in project 07">07</a><a href="#project-8" aria-label="Object Detection, used in project 08">08</a></span></li>
+              <li class="wide used" style="--i:1"><svg aria-hidden="true"><use href="assets/img/tools.svg#segment"/></svg><b>Segmentation</b><span><a href="#project-7" aria-label="Segmentation, used in project 07">07</a><a href="#project-8" aria-label="Segmentation, used in project 08">08</a></span></li>
+              <li class="used" style="--i:2"><svg aria-hidden="true"><use href="assets/img/tools.svg#pytorch"/></svg><b>PyTorch</b><span><a href="#project-7" aria-label="PyTorch, used in project 07">07</a></span></li>
+              <li class="used" style="--i:3"><svg aria-hidden="true"><use href="assets/img/tools.svg#nvidia"/></svg><b>TensorRT</b><span><a href="#project-7" aria-label="TensorRT, used in project 07">07</a></span></li>
+              <li class="used" style="--i:4"><svg aria-hidden="true"><use href="assets/img/tools.svg#bayes"/></svg><b>PyMC</b><span><a href="#project-4" aria-label="PyMC, used in project 04">04</a></span></li>
+              <li class="used" style="--i:5"><svg aria-hidden="true"><use href="assets/img/tools.svg#ocr"/></svg><b>OCR</b><span><a href="#project-7" aria-label="OCR, used in project 07">07</a><a href="#project-8" aria-label="OCR, used in project 08">08</a></span></li>
+              <li class="used" style="--i:6"><svg aria-hidden="true"><use href="assets/img/tools.svg#pose"/></svg><b>Pose Estimation</b><span><a href="#project-7" aria-label="Pose Estimation, used in project 07">07</a></span></li>
+              <li class="used" style="--i:7"><svg aria-hidden="true"><use href="assets/img/tools.svg#track"/></svg><b>Tracking</b><span><a href="#project-7" aria-label="Tracking, used in project 07">07</a></span></li>
+              <li class="used" style="--i:8"><svg aria-hidden="true"><use href="assets/img/tools.svg#clip"/></svg><b>CLIP</b><span><a href="#project-7" aria-label="CLIP, used in project 07">07</a></span></li>
+              <li class="used" style="--i:9"><svg aria-hidden="true"><use href="assets/img/tools.svg#meta"/></svg><b>SAM</b><span><a href="#project-7" aria-label="SAM, used in project 07">07</a></span></li>
+              <li style="--i:10"><svg aria-hidden="true"><use href="assets/img/tools.svg#tensorflow"/></svg><b>TensorFlow</b></li>
+              <li style="--i:11"><svg aria-hidden="true"><use href="assets/img/tools.svg#sklearn"/></svg><b>scikit-learn</b></li>
+              <li style="--i:12"><svg aria-hidden="true"><use href="assets/img/tools.svg#forecast"/></svg><b>Prophet</b></li>
+              <li style="--i:13"><svg aria-hidden="true"><use href="assets/img/tools.svg#opencv"/></svg><b>OpenCV</b></li>
             </ul>
           </section>
-          <section class="rack" style="--acc:var(--yellow)" data-at="0.17" data-sound="reload" data-count="8">
-            <header class="rack-head">
-              <h3><small>Ammo</small>Backend &amp; Data</h3>
-              <p class="mag" aria-label="8 tools"><b style="--total:8"></b>/8</p>
+          <section class="system" id="system-reactor" data-system="reactor" style="--acc:var(--yellow)">
+            <header>
+              <h3>Backend &amp; Data</h3>
+              <p>Feeds everything else.</p>
             </header>
-            <div class="rack-visual" aria-hidden="true">
-              <svg class="gun" viewBox="0 0 120 50" aria-hidden="true"><path d="M22 16 H98 V46 H22Z" fill="#6b7d3a" stroke="#0e0a16" stroke-width="3.5" stroke-linejoin="round"/><path d="M18 10 H102 V18 H18Z" fill="#8a9e4c" stroke="#0e0a16" stroke-width="3.5" stroke-linejoin="round"/><path d="M50 4 H70 V10 H50Z" fill="#8b95a8" stroke="#0e0a16" stroke-width="3"/><rect x="38" y="24" width="44" height="14" fill="#ffd23f" stroke="#0e0a16" stroke-width="2.5"/><text x="60" y="35" text-anchor="middle" font-family="Bangers, Impact, sans-serif" font-size="11" fill="#0e0a16">AMMO</text></svg>
-            </div>
-            <ul class="rounds">
-              <li style="--i:0">Python</li>
-              <li style="--i:1">SQL</li>
-              <li style="--i:2" data-missions="project-5 project-6" data-used="Used in Flashback 05 & 06">Django</li>
-              <li style="--i:3">FastAPI</li>
-              <li style="--i:4">PostgreSQL</li>
-              <li style="--i:5" data-missions="project-1" data-used="Used in Flashback 01">ClickHouse</li>
-              <li style="--i:6" data-missions="project-8" data-used="Used in Flashback 08">Redis</li>
-              <li style="--i:7" data-missions="project-6" data-used="Used in Flashback 06">Kafka</li>
+            <p class="tools-key"><span>8 tools</span><span>Numbers open the project</span></p>
+            <ul class="tools">
+              <li class="wide used" style="--i:0"><svg aria-hidden="true"><use href="assets/img/tools.svg#django"/></svg><b>Django</b><span><a href="#project-5" aria-label="Django, used in project 05">05</a><a href="#project-6" aria-label="Django, used in project 06">06</a></span></li>
+              <li class="wide used" style="--i:1"><svg aria-hidden="true"><use href="assets/img/tools.svg#clickhouse"/></svg><b>ClickHouse</b><span><a href="#project-1" aria-label="ClickHouse, used in project 01">01</a></span></li>
+              <li class="wide used" style="--i:2"><svg aria-hidden="true"><use href="assets/img/tools.svg#redis"/></svg><b>Redis</b><span><a href="#project-8" aria-label="Redis, used in project 08">08</a></span></li>
+              <li class="wide used" style="--i:3"><svg aria-hidden="true"><use href="assets/img/tools.svg#kafka"/></svg><b>Kafka</b><span><a href="#project-6" aria-label="Kafka, used in project 06">06</a></span></li>
+              <li class="wide" style="--i:4"><svg aria-hidden="true"><use href="assets/img/tools.svg#python"/></svg><b>Python</b></li>
+              <li class="wide" style="--i:5"><svg aria-hidden="true"><use href="assets/img/tools.svg#sql"/></svg><b>SQL</b></li>
+              <li class="wide" style="--i:6"><svg aria-hidden="true"><use href="assets/img/tools.svg#fastapi"/></svg><b>FastAPI</b></li>
+              <li class="wide" style="--i:7"><svg aria-hidden="true"><use href="assets/img/tools.svg#postgres"/></svg><b>PostgreSQL</b></li>
             </ul>
           </section>
-          <section class="rack" style="--acc:var(--lime)" data-at="0.19" data-sound="reload" data-count="8">
-            <header class="rack-head">
-              <h3><small>Utility</small>Infrastructure</h3>
-              <p class="mag" aria-label="8 tools"><b style="--total:8"></b>/8</p>
+          <section class="system" id="system-engines" data-system="engines" style="--acc:var(--lime)">
+            <header>
+              <h3>Infrastructure</h3>
+              <p>Keeps it all running.</p>
             </header>
-            <div class="rack-visual" aria-hidden="true">
-              <svg class="gun" viewBox="0 0 120 50" aria-hidden="true"><path d="M30 18 C30 10 40 6 48 10 L52 14 H44 V20 H52 L48 24 C40 28 30 26 30 18Z" fill="#8b95a8" stroke="#0e0a16" stroke-width="3" stroke-linejoin="round"/><path d="M50 15 H86 V21 H50Z" fill="#e8ecf2" stroke="#0e0a16" stroke-width="3" stroke-linejoin="round"/><circle cx="96" cy="30" r="13" fill="#9be35a" stroke="#0e0a16" stroke-width="3.5"/><path d="M90 16 H102 V20 H90Z" fill="#8b95a8" stroke="#0e0a16" stroke-width="2.5"/><path d="M102 18 C110 14 112 8 108 6" fill="none" stroke="#0e0a16" stroke-width="2.5" stroke-linecap="round"/><path d="M86 30 H106 M96 20 V40" stroke="#0e0a16" stroke-width="2" opacity=".5"/></svg>
-            </div>
-            <ul class="rounds">
-              <li style="--i:0">AWS</li>
-              <li style="--i:1" data-missions="project-8" data-used="Used in Flashback 08">Docker</li>
-              <li style="--i:2">Linux</li>
-              <li style="--i:3">Bash</li>
-              <li style="--i:4" data-missions="project-5" data-used="Used in Flashback 05">Jenkins</li>
-              <li style="--i:5">Git</li>
-              <li style="--i:6">C++</li>
-              <li style="--i:7">Java</li>
+            <p class="tools-key"><span>8 tools</span><span>Numbers open the project</span></p>
+            <ul class="tools">
+              <li class="wide used" style="--i:0"><svg aria-hidden="true"><use href="assets/img/tools.svg#docker"/></svg><b>Docker</b><span><a href="#project-8" aria-label="Docker, used in project 08">08</a></span></li>
+              <li class="wide used" style="--i:1"><svg aria-hidden="true"><use href="assets/img/tools.svg#jenkins"/></svg><b>Jenkins</b><span><a href="#project-5" aria-label="Jenkins, used in project 05">05</a></span></li>
+              <li class="wide" style="--i:2"><svg aria-hidden="true"><use href="assets/img/tools.svg#aws"/></svg><b>AWS</b></li>
+              <li class="wide" style="--i:3"><svg aria-hidden="true"><use href="assets/img/tools.svg#linux"/></svg><b>Linux</b></li>
+              <li class="wide" style="--i:4"><svg aria-hidden="true"><use href="assets/img/tools.svg#bash"/></svg><b>Bash</b></li>
+              <li class="wide" style="--i:5"><svg aria-hidden="true"><use href="assets/img/tools.svg#git"/></svg><b>Git</b></li>
+              <li class="wide" style="--i:6"><svg aria-hidden="true"><use href="assets/img/tools.svg#cpp"/></svg><b>C++</b></li>
+              <li class="wide" style="--i:7"><svg aria-hidden="true"><use href="assets/img/tools.svg#java"/></svg><b>Java</b></li>
             </ul>
           </section>
         </div>
@@ -950,7 +949,7 @@
 </template>
 
 <script src="assets/js/quality.js?v=4" defer></script>
-<script src="assets/js/audio.js?v=91" defer></script>
+<script src="assets/js/audio.js?v=92" defer></script>
 <script src="assets/vendor/three.js" defer></script>
 <script src="assets/js/launch.js?v=17" defer></script>
 <script src="assets/js/finale.js?v=10" defer></script>
@@ -958,20 +957,20 @@
 <script src="assets/js/engine-room.js?v=4" defer></script>
 <script src="assets/js/camera-lens.js?v=5" defer></script>
 <script src="assets/js/asteroid-field.js?v=3" defer></script>
-<script src="assets/js/encounters.js?v=43" defer></script>
+<script src="assets/js/encounters.js?v=44" defer></script>
 <script src="assets/js/pilot.js?v=10" defer></script>
 <script src="assets/js/battle-effects.js?v=19" defer></script>
 <script src="assets/js/ship.js?v=1" defer></script>
 <script src="assets/js/flight-feel.js?v=2" defer></script>
 <script src="assets/js/orbit.js?v=44" defer></script>
 <script src="assets/js/space.js?v=97" defer></script>
-<script src="assets/js/battle.js?v=24" defer></script>
+<script src="assets/js/battle.js?v=25" defer></script>
 <script src="assets/js/pilot-log.js?v=2" defer></script>
 <script src="assets/js/mission-scenes.js?v=13" defer></script>
-<script src="assets/js/armory.js?v=4" defer></script>
+<script src="assets/js/hood.js?v=3" defer></script>
 <script src="assets/js/port-worlds.js?v=5" defer></script>
-<script src="assets/js/missions.js?v=19" defer></script>
+<script src="assets/js/missions.js?v=20" defer></script>
 <script src="assets/js/assembly.js?v=1" defer></script>
-<script src="assets/js/journey.js?v=139" defer></script>
+<script src="assets/js/journey.js?v=143" defer></script>
 </body>
 </html>

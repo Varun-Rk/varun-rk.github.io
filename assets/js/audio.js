@@ -594,7 +594,6 @@
     odo: () => play('scan',.17,1.25),
     signal: () => play('scan',.26),
     pop: () => play('switch',.26,1.32),
-    reload: () => play('lock',.57),
     shutter: () => play('snap',.32,1.28),
     whoosh: (strength=1) => {
       if (api.on && ac.currentTime-lastPass>.65) play('pass',.98*strength,1.16);

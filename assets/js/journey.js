@@ -78,6 +78,10 @@
   // trackpad deltas turn into steady motion.
   const SCROLL_EASE_MS = 110;
   const STEP_SCROLL = 0.31; // screens of scrolling per animation step
+  // Each part of the ship keeps its tools on show for this much scrolling, in screens.
+  const SYSTEM_SCROLL = .6;
+  // The finished ship takes off over this much more.
+  const LAUNCH_SCROLL = .8;
   let smoothY = window.scrollY;
   let snap = true;
   let replay = null;
@@ -131,6 +135,7 @@
       st.R = 0.58 * Math.max(fw, Math.min(fh, avail));
       st.base = Math.round((st.len / 100) * vh + (st === last ? 0 : st.overflow * 1.6));
       if (st.steps && !reduce) st.hold = Math.round(st.steps * vh * STEP_SCROLL);
+      if (st.type === 'cargo' && !reduce) st.hold = Math.round((4 * SYSTEM_SCROLL + LAUNCH_SCROLL) * vh);
       const T = timing(st.type), reading = st.base * (T.r1 - T.r0);
       // A card that fits the screen has nothing to pan, so scrolling on moves it out of the way.
       st.read = st === last ? st.overflow * 1.3 : reduce || !['meteor', 'planet', 'cargo'].includes(st.type) ? reading
@@ -151,16 +156,9 @@
       for (const tr of st.triggers) {
         tr.at = tr.base;
         if (!st.frame.contains(tr.n)) continue;
-        if (st.type === 'cargo') {
-          // Cache the canvas windows, independent of the cartridge entrance.
-          const visual = tr.n.querySelector('.rack-visual');
-          tr.top = offsetInFrame(visual,st.frame);
-          tr.bottom = tr.top + visual.offsetHeight;
-        }
         if (!st.overflow) continue;
         // On a panel taller than the screen, wait until the element has panned into view.
         const off = offsetInFrame(tr.n,st.frame);
-        if (st.type === 'cargo' && off <= avail * .92) continue;
         tr.at = Math.max(tr.base, T.r0 + (T.r1 - T.r0) * clamp((off - avail * 0.92) / st.overflow));
       }
     }
@@ -550,19 +548,13 @@
     }
 
     const forward = st.p > st.prev;
-    let reloaded = false;
     for (const tr of st.triggers) {
       const on = p >= tr.at && p < tr.until && p > -0.5 && (p < 1 || st === last);
       if (on === tr.on) continue;
       tr.on = on;
       write(() => tr.n.classList.toggle('on', on));
       if (!on || !forward || !tr.sound) continue;
-      // A direct jump may bring all four racks into view in the same frame.
-      if (tr.sound === 'reload') {
-        if (reloaded) continue;
-        reloaded = true;
-      }
-      if (Audio[tr.sound]) Audio[tr.sound](...(tr.n.dataset.count ? [Number(tr.n.dataset.count)] : []));
+      Audio[tr.sound]?.();
     }
     return op;
   }
@@ -887,136 +879,91 @@
 
   const byId = id => stages.find(st => st.id === id);
 
-  /* ---------- armory ---------- */
+  /* ---------- under the hood ---------- */
 
-  const loadout = (() => {
+  const hood = (() => {
     const st = byId('skills');
     if (!st) return null;
-    const mount = st.frame.querySelector('.racks');
-    const controls = st.frame.querySelector('.armory-controls');
-    const pause = controls.querySelector('.armory-pause');
-    const still = [2.65, 2.12, 3.25, 2.67];
-    const pointer = {x:0,y:0};
-    const {r0,r1} = timing(st.type);
-    let paused = reduce, elapsed = 0, dirty = true;
-
-    function connectTools(rack,index) {
-      const footer = document.createElement('div');
-      footer.className = 'rack-links';
-      footer.id = 'rack-links-' + (index+1);
-      footer.setAttribute('aria-live','polite');
-      rack.append(footer);
-      let selected;
-      for (const item of rack.querySelectorAll('.rounds li[data-missions]')) {
-        const projects = item.dataset.missions.split(' ').map(byId).filter(Boolean);
-        if (!projects.length) continue;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = item.textContent;
-        button.title = item.dataset.used;
-        button.setAttribute('aria-pressed','false');
-        button.setAttribute('aria-controls',footer.id);
-        item.replaceChildren(button);
-        function highlight(on) {
-          for (const project of projects) project.link.classList.toggle('hint',on);
-        }
-        button.addEventListener('mouseenter',()=>highlight(true));
-        button.addEventListener('mouseleave',()=>highlight(false));
-        button.addEventListener('focus',()=>highlight(true));
-        button.addEventListener('blur',()=>highlight(false));
-        function select() {
-          selected?.setAttribute('aria-pressed','false');
-          selected = button;
-          button.setAttribute('aria-pressed','true');
-          const name = document.createElement('span');
-          name.textContent = button.textContent;
-          footer.replaceChildren(name);
-          for (const project of projects) {
-            const link = document.createElement('a');
-            link.href = '#' + project.id;
-            link.textContent = project.code;
-            link.dataset.project = project.label;
-            link.title = 'Flashback ' + project.code + ' · ' + project.label;
-            link.setAttribute('aria-label',link.title);
-            footer.append(link);
-          }
-        }
-        if (!selected) select();
-        button.addEventListener('click',()=>{
-          select();
-          Audio.click();
-          if (!paused) panels[index].equip = 0;
-          // On small screens bring the chosen mission links into reach.
-          const pan = st.overflow*clamp((st.p-r0)/(r1-r0));
-          const bottom = offsetInFrame(footer,st.frame)+footer.offsetHeight;
-          if (bottom > pan+st.visibleHeight-12) panTo(st,bottom-st.visibleHeight+12);
-        });
-      }
-    }
-
-    const panels = st.triggers.map((trigger,i)=>{
-      connectTools(trigger.n,i);
-      return {trigger,visible:false,on:false,time:still[i],equip:1};
-    });
-
-    function setPaused(value) {
-      paused = value;
-      mount.classList.toggle('paused',paused);
-      pause.firstElementChild.textContent = paused ? '▶' : 'Ⅱ';
-      pause.lastChild.textContent = paused ? ' Resume' : ' Pause';
-      dirty = true;
-    }
-    if (!reduce && window.drawLoadout && window.createArmory) {
-      controls.hidden = false;
-      pause.addEventListener('click',()=>setPaused(!paused));
-      controls.querySelector('.armory-reload').addEventListener('click',()=>{
-        setPaused(false);
-        for (const panel of panels) {
-          panel.time = 0;
-          panel.equip = 1;
-        }
-        mount.classList.add('reloading');
-        void mount.offsetWidth;
-        mount.classList.remove('reloading');
-        Audio.reload(4);
+    const mount = st.frame.querySelector('.hood-ship');
+    const tabs = [...mount.querySelectorAll('.system-tab')], panels = [...st.frame.querySelectorAll('.system')];
+    const pointer = { x: 0, y: 0 };
+    const names = tabs.map(tab => tab.dataset.system), steps = [...st.frame.querySelectorAll('.hood-steps i')];
+    const feed = mount.querySelector('.feed'), systems = st.frame.querySelector('.systems');
+    let chosen = 'cockpit', launch = 0, time = 0, wait = 0, dirty = true;
+    // A pulse runs from the lit part to the edge of the tools, and the tiles burst out from where it lands.
+    function power() {
+      const dot = mount.querySelector(`.leaders [data-system="${chosen}"] circle`);
+      if (reduce || !dot.hasAttribute('cx')) return;
+      const x = Number(dot.getAttribute('cx')), y = Number(dot.getAttribute('cy'));
+      const below = systems.offsetTop > mount.offsetTop + 8;
+      const endX = below ? x : mount.offsetWidth, endY = below ? mount.offsetHeight : y;
+      feed.setAttribute('d', `M${x} ${y}L${endX} ${endY}`);
+      feed.animate([{ strokeDashoffset: .4 }, { strokeDashoffset: -1 }], { duration: 340, easing: 'ease-in' });
+      const starts = [...panels.find(panel => panel.dataset.system === chosen).querySelectorAll('.tools li')].map(tile => {
+        let left = tile.offsetWidth / 2, top = tile.offsetHeight / 2;
+        for (let n = tile; n && n !== st.frame; n = n.offsetParent) { left += n.offsetLeft; top += n.offsetTop; }
+        return { tile, x: mount.offsetLeft + endX - left, y: mount.offsetTop + endY - top };
       });
-    }
-
-    return function update(dt) {
-      if (!window.drawLoadout || !window.createArmory || st.p < .04 || st.p >= 1) return;
-      const pan = st.overflow*clamp((st.p-r0)/(r1-r0));
-      elapsed += dt;
-      const animate = !paused && elapsed >= 28;
-      let moving = false;
-      for (const [i,panel] of panels.entries()) {
-        const {on,top,bottom} = panel.trigger;
-        const visible = bottom > pan-92 && top < pan+st.visibleHeight+92;
-        if (visible !== panel.visible || on !== panel.on) {
-          panel.visible = visible;
-          if (on !== panel.on && !paused) {
-            panel.time = on ? 0 : still[i];
-            panel.equip = 1;
-          }
-          panel.on = on;
-          dirty = true;
-        }
-        if (visible && animate && on) {
-          panel.time += elapsed * .001;
-          panel.equip = Math.min(1,panel.equip + elapsed / 700);
-          moving = true;
-        }
+      for (const { tile, x, y } of starts) {
+        tile.style.setProperty('--from-x', x.toFixed(0) + 'px');
+        tile.style.setProperty('--from-y', y.toFixed(0) + 'px');
       }
-      if (moving) Object.assign(pointer,state.pointer);
-      if (animate || paused) elapsed = 0;
+    }
+    function show(name) {
+      if (name === chosen) return;
+      chosen = name;
+      dirty = true;
+      for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.system === name));
+      for (const panel of panels) panel.classList.toggle('on', panel.dataset.system === name);
+      for (const line of mount.querySelectorAll('.leaders g')) line.classList.toggle('on', line.dataset.system === name);
+      st.frame.style.setProperty('--acc', panels.find(panel => panel.dataset.system === name).style.getPropertyValue('--acc'));
+      power();
+      if (st.live) Audio.click();
+    }
+    // Scrolling lights the systems in turn, so a click moves the scroll to that system's share of it.
+    function choose(name) {
+      if (!name) return;
+      if (reduce) return show(name);
+      snap = true;
+      window.scrollTo({ top: holdStart(st) + vh * SYSTEM_SCROLL * (names.indexOf(name) + .5), behavior: 'instant' });
+    }
+    mount.querySelector('.leaders g').classList.add('on');
+    for (const tab of tabs) tab.addEventListener('click', () => choose(tab.dataset.system));
+    mount.addEventListener('click', e => {
+      if (e.target.tagName === 'CANVAS') choose(window.pickHood?.(e.offsetX, e.offsetY));
+    });
+    return function update(dt) {
+      if (st.p < .04) st.frame.classList.remove('powered');
+      if (st.p < .04 || st.p >= 1) return;
+      if (!reduce) {
+        const at = st.play * st.hold / (vh * SYSTEM_SCROLL), before = launch;
+        launch = clamp((at - names.length) * SYSTEM_SCROLL / LAUNCH_SCROLL);
+        mount.classList.toggle('launching', launch > .02 && launch < .86);
+        if (before < .34 && launch >= .34 && st.live) Audio.whoosh(.9);
+        show(names[Math.min(names.length - 1, Math.floor(at))]);
+        if (st.p > .13 && !st.frame.classList.contains('powered')) {
+          power();
+          st.frame.classList.add('powered');
+        }
+        steps.forEach((step, i) => { step.style.transform = `scaleX(${clamp(at - i).toFixed(3)})`; });
+      }
+      if (!window.drawHood) return;
+      wait += dt;
+      if (!reduce && wait < 28 || reduce && !dirty && mount.classList.contains('show-model')) return;
+      if (!reduce) {
+        time += wait * .001;
+        pointer.x += (state.pointer.x - pointer.x) * .1;
+        pointer.y += (state.pointer.y - pointer.y) * .1;
+      }
       try {
-        window.drawLoadout(mount,panels,pointer,dirty || moving);
+        window.drawHood(mount, reduce ? [chosen] : names.slice(0, names.indexOf(chosen) + 1), launch, reduce ? 0 : Math.min(wait, 60) * .001, time, pointer);
         dirty = false;
       } catch (error) {
-        console.warn('Using illustrated equipment',error);
-        controls.hidden = true;
+        console.warn('Showing the tools without the ship', error);
         mount.classList.remove('show-model');
-        window.drawLoadout = null;
+        window.drawHood = null;
       }
+      wait = 0;
     };
   })();
 
@@ -1485,7 +1432,7 @@
     let scrollY = window.scrollY;
     // Only an uncleared fight stops the flight. Animation scrubbing follows the full scroll input.
     const atFight = !snap && !reduce && Battle &&
-      stages.find(st => st.hold && !st.cleared && smoothY <= fightPoint(st) + 1);
+      stages.find(st => st.type === 'meteor' && st.hold && !st.cleared && smoothY <= fightPoint(st) + 1);
     // The ship also waits in the cockpit for its first launch, so the music has a click to start on.
     const gate = stages[0].top + film.READY * stages[0].base;
     const atGate = !snap && !reduce && !launched && filming === null && window.VMOrbit?.available() && smoothY <= gate + 1;
@@ -1639,7 +1586,7 @@
     if (!reduce && Audio.on) Audio.meter(bars,now);
 
     if (flight) flight.update(dt);
-    if (loadout) loadout(dt);
+    if (hood) hood(dt);
     requestAnimationFrame(tick);
   }
 

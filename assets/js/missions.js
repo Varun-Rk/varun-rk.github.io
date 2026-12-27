@@ -1,4 +1,4 @@
-// The log, projects, rocket map and armory share one canvas, lighting rig and animation loop.
+// The log, projects, rocket map and ship blueprint share one canvas, lighting rig and animation loop.
 (() => {
   'use strict';
   const pages = [...document.querySelectorAll('[data-type="meteor"] .page')];
@@ -307,7 +307,7 @@
   }
   const makeComic=()=>window.createPilotLog({...kit,strip,renderer,scene,camera,reduced});
   const makeWorlds=()=>window.createPortWorlds({...kit,renderer,camera});
-  const makeArmory=mount=>window.createArmory({...kit,renderer,scene,camera,mount});
+  const makeHood=mount=>window.createHood({...kit,renderer,scene,camera,mount});
   function missionModel(i) {
     if(!cache.has(i)) {
       const color=pages[i].closest('.stage').style.getPropertyValue('--acc').trim();
@@ -325,7 +325,7 @@
     if(active!==strip) show(strip,comic);
     comic.draw(stage,seconds,pointer);
   };
-  let worlds, armory;
+  let worlds, hood;
   window.drawPortMap=(mount,pose,changed)=>{
     if(!window.createPortWorlds || context.isContextLost()) {
       if(active===mount) detach();
@@ -338,17 +338,17 @@
     renderer.render(scene,camera);
     resized=false;
   };
-  window.drawLoadout=(mount,panels,pointer,changed)=>{
-    if(!window.createArmory || context.isContextLost()) {
+  window.drawHood=(mount,...pose)=>{
+    if(!window.createHood || context.isContextLost()) {
       if(active===mount) detach();
       return;
     }
-    armory ||= makeArmory(mount);
-    if(active!==mount) show(mount,armory);
-    if(!changed && !resized) return;
-    armory.draw(panels,pointer);
+    hood ||= makeHood(mount);
+    if(active!==mount) show(mount,hood);
+    hood.draw(...pose);
     resized=false;
   };
+  window.pickHood=(x,y)=>hood?.pick(x,y);
   display=(stage,player)=>{
     if(!window.createMissionModel || context.isContextLost()) {
       if(active) detach();
@@ -374,6 +374,6 @@
     ()=>warm(()=>comic ||= makeComic()),
     ...pages.map((_,i)=>()=>warm(()=>missionModel(i))),
     ()=>warm(()=>worlds ||= makeWorlds()),
-    ()=>warm(()=>armory ||= makeArmory(document.querySelector('#skills .racks')))
+    ()=>warm(()=>hood ||= makeHood(document.querySelector('.hood-ship')))
   ];
 })();

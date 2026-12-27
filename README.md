@@ -38,9 +38,8 @@ contact details on one plain page.
 3. **Eight flashbacks** — one past project each (see below).
 4. **Ports of call** — scroll to fly the ship between five roles, or choose
    **Current role** to jump straight to LayerFive.
-5. **Armory** — explore 42 tools across four animated 3D racks. Pick a tool with
-   a colored tip to see the flashbacks where I used it. **Pause** freezes the
-   equipment and **Reload** runs the loading sequence again.
+5. **What powers the ship** — my own ship as a blueprint. Scrolling lights up the cockpit, sensors,
+   reactor and engines in turn and shows the tools behind each one, with links to the projects that used them.
 6. **The Sun** — the end of the line, and how to reach me.
 
 Six chapters connect the acts. Fly through the launch gate, join nine scouts, cross
