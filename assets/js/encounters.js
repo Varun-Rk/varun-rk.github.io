@@ -41,13 +41,14 @@ window.createEncounters = ({T, scene, part, box, smooth, mix, white, iron, black
       return dot(n.z<0. ? -n : n,vec3(.48,.64,.60))*.5+.5;
     }`;
   const LIFT='varying vec3 own,at; void main(){own=position;vec4 p=modelViewMatrix*vec4(position,1.);at=p.xyz;gl_Position=projectionMatrix*p;}';
-  function comic(mesh,coat,line=.04){
+  function comic(mesh,coat,line=.04,skin){
     if(!coats.has(coat)) coats.set(coat,new T.ShaderMaterial({
-      side:T.DoubleSide,uniforms:{flare},polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,vertexShader:LIFT,
-      fragmentShader:PAINT+`void main(){
+      side:T.DoubleSide,uniforms:{flare,...skin?.uniforms},polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,vertexShader:LIFT,
+      fragmentShader:PAINT+(skin?.head || '')+`void main(){
         vec3 paint; float turn=atan(own.z,own.x)/6.2831853+.5, r=length(own.xz);
         ${coat}
         gl_FragColor=vec4(mix(shade(paint,light()),vec3(1.),flare*.6),1.);
+        ${skin?.last || ''}
       }`
     }));
     mesh.material=coats.get(coat);
@@ -327,13 +328,26 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
     };
     return Object.assign(animate,{falls:true});
   }
-  // A manta with a scorpion's tail. It passes overhead, turns in the distance and comes back.
+  // A manta with a scorpion's tail.
   function manta(root){
-    const live={clock:{value:0},heat:{value:0},hurt:{value:0},torn:{value:0},flap:{value:1},limp:{value:0},xray:{value:0},burn:{value:0}};
+    const live={clock:{value:0},heat:{value:0},hurt:{value:0},torn:{value:0},flap:{value:1},limp:{value:0},xray:{value:0},burn:{value:0},charge:{value:2},seen:{value:1}};
+    // Hidden, it is a ripple in the sky that the stars show through. A charge starts at the sting
+    // and burns the camouflage off from the tail to the head and out along the wings.
+    const VEIL=`uniform float charge,seen;
+      vec4 veil(vec4 color,vec2 at){
+        float far=(at.y+1.56)/3.6*.42+abs(at.x)/3.62*.62;
+        far+=.022*sin(at.x*23.+at.y*9.)+.016*sin(at.y*41.-at.x*13.);
+        if(far<charge-.10) return color;
+        if(far<charge) return vec4(far<charge-.045 ? vec3(.36,.90,1.) : vec3(1.),1.);
+        float ripple=.5+.5*sin(at.y*5.-abs(at.x)*3.+charge*2.);
+        float show=(.26+.16*step(.72,ripple))*seen;
+        return vec4((vec3(.24,.20,.62)+color.rgb*.10)*show,show);
+      }`;
+    const skin={uniforms:{charge:live.charge,seen:live.seen},head:VEIL,last:'gl_FragColor=veil(gl_FragColor,own.xz);'};
     const body=node(root);
     const wings=new T.Mesh(new T.PlaneGeometry(2,1,64,12),new T.ShaderMaterial({
       side:T.DoubleSide,uniforms:live,
-      vertexShader:`varying vec2 q; varying vec3 v; uniform float clock,flap,limp;
+      vertexShader:`varying vec2 q,at; varying vec3 v; uniform float clock,flap,limp;
         void main(){
           q=vec2(position.x,position.y+.5);
           float s=abs(q.x);
@@ -346,10 +360,11 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
           vec3 p=vec3(3.62*q.x,.34*fold*(1.-s),mix(lead,trail,q.y));
           p.y+=s*s*(.12+lift-1.5*limp);
           p.x*=1.-.055*s*lift*lift;
+          at=p.xz;
           vec4 eye=modelViewMatrix*vec4(p,1.);
           v=eye.xyz; gl_Position=projectionMatrix*eye;
         }`,
-      fragmentShader:SHADE+`varying vec2 q; varying vec3 v; uniform float heat,hurt,torn,xray,burn,clock;
+      fragmentShader:SHADE+VEIL+`varying vec2 q,at; varying vec3 v; uniform float heat,hurt,torn,xray,burn,clock;
         float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
         float noise(vec2 p){
           vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -394,19 +409,19 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
             color=mix(vec3(.03,.05,.2),vec3(.93,1.,1.),bone);
             color=mix(vec3(.35,.95,1.),color,smoothstep(.02,.035,rim));
           }
-          gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+          gl_FragColor=veil(vec4(mix(color,vec3(1.),hurt*.7),1.),at);
         }`
     }));
     wings.frustumCulled=false;
     body.add(wings);
     // Armour rides on top of the wings: plates down the back, a wedge of a head and two horns.
     // Each piece sits on a glowing seam, which sits on its ink outline.
-    const ink=new T.MeshBasicMaterial({color:0x0a0b1c,side:T.DoubleSide});
-    const seam=new T.ShaderMaterial({
+    const under=color=>new T.ShaderMaterial({
       side:T.DoubleSide,uniforms:live,
-      vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:'uniform float heat,hurt; void main(){gl_FragColor=vec4(mix(mix(vec3(1.,.62,.14),vec3(.62,1.,1.),heat),vec3(1.),hurt*.7),1.);}'
+      vertexShader:'varying vec2 at; void main(){at=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:VEIL+`varying vec2 at; uniform float heat,hurt; void main(){gl_FragColor=veil(vec4(${color},1.),at);}`
     });
+    const ink=under('vec3(.04,.043,.11)'), seam=under('mix(mix(vec3(1.,.62,.14),vec3(.62,1.,1.),heat),vec3(1.),hurt*.7)');
     const surface=(half,triangles,material)=>{
       const geo=new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(triangles.flat(2),3));
@@ -430,7 +445,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
       surface(half,flat(grown(glow+line,.03)),ink);
       if(glow) surface(half,flat(grown(glow,.015)),seam);
       const near=i=>crest.length===1 ? crest[0] : crest[Math.min(crest.length-1,Math.floor(i/rim.length*crest.length))];
-      comic(surface(half,fan(rim,near),ink),coat,0);
+      comic(surface(half,fan(rim,near),ink),coat,0,skin);
     };
     const eyes=[];
     for(const side of [-1,1]){
@@ -471,7 +486,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
             float x=q.x, top=.42, low=x<-.45 ? mix(.42,-.52,(x+.92)/.47) : mix(-.52,.42,(x+.45)/1.37);
             low=mix(.30,low,open);
             float inside=min(top-q.y,q.y-low);
-            if(inside<-.30) discard;
+            if(inside<-.30 || open<.03) discard;
             vec3 color=vec3(.04,.043,.11);
             if(inside>0. && dead<.5){
               // The hot spot slides along the cut to follow the ship.
@@ -491,7 +506,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
     // The tail is one whip along a curve, so it can coil over the wing and reach the ship.
     const whip=new T.Mesh(new T.PlaneGeometry(2,1,2,56),new T.ShaderMaterial({
       side:T.DoubleSide,
-      uniforms:{clock:live.clock,heat:live.heat,hurt:live.hurt,a:{value:base},b:{value:one},c:{value:two},d:{value:tip}},
+      uniforms:{clock:live.clock,heat:live.heat,hurt:live.hurt,charge:live.charge,seen:live.seen,a:{value:base},b:{value:one},c:{value:two},d:{value:tip}},
       vertexShader:`varying vec2 q; varying float along; uniform vec3 a,b,c,d;
         void main(){
           float k=position.y+.5, j=1.-k;
@@ -502,7 +517,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
           p.xy+=across*position.x*mix(.155,.055,pow(k,.8));
           gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
         }`,
-      fragmentShader:`varying vec2 q; varying float along; uniform float clock,heat,hurt;
+      fragmentShader:VEIL+`varying vec2 q; varying float along; uniform float clock,heat,hurt;
         void main(){
           float x=q.x, k=q.y;
           // Dark articulated plates with a charge moving down the spine.
@@ -514,7 +529,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
           color=mix(color,glow,heat*step(abs(x),.23));
           color*=.4+.6*step(.09,joint);
           color=mix(vec3(.04,.03,.1),color,step(abs(x),mix(.84,.7,k)));
-          gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+          gl_FragColor=veil(vec4(mix(color,vec3(1.),hurt*.7),1.),vec2(0.,-1.56-4.6*k));
         }`
     }));
     whip.frustumCulled=false;
@@ -523,7 +538,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
       side:T.DoubleSide,uniforms:live,
       vertexShader:`varying vec2 q;
         void main(){ q=position.xy+vec2(0.,.5); gl_Position=projectionMatrix*modelViewMatrix*vec4(position.xy+vec2(0.,.5),0.,1.); }`,
-      fragmentShader:`varying vec2 q; uniform float heat,hurt;
+      fragmentShader:VEIL+`varying vec2 q; uniform float heat,hurt;
         void main(){
           float x=abs(q.x), y=q.y;
           float width=min(.088+.55*y,.29*(1.25-y));
@@ -532,7 +547,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
           vec3 glow=mix(vec3(1.,.71,.19),vec3(.73,1.,1.),heat);
           color=mix(color,glow,step(width-.035,x));
           color=mix(color,glow,step(x,.035)*heat);
-          gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+          gl_FragColor=veil(vec4(mix(color,vec3(1.),hurt*.7),1.),vec2(0.,-6.3));
         }`
     }));
     root.add(sting);
@@ -542,6 +557,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
     puff.setAttribute('position',new T.Float32BufferAttribute([1,0,0,-1,0,0,0,1,0,0,-1,0,0,0,1,0,0,-1],3));
     puff.setIndex([0,2,4,2,1,4,1,3,4,3,0,4,2,0,5,1,2,5,3,1,5,0,3,5]);
     const heatOf=[0xfff3a0,0xffc02e,0xff7a1c,0xe03a22,0x5a4a66,0x3b3350].map(color=>new T.MeshBasicMaterial({color}));
+    const static1=new T.MeshBasicMaterial({color:0x5ce6ff}), static2=new T.MeshBasicMaterial({color:0xffffff});
     const puffs=Array.from({length:46},()=>{
       const m=new T.Mesh(puff,heatOf[0]);
       m.frustumCulled=false;
@@ -555,24 +571,40 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
         y+h*(.34*Math.sin(Math.min(1,k/.5)*Math.PI*.62)-3.3*k*k*k-.35*k),0);
       return s*(1+2.6*Math.pow(k,1.7));
     }
+    // Glides in unseen, opens its eyes, finds the ship, then drops the disguise and lunges.
+    const curve=keys=>a=>{
+      const n=keys.length, slope=i=>i<1 || i>n-2 ? 0 : (keys[i+1][1]-keys[i-1][1])/(keys[i+1][0]-keys[i-1][0]);
+      let i=0;
+      while(i<n-2 && a>keys[i+1][0]) i++;
+      const [from,v]=keys[i], [to,next]=keys[i+1], d=to-from, k=Math.max(0,Math.min(1,(a-from)/d));
+      return v*(1+2*k)*(1-k)*(1-k)+d*slope(i)*k*(1-k)*(1-k)+next*k*k*(3-2*k)+d*slope(i+1)*k*k*(k-1);
+    };
+    const WAKE=.17, SPARK=.29, LUNGE=.455;
+    const leapX=curve([[0,-.62],[.09,-.2],[WAKE,-.03],[.24,0],[.6,0]]);
+    const leapY=curve([[0,.30],[WAKE,.15],[SPARK,.12],[.42,.15],[LUNGE,-.02],[.52,.1],[.6,.075]]);
+    const leapSize=curve([[0,.75],[WAKE,.5],[SPARK,.42],[.42,.3],[LUNGE,1.05],[.52,.12],[.6,0]]);
+    const leap=(a,w,h,u,out)=>{
+      out.set(w*leapX(a),h*leapY(a),0);
+      return u*.119*Math.exp(leapSize(a));
+    };
     let lean=1, gaze=0, before=0, resting=null;
-    const animate=({a,t,fight,shatter=0,w,h,u})=>{
+    const animate=({a,t,fight,shatter=0,pose,w,h,u})=>{
       const dt=Math.min(.05,Math.max(0,t-before)); before=t;
-      const back=smooth((a-.32)/.24);
       if(shatter){
         const ship=fight.x-w/2;
         resting ||= {x:root.position.x,y:root.position.y,s:root.scale.x,ship,side:ship>0?-1:1};
         root.scale.setScalar(path(shatter,w,h,root.position));
         root.position.z=mix(-1450,1100,smooth(shatter/.4));
       } else resting=null;
-      if(a<.6){
-        const near=1-Math.pow(1-Math.min(1,a/.32),2.2);
-        const k=back>0 ? mix(.3,1,back) : 6.2*Math.pow(.3/6.2,near);
-        root.scale.setScalar(u*.119*k);
-        root.position.x=w*(back>0 ? mix(-.17,0,back)-.1*Math.sin(back*Math.PI) : mix(.16,-.17,near));
-        root.position.y=h*(back>0 ? mix(.25,.075,back) : mix(1.05,.25,near));
+      const arriving=!fight && a<.6;
+      if(arriving){
+        root.scale.setScalar(leap(a,w,h,u,root.position));
+        root.position.z=-1450;
       }
-      const yaw=Math.PI*(1-back), turn=Math.sin(back*Math.PI);
+      const flare=arriving ? smooth((a-LUNGE+.03)/.03)*(1-smooth((a-.5)/.08)) : 0;
+      const spark=arriving ? smooth((a-SPARK)/.02)*(1-smooth((a-.5)/.06)) : 0;
+      live.charge.value=arriving ? mix(-.62,1.25,Math.max(0,Math.min(1,(a-SPARK)/.13))) : 2;
+      live.seen.value=smooth(a/.08);
       const u1=fight?.whip?.u ?? 0, side=fight?.whip?.side ?? 1;
       const end=fight?.death, dying=end ? end.t : 0;
       const stuck=end ? smooth((dying-end.STAB+.07)/.07) : 0, limp=end ? smooth((dying-end.LIMP)/.22) : 0;
@@ -581,29 +613,29 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
       const stab=end ? 0 : fight ? smooth((u1-.25)/.07)*(1-smooth((u1-.62)/.2)) : 0;
       lean+=(side-lean)*Math.min(1,dt*7);
       live.clock.value=t;
-      live.heat.value=Math.max(coil,stab*(.6+.4*Math.sin(t*26)),zap)*(1-limp);
+      live.heat.value=Math.max(coil,stab*(.6+.4*Math.sin(t*26)),zap,spark)*(1-limp);
       live.hurt.value=fight?.hit || 0;
       live.torn.value=fight?.finisher || shatter ? 1 : 0;
-      live.flap.value=end ? mix(1+.5*zap,.18,limp) : 1;
+      live.flap.value=end ? mix(1+.5*zap,.18,limp) : 1+.7*flare;
       live.limp.value=limp*(1-.6*shatter);
       // Three long flashes rather than a flicker.
       live.xray.value=stuck===1 && limp===0 && (dying-end.STAB)%.27<.13 ? 1 : 0;
       live.burn.value=.34*limp+.5*shatter;
       // It wakes as it turns to face the ship, then never looks away.
-      const prey=fight ? Math.max(-1,Math.min(1,(fight.x-fight.boss.x)/(w*.3))) : .5*Math.sin(t*1.1);
+      const prey=fight ? Math.max(-1,Math.min(1,(fight.x-fight.boss.x)/(w*.3))) : arriving && a<.275 ? (a<.2 ? 0 : a<.235 ? -1 : 1) : Math.max(-1,Math.min(1,(pose.x-w/2-root.position.x)/(w*.3)));
       gaze+=(prey-gaze)*Math.min(1,dt*9);
-      const wake=smooth((a-.5)/.08), blink=fight ? 1 : 1-Math.pow(Math.max(0,Math.sin(t*1.7)),60);
+      const wake=smooth((a-WAKE)/.02);
       for(const eye of eyes){
         const hurtEye=live.torn.value && eye.side<0;
         eye.look.value=gaze*eye.side;
-        eye.open.value=wake*blink*(1-.35*coil)*(hurtEye ? .5 : 1);
+        eye.open.value=wake*(1-.35*coil)*(hurtEye ? .5 : 1);
         eye.scar.value=hurtEye ? 1 : 0;
         eye.dead.value=limp>.5 ? 1 : 0;
       }
-      root.rotation.set(0,0,-.75*turn+.1*Math.sin(t*1.2)*back+zap*.09*Math.sin(t*79)+(shatter ? resting.side*(13*shatter*shatter+2*shatter) : 0));
+      root.rotation.set(0,0,(arriving ? .22*(1-smooth(a/WAKE))+.02*spark*(1-flare)*Math.sin(t*83) : 0)+.1*Math.sin(t*1.2)*smooth((a-.5)/.1)+zap*.09*Math.sin(t*79)+(shatter ? resting.side*(13*shatter*shatter+2*shatter) : 0));
       root.position.x+=zap*root.scale.x*.07*Math.sin(t*97);
       root.position.y-=limp*(1-Math.min(1,shatter*8))*root.scale.x*.3;
-      body.rotation.set(.82-.12*coil+.1*stab+.5*zap+.3*limp+shatter*2.4,yaw,shatter*3.5);
+      body.rotation.set(.82-.12*coil+.1*stab+.5*zap+.3*limp-.6*flare+shatter*2.4,0,shatter*3.5);
       // Follow the actual end of the ridge throughout the turn and pitch.
       base.set(0,.12,-1.43).applyQuaternion(body.quaternion);
       const sway=Math.sin(t*2.4), reach=root.scale.x;
@@ -646,6 +678,18 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
       const now=dying+shatter*FALL, cos=Math.cos(root.rotation.z), sin=Math.sin(root.rotation.z);
       puffs.forEach((m,i)=>{
         const age=(((now-i*LIFE/puffs.length)%LIFE)+LIFE)%LIFE, born=now-age;
+        if(arriving){
+          // The last of the camouflage bursts off as it lunges.
+          const f=(a-.42)/.13, turn=i*2.4, luck=.35+.65*Math.abs(Math.sin(i*12.9));
+          m.visible=f>0 && f<1;
+          if(!m.visible) return;
+          const away=(1-(1-f)*(1-f))*4.4*luck;
+          m.position.set(Math.cos(turn)*away,Math.sin(turn)*away*.6,-4);
+          m.rotation.set(0,0,Math.atan2(Math.sin(turn)*.6,Math.cos(turn)));
+          m.scale.set(.42*(1-f)*(.4+luck),.035*(1-f*.5),.035);
+          m.material=i%3 ? static1 : static2;
+          return;
+        }
         m.visible=!!end && born>end.LIMP;
         if(!m.visible) return;
         const f=age/LIFE, luck=Math.sin(i*12.9898+Math.floor(born*7))*43758.5453%1, turn=i*2.4;
@@ -659,7 +703,13 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
         m.material=heatOf[Math.min(heatOf.length-1,Math.floor(f*heatOf.length))];
       });
     };
-    return Object.assign(animate,{falls:true});
+    // The lunge shoves the ship back.
+    const hunt=(a,t,pose,w,h)=>{
+      const gust=smooth((a-LUNGE+.02)/.02)*(1-smooth((a-.5)/.1));
+      pose.x+=Math.sin(t*70)*w*.004*gust;
+      pose.y+=h*.07*gust;
+    };
+    return Object.assign(animate,{falls:true,hunt});
   }
   function hourglass(root){
     const halves=[], bulbs=[], broken={gap:{value:0},burst:{value:0},clock:{value:0},hurt:{value:0}};
@@ -2103,7 +2153,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
     root.position.set(w*px,h*py,-1450);
     root.scale.setScalar(animate.ownScale ? u*size*(1+pass*.52)*smooth((1.19-a)/.19)
       : u*size*(.28+.72*fly+pass*.52)*fade);
-    animate({a,t,fight,w,h,u});
+    animate({a,t,fight,pose,w,h,u});
     if(fight){
       root.position.x+=fight.dx;
       root.position.y+=fight.dy;

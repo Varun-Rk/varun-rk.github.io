@@ -378,9 +378,40 @@ window.createBattleEffects = kit => {
   }
 
   function gravity(g) {
-    // The front of the funnel crosses the hull. The far side disappears
-    // behind it, with each trail tapering towards the horizon.
-    const paths=list(12,i=>filament(g,18,i%3?0xff942b:gold,i%3?lemon:bright));
+    // A whirlpool of the disc's own light, let down from the horizon and wrapped round the hull.
+    // Its front crosses the ship and its far side passes behind.
+    const pull={foot:{value:vec()},top:{value:vec()},size:{value:1},flow:{value:0},heat:{value:0},reach:{value:0},power:{value:0}};
+    const vortex=new T.Mesh(new T.PlaneGeometry(1,1,80,40),new T.ShaderMaterial({
+      transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:pull,
+      vertexShader:`varying float k, turn, front; uniform vec3 foot,top; uniform float size,flow;
+        void main(){
+          k=position.y+.5; turn=position.x+.5;
+          float a=turn*6.2831853, wide=size*(mix(1.5,.17,pow(k,.5))+.35*pow(1.-k,7.));
+          front=sin(a);
+          vec3 p=mix(foot,top,k);
+          p.x+=size*.16*sin(k*5.-flow*2.6)*sin(k*3.1416);
+          p+=vec3(cos(a)*wide,-front*wide*.30,front*wide*1.7);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader:`varying float k, turn, front; uniform float flow,heat,reach,power;
+        void main(){
+          // Threads wind up the funnel, closer together as it narrows.
+          float wind=pow(k,.8)*9.-turn*3.-flow*1.5, thread=fract(wind), lane=floor(wind);
+          float dash=fract(turn+k*.7-flow*.55+mod(lane,3.)/3.), taper=smoothstep(.0,.55,dash)*(1.-smoothstep(.86,.98,dash));
+          float width=(.22+.12*heat)*taper*smoothstep(.0,.5,abs(front)), off=abs(thread-.5);
+          float line=1.-smoothstep(width-.05,width,off), core=1.-smoothstep(width*.45-.03,width*.45,off);
+          float ends=smoothstep(.0,.05,k)*(1.-smoothstep(.84,1.,k))*smoothstep(1.-reach,1.12-reach,k);
+          vec3 color=mix(vec3(1.,.44,.06),vec3(1.,.72,.16),smoothstep(.1,.7,k));
+          color=mix(color,vec3(1.,.95,.60),core);
+          float haze=(.07+.12*k)*abs(front);
+          float shown=max(line*mix(.34,.96,smoothstep(-.15,.15,front)),haze)*ends*power;
+          if(shown<.01) discard;
+          gl_FragColor=vec4(color,shown);
+        }`
+    }));
+    vortex.frustumCulled=false;
+    vortex.renderOrder=5;
+    g.add(vortex);
     const jets=list(3,i=>filament(g,18,[0xff942b,gold,lemon][i],bright));
     // Red-shifted afterimages, replaying where the ship was a moment ago.
     const echoes=[0xff5a2a,0xe0322a,0x9c1f3a].map(c=>echo(g,c).copy);
@@ -414,23 +445,17 @@ window.createBattleEffects = kit => {
         p.x+=wave;
         p.y+=wave*.4;
       },.6));
-      const draw=(1-crush)*lure;
-      end.copy(player);
-      end.y-=s*.79;
-      end.z+=s*.8;
-      paths.forEach((trace,i)=>{
-        const phase=(flow+i/12)%1;
-        const a=i*2.4-flow*1.5;
-        trace(s*.051*(1+.5*heat)*draw*Math.sin(phase*Math.PI)**.55,(p,k)=>{
-          const u=(1-phase)*(.59+.41*k)*charge;
-          const angle=a+u*4.76;
-          p.lerpVectors(start,end,u);
-          const radius=s*(.11+1.24*u);
-          p.x+=Math.cos(angle)*radius;
-          p.y+=Math.sin(angle)*radius*.25;
-          p.z+=Math.sin(angle)*radius*1.26;
-        },.73);
-      });
+      const power=(1-crush)*lure;
+      vortex.visible=power>.01 && charge>.01;
+      pull.foot.value.copy(player);
+      pull.foot.value.y-=s*.22;
+      pull.foot.value.z+=s*.4;
+      pull.top.value.copy(start);
+      pull.size.value=s*(1-.18*heat);
+      pull.flow.value=flow;
+      pull.heat.value=heat;
+      pull.reach.value=charge*1.12;
+      pull.power.value=power;
     };
   }
 

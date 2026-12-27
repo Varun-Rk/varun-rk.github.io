@@ -578,9 +578,11 @@
         if (crossed(IMPACT * .645)) { Audio.clink(6); Audio.engage(); state.shake = Math.max(state.shake, .4); }
       }
       if (st.idx === 1 && !reduce && Battle) {
-        // The ray passes overhead, then comes about.
-        if (crossed(IMPACT * .04)) { Audio.flyby(); state.shake = Math.max(state.shake, .45); }
-        if (crossed(IMPACT * .42)) Audio.whoosh(.8);
+        // Something ripples across the sky, opens its eyes, then burns off its camouflage and lunges.
+        if (crossed(IMPACT * .03)) Audio.whoosh(.35);
+        if (crossed(IMPACT * .17)) Audio.clink(5);
+        if (crossed(IMPACT * .29)) Audio.crackle();
+        if (crossed(IMPACT * .435)) { Audio.whoosh(1); Audio.engage(); state.shake = Math.max(state.shake, .6); }
       }
       if (st.idx === 2 && !reduce && Battle) {
         // Broken glass drifts in, time stops, then runs backwards until the hourglass is whole.
