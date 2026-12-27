@@ -30,12 +30,12 @@ class AssetParser(HTMLParser):
 
 
 def main():
-    page = ROOT / 'index.html'
-    AssetParser(page).feed(page.read_text())
+    for page in (ROOT / 'index.html', ROOT / 'work/index.html'):
+        AssetParser(page).feed(page.read_text())
     scripts = sorted(ROOT.glob('assets/**/*.js'))
     for script in scripts:
         subprocess.run(['node', '--check', str(script)], check=True)
-    print(f'Passed: index.html, {len(scripts)} JavaScript files.')
+    print(f'Passed: index.html, work/index.html, {len(scripts)} JavaScript files.')
 
 
 if __name__ == '__main__':

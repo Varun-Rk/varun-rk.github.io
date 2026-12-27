@@ -25,6 +25,9 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 - **Jump anywhere** with the dots on the right.
 - **Move the mouse** to steer the ship a little.
 
+**In a hurry?** [varun-rk.github.io/work](https://varun-rk.github.io/work/) has the projects, experience and
+contact details on one plain page.
+
 ## The route
 
 1. **The cockpit** — a short radio call from HQ as the Sun rises over Earth. Eight projects

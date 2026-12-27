@@ -434,6 +434,7 @@ html:not(.js) .sfx { display: none; }
   text-shadow: 2px 2px 0 var(--ink);
 }
 .cue:hover { color: var(--paper); }
+.quick { font-size: clamp(17px, 1.5vw, 22px); }
 .cue i {
   position: relative; width: 1em; height: 1.6em;
   border: 3px solid; border-radius: 1em; box-shadow: 2px 2px 0 var(--ink);
