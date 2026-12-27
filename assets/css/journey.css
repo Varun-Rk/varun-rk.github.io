@@ -399,6 +399,14 @@ html.lite .menu::backdrop { background: #050311f2; backdrop-filter: none; }
 .js .cockpit > * { grid-area: 1 / 1; }
 html:not(.js) .sfx { display: none; }
 
+/* The sheet a beaten boss is building, and the pieces that stay behind its corners. */
+#assembly { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.building :is(.sfx, .keepsake) { visibility: hidden; }
+.frame .keepsake { position: absolute; inset: auto; z-index: -1; pointer-events: none; cursor: auto; filter: none; }
+.frame .keepsake:is(.tl, .tr) { top: var(--out); }
+.frame .keepsake:is(.bl, .br) { bottom: var(--out); }
+.frame .keepsake:is(.tl, .bl) { left: var(--out); }
+.frame .keepsake:is(.tr, .br) { right: var(--out); }
 #orbit { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .js .cockpit { width: 100%; grid-template-columns: minmax(0, 1fr); }
 .cover { align-self: center; margin-left: 6vw; width: 41vw; }

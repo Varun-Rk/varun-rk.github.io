@@ -99,7 +99,7 @@
         f.pose.y = Math.sin(f.t * 53) * 5 * U * wash;
       }
     },
-    { name: 'Stinger shock', word: 'Zapped!', win: 'Grounded!', outro: 1.4, fade: .75, blast: FLAMES, late: true,
+    { name: 'Stinger shock', word: 'Zapped!', win: 'Grounded!', outro: 1.4, fade: .75, linger: 1.25, blast: FLAMES, late: true,
       death: { STAB: .36, LIMP: 1.16 },
       // Stings itself, fries on its own charge, then drops past the ship on fire.
       die(f, d, crossed) {
@@ -710,11 +710,12 @@
     words = [];
     if (!f.attack.late) shout(f);
     Audio.explode();
-    f.done(true);
+    f.done(true, f.attack.linger || .52);
   }
 
   // Sits where the health bar was, clear of the wreck.
   function shout(f) {
+    if (f.hushed) return;
     words.push({ text: f.attack.win, x: W / 2, y: clamp(H * .15, 84, 126), age: 0, size: clamp(66 * U, 40, 66) });
   }
 
@@ -1056,6 +1057,12 @@
     // The click that ends a fight must not also fire a free-flight shot.
     get justEnded() { return performance.now() - endedAt < 500; },
     start, cancel,
+    palette: i => STUFF[i].colors,
+    // The page needs the space the win word is using.
+    hush() {
+      if (fight) fight.hushed = true;
+      for (const w of words) w.age = Math.max(w.age, 1);
+    },
     update(ms) {
       if (fight) fight.recoil *= Math.exp(-seconds(ms) * 9);
       if (busy()) return step(seconds(ms));

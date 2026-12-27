@@ -399,44 +399,92 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
     }));
     wings.frustumCulled=false;
     body.add(wings);
-    // The wings meet at the nose, with a dark ridge and an eye on either side.
-    // The head is open underneath, so its outline is a larger copy set just behind it.
-    const border=new T.ShaderMaterial({
-      side:T.DoubleSide,
-      vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position.z+=.003;}',
-      fragmentShader:'void main(){gl_FragColor=vec4(.04,.043,.11,1.);}'
+    // Armour rides on top of the wings: plates down the back, a wedge of a head and two horns.
+    // Each piece sits on a glowing seam, which sits on its ink outline.
+    const ink=new T.MeshBasicMaterial({color:0x0a0b1c,side:T.DoubleSide});
+    const seam=new T.ShaderMaterial({
+      side:T.DoubleSide,uniforms:live,
+      vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:'uniform float heat,hurt; void main(){gl_FragColor=vec4(mix(mix(vec3(1.,.62,.14),vec3(.62,1.,1.),heat),vec3(1.),hurt*.7),1.);}'
     });
-    const eyes=[], whiteLight=new T.Color(0xffffff);
+    const surface=(half,triangles,material)=>{
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(triangles.flat(2),3));
+      const mesh=new T.Mesh(geo,material);
+      half.add(mesh);
+      return mesh;
+    };
+    // Fans a rim of points up to a crest. Rims that start and end at x=0 close along the spine.
+    const armour=(half,rim,crest,coat,glow=.035,line=.05)=>{
+      const open=rim[0][0]===0, loop=open ? rim.length-1 : rim.length;
+      const cx=open ? 0 : rim.reduce((n,p)=>n+p[0],0)/rim.length, cz=rim.reduce((n,p)=>n+p[2],0)/rim.length;
+      const grown=(by,drop)=>rim.map(([x,y,z])=>{
+        const dx=x-cx, dz=z-cz, d=Math.hypot(dx,dz)||1;
+        return [x+dx/d*by,y-drop,z+dz/d*by];
+      });
+      const fan=(points,to)=>Array.from({length:loop},(_,i)=>{
+        const p=points[i], q=points[(i+1)%rim.length], m=to(i), n=to((i+1)%rim.length);
+        return m===n ? [[p,q,m]] : [[p,q,m],[q,n,m]];
+      }).flat();
+      const flat=points=>fan(points,()=>[cx,points[0][1],cz]);
+      surface(half,flat(grown(glow+line,.03)),ink);
+      if(glow) surface(half,flat(grown(glow,.015)),seam);
+      const near=i=>crest.length===1 ? crest[0] : crest[Math.min(crest.length-1,Math.floor(i/rim.length*crest.length))];
+      comic(surface(half,fan(rim,near),ink),coat,0);
+    };
+    const eyes=[];
     for(const side of [-1,1]){
       const half=node(body);
       half.scale.x=side;
-      const nose=[0,0,1.46], top=[0,.59,.12], ridge=[.62,.39,.26], tail=[0,.08,-1.53];
-      const hide=`paint=mix(vec3(.32,.21,.68),vec3(.24,.15,.54),step(.5,fract(own.z*2.4+own.x*.9)));
-        paint=mix(paint,vec3(1.,.42,.36),step(own.x,.055)*step(own.z,.95));
-        paint=mix(paint,vec3(1.,.70,.24),step(1.08,own.z));`;
-      const low=[.62,0,.26];
-      for(const corners of [[nose,top,ridge],[tail,ridge,top],[nose,ridge,low],[tail,low,ridge]]){
-        comic(facet(half,iron,...corners),hide,0);
-        const rim=new T.Mesh(half.children[half.children.length-1].geometry,border);
-        rim.scale.setScalar(1.07);
-        half.add(rim);
-      }
-      // Place each lens in the plane of its cheek using the two edges from the nose.
-      const lens=(scale,lift,color)=>{
-        const points=[[.18,.54],[.23,.58],[.48,.65],[.44,.56],[.26,.51],[.19,.51]];
-        const vertices=points.flatMap(([x,y])=>{
-          const r=.32+(x-.32)*scale, t=.57+(y-.57)*scale-r;
-          return nose.map((v,i)=>v+r*(ridge[i]-v)+t*(top[i]-v)+(i===1?lift:0));
-        });
-        const geo=new T.BufferGeometry();
-        geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-        geo.setIndex([0,1,2,0,2,3,0,3,4,0,4,5]);
-        return part(half,geo,color,0,0,0,true);
+      const plate=(lip,wide)=>`paint=mix(vec3(.27,.15,.60),vec3(.43,.27,.88),step(${lip},own.z+own.x*.45));
+        paint=mix(paint,vec3(.94,.28,.36),step(own.x,${wide}));`;
+      armour(half,[[0,.24,-.78],[.27,.2,-1.0],[.12,.13,-1.36],[0,.12,-1.5]],[[0,.38,-1.02]],plate('-.98','.035'));
+      armour(half,[[0,.36,-.34],[.52,.32,-.66],[.24,.27,-.93],[0,.27,-1.04]],[[0,.56,-.62]],plate('-.55','.045'));
+      armour(half,[[0,.44,.26],[.80,.34,-.2],[.40,.37,-.46],[0,.39,-.6]],[[0,.72,-.12]],plate('-.05','.055'));
+      armour(half,[[.2,.1,1.16],[.5,.15,1.0],[.76,.1,1.36],[.75,.06,1.76],[.4,.03,2.16],[.52,.06,1.62]],[[.62,.26,1.44]],
+        `paint=mix(vec3(.36,.21,.76),vec3(1.,.90,.68),step(1.72,own.z));
+        paint=mix(paint,vec3(.94,.28,.36),step(1.62,own.z)*step(own.z,1.72));`,0);
+      const brow=[0,.54,.86], jaw=[.33,.16,1.36], temple=[.74,.42,.3];
+      armour(half,[[0,.12,1.56],jaw,temple,[.33,.5,.16],[0,.54,.02]],[brow,[0,.86,.3]],
+        `paint=mix(vec3(.26,.14,.58),vec3(.43,.27,.88),step(own.z,.70-own.x*.5));
+        paint=mix(paint,vec3(.17,.09,.38),step(1.06,own.z-own.x*.35));
+        paint=mix(paint,vec3(.94,.28,.36),step(own.x,.085*(.92-own.z)));`);
+      // The eye is cut into the cheek. Its corners are given as they look from the front.
+      const flat=([x,y,z])=>[x,.68*y-.73*z];
+      const [A,B,C]=[jaw,temple,brow].map(flat), area=(B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]);
+      const cheek=(x,y)=>{
+        const m=((x-A[0])*(C[1]-A[1])-(C[0]-A[0])*(y-A[1]))/area, n=((B[0]-A[0])*(y-A[1])-(x-A[0])*(B[1]-A[1]))/area;
+        return jaw.map((v,i)=>v+m*(temple[i]-v)+n*(brow[i]-v)+(i===1 ? .03 : 0));
       };
-      lens(1.34,.009,black);
-      const eye=lens(1,.018,gold);
-      eye.material=eye.material.clone();
-      eyes.push(eye);
+      const cut=new T.BufferGeometry();
+      cut.setAttribute('position',new T.Float32BufferAttribute([[-1,-1],[1,-1],[1,1],[-1,1]].flatMap(([u,v])=>
+        cheek(.335+.225*u*.80-.125*v*.60,-.42+.225*u*.60+.125*v*.80)),3));
+      cut.setAttribute('spot',new T.Float32BufferAttribute([-1,-1,1,-1,1,1,-1,1],2));
+      cut.setIndex([0,1,2,0,2,3]);
+      const eye=new T.Mesh(cut,new T.ShaderMaterial({
+        side:T.DoubleSide,
+        uniforms:{heat:live.heat,hurt:live.hurt,look:{value:0},open:{value:1},scar:{value:0},dead:{value:0}},
+        vertexShader:'attribute vec2 spot; varying vec2 q; void main(){q=spot; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader:`varying vec2 q; uniform float heat,hurt,look,open,scar,dead;
+          void main(){
+            // A blade: straight along the top, deepest near the nose, drawn out to a point.
+            float x=q.x, top=.42, low=x<-.45 ? mix(.42,-.52,(x+.92)/.47) : mix(-.52,.42,(x+.45)/1.37);
+            low=mix(.30,low,open);
+            float inside=min(top-q.y,q.y-low);
+            if(inside<-.30) discard;
+            vec3 color=vec3(.04,.043,.11);
+            if(inside>0. && dead<.5){
+              // The hot spot slides along the cut to follow the ship.
+              float off=abs(x-(-.22+.42*look));
+              color=off<.22 ? vec3(1.,.98,.80) : off<.52 ? vec3(1.,.80,.20) : vec3(1.,.45,.08);
+              color=mix(color,off<.5 ? vec3(1.) : vec3(.50,.96,1.),step(.45,heat));
+              if(scar>.5 && abs(x+.12+.4*q.y)<.075) color=vec3(.04,.043,.11);
+            }
+            gl_FragColor=vec4(mix(color,vec3(1.),hurt*.7),1.);
+          }`
+      }));
+      half.add(eye);
+      eyes.push({side,...eye.material.uniforms});
     }
     const spot=()=>root.position.clone().set(0,0,0);
     const base=spot(), one=spot(), two=spot(), tip=spot(), at=spot(), last=spot();
@@ -507,7 +555,7 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
         y+h*(.34*Math.sin(Math.min(1,k/.5)*Math.PI*.62)-3.3*k*k*k-.35*k),0);
       return s*(1+2.6*Math.pow(k,1.7));
     }
-    let lean=1, before=0, resting=null;
+    let lean=1, gaze=0, before=0, resting=null;
     const animate=({a,t,fight,shatter=0,w,h,u})=>{
       const dt=Math.min(.05,Math.max(0,t-before)); before=t;
       const back=smooth((a-.32)/.24);
@@ -541,7 +589,17 @@ ${type==='TorusGeometry' ? `p+=normal*${w};` : type==='BoxGeometry' ? `p+=sign(p
       // Three long flashes rather than a flicker.
       live.xray.value=stuck===1 && limp===0 && (dying-end.STAB)%.27<.13 ? 1 : 0;
       live.burn.value=.34*limp+.5*shatter;
-      for(const eye of eyes) eye.material.color.set(gold).multiplyScalar(.32+.68*smooth((a-.48)/.1)).lerp(whiteLight,live.heat.value).multiplyScalar(1-.85*limp);
+      // It wakes as it turns to face the ship, then never looks away.
+      const prey=fight ? Math.max(-1,Math.min(1,(fight.x-fight.boss.x)/(w*.3))) : .5*Math.sin(t*1.1);
+      gaze+=(prey-gaze)*Math.min(1,dt*9);
+      const wake=smooth((a-.5)/.08), blink=fight ? 1 : 1-Math.pow(Math.max(0,Math.sin(t*1.7)),60);
+      for(const eye of eyes){
+        const hurtEye=live.torn.value && eye.side<0;
+        eye.look.value=gaze*eye.side;
+        eye.open.value=wake*blink*(1-.35*coil)*(hurtEye ? .5 : 1);
+        eye.scar.value=hurtEye ? 1 : 0;
+        eye.dead.value=limp>.5 ? 1 : 0;
+      }
       root.rotation.set(0,0,-.75*turn+.1*Math.sin(t*1.2)*back+zap*.09*Math.sin(t*79)+(shatter ? resting.side*(13*shatter*shatter+2*shatter) : 0));
       root.position.x+=zap*root.scale.x*.07*Math.sin(t*97);
       root.position.y-=limp*(1-Math.min(1,shatter*8))*root.scale.x*.3;

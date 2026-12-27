@@ -487,6 +487,20 @@
     const outT = T.out ? clamp((p - T.out) / (1 - T.out)) : 0;
     const readT = clamp((p - T.r0) / (T.r1 - T.r0));
     let op = inT * (1 - outT);
+    let burst = null;
+    if (st.building) {
+      // Scrolling away, or arriving after it is built, hands the page back to its usual timing.
+      const { done, page } = st.building, away = p > T.r1 || p < IMPACT * .4;
+      if (away || done && inT === 1) {
+        if (away && !done) window.VMAssembly.finish();
+        st.building = null;
+        st.el.classList.remove('building');
+      } else {
+        inT = 1;
+        burst = page;
+        op = page.opacity;
+      }
+    }
     if (st === last && p >= 1) op = 1;
     if (op < 0.01) op = 0;
 
@@ -502,6 +516,12 @@
         ty += (1 - easeOut(inT)) * -vh * 0.12;
       }
       scale *= 1 + 1.9 * outT * outT;
+      if (burst) {
+        scale = burst.scale;
+        tx = burst.x;
+        ty += burst.y;
+        extra = ` rotate(${burst.turn.toFixed(2)}deg)`;
+      }
       if (op > 0) { tx += shakeX; ty += shakeY; }
     }
     layer(st);
@@ -1127,6 +1147,7 @@
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       const ratio = window.scrollY / maxScroll;
+      window.VMAssembly.finish();
       Space.resize();
       layout();
       paintRouteFill();
@@ -1142,17 +1163,26 @@
     if (Battle.active && (Battle.stage !== st || smoothY < fightPoint(st) - 60)) Battle.cancel();
     if (st && !Battle.active && !replay && !menu.open && smoothY > fightPoint(st) - 3) {
       const view = state.stages[st.i];
-      Battle.start(st, view, won => {
+      Battle.start(st, view, (won, linger) => {
         st.cleared = true;
         view.dead = won;
         if (!won) return;
         state.flash = .9;
         state.shake = 1;
         victoryRoll();
+        const { x, y: high } = Battle.view.boss;
+        // Long enough to see the blast, short enough that the page still catches the wreck in the air.
         setTimeout(() => {
           const y = readPoint(st);
-          if (!replay && window.scrollY >= st.top && window.scrollY < y) window.scrollTo({ top: y, behavior: 'smooth' });
-        }, reduce ? 900 : 1700);
+          if (replay || window.scrollY < st.top || window.scrollY >= y) return;
+          Battle.hush();
+          st.el.classList.add('building');
+          st.building = window.VMAssembly.start({
+            frame: st.frame, idx: st.idx, boss: { x, y: high }, colors: Battle.palette(st.idx),
+            overflow: st.overflow, tilt: st.tilt, sound: Audio
+          });
+          window.scrollTo({ top: y, behavior: 'instant' });
+        }, linger * 1000);
       });
     }
     const jolt = menu.open ? 0 : Battle.update(dt);
@@ -1497,6 +1527,7 @@
       skyWait = [1, 2, 2, 3][quality.level];
     }
     if (!menu.open) Battle?.draw(dt);
+    window.VMAssembly.draw(dt);
     if (active?.id === 'about' && window.drawPilotLog) {
       if (!reduce && !log.classList.contains('paused')) logTime += dt * .001;
       try {
