@@ -16,7 +16,7 @@ I'm an AI engineer in Pune, India. I build AI agents, computer vision and applie
 - **Fight your way in.** A boss guards each flashback, and its special attack does something to your
   ship: splits it, freezes it, folds it into a paper plane. Click or tap the boss twice to break
   free, or press Space. You can't lose.
-- In **Projects**, pick a project to read about it or switch to **Play encounters** and choose a boss. Use the arrow keys to move between cards.
+- In **Projects**, pick a project to read about it or switch to **Fight the bosses** and choose a boss. Use the arrow keys to move between cards.
 - **Click empty space** between fights to fire the twin lasers.
 - **Sound** starts on your first click, tap, Enter or Space. Use the speaker in the top bar
   to mute the flight. Your browser remembers the choice on your next visit.

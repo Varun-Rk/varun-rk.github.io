@@ -276,6 +276,8 @@ html:has(.menu[open]) { overflow: hidden; }
   width: 100%; height: 100%; object-fit: contain;
   filter: drop-shadow(3px 5px 0 #0b061572);
 }
+.menu-foot { margin: 0; padding: 11px var(--pad) 13px; border-top: 2px solid #ffffff29; font: 500 15px/1.3 system-ui,sans-serif; }
+.menu-foot a { color: var(--yellow); font-weight: 700; text-underline-offset: 3px; }
 .menu-num,.menu-here {
   position: absolute; top: 0; background: var(--ink); line-height: 1;
 }
@@ -351,7 +353,13 @@ html:has(.menu[open]) { overflow: hidden; }
   -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill;
   transition: opacity .3s, transform .3s; pointer-events: none;
 }
+.keep-flying.low {
+  top: auto; bottom: 22px; padding: .3em .8em; font-size: clamp(20px, 1.8vw, 27px);
+  background: #0e0a16e6; border: 2px solid var(--yellow); border-radius: 999px;
+}
 .keep-flying.on { opacity: 1; transform: translate(-50%, 0); }
+.skip-scene { position: fixed; right: 20px; bottom: 20px; z-index: 80; font-size: 18px; }
+.skip-scene[hidden], html:not(.js) .skip-scene { display: none; }
 html:not(.js) .keep-flying { display: none; }
 
 /* ---------- stages ---------- */

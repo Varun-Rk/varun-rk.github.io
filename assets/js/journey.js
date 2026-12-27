@@ -81,9 +81,11 @@
   let smoothY = window.scrollY;
   let snap = true;
   let replay = null;
+  const GLIDE_MS = 4200;
   let filming = null; // ms into the countdown and launch while they play themselves
   let launched = false, waiting = 0;
-  function stopReplay() { replay = null; }
+  let glide = null;
+  function stopReplay() { replay = glide = null; }
   for (const event of ['wheel','touchstart','pointerdown','keydown','resize']) {
     window.addEventListener(event,stopReplay,{passive:true});
   }
@@ -722,7 +724,7 @@
     item.style.setProperty('--acc',st.el.style.getPropertyValue('--acc'));
     item.innerHTML = `
       <div class="menu-art" aria-hidden="true">
-        <img src="assets/img/missions/mission-${st.idx+1}.webp" alt="" width="640" height="350" loading="lazy">
+        <img src="assets/img/missions/mission-${st.idx+1}.webp?v=2" alt="" width="640" height="350" loading="lazy">
         <span class="menu-num">${st.code}</span>
       </div>
       <a class="menu-card" href="#${st.id}"><b></b><span></span></a>`;
@@ -737,10 +739,10 @@
       play.className = 'play-encounter';
       play.inert = true;
       play.innerHTML = '<b></b><span></span>';
-      const title = 'Encounter '+st.code;
+      const title = 'Boss '+st.code;
       play.querySelector('b').textContent = title;
       play.querySelector('span').textContent = name;
-      play.setAttribute('aria-label','Play '+title+' for '+name);
+      play.setAttribute('aria-label','Fight '+title+', '+name);
       play.addEventListener('click',()=>{
         menu.close();
         $('#missions').focus({ preventScroll:true });
@@ -749,7 +751,10 @@
           st.cleared = false;
           state.stages[st.i].dead = false;
         }
-        replay = {stage:st, elapsed:0};
+        if (Battle) {
+          window.scrollTo({ top: st.top, behavior: 'instant' });
+          entering = { st, t: 0 };
+        } else replay = {stage:st, elapsed:0};
         snap = true;
       });
       item.append(play);
@@ -1108,7 +1113,7 @@
   }
 
   document.addEventListener('click', e => {
-    if (reduce || e.button !== 0 || Battle?.active || Battle?.justEnded) return;
+    if (reduce || e.button !== 0 || entering || Battle?.active || Battle?.justEnded) return;
     if (e.target.closest('a, button, input, label, .page, .panel, .flight-view, .cover > *, .caption, .hud, .route, .odo, .toast, .menu')) return;
     fired = true;
     Space.fire(e.clientX, e.clientY, performance.now());
@@ -1168,7 +1173,10 @@
       Battle.start(st, view, (won, linger) => {
         st.cleared = true;
         view.dead = won;
-        if (!won) return;
+        if (!won) {
+          window.scrollTo({ top: readPoint(st), behavior: 'smooth' });
+          return;
+        }
         state.flash = .9;
         state.shake = 1;
         victoryRoll();
@@ -1237,6 +1245,24 @@
   let skyTime = 0, skyWait = 0;
   quality.onChange(() => { Space.resize(); skyWait = 0; });
 
+  // A boss makes its entrance at its own pace, like a film. Scrolling back stops it.
+  const ENTRANCE_MS = 3200;
+  let entering = null;
+  function playEntrance(y, scrollY, st, dt) {
+    if (!entering && st && lastY < st.top && y >= st.top) entering = { st, t: 0 };
+    if (!entering) return y;
+    const { top } = entering.st, end = fightPoint(entering.st) + 1;
+    if (scrollY < top - 40) {
+      entering = null;
+      return y;
+    }
+    if (!menu.open) entering.t += dt;
+    if (entering.t < ENTRANCE_MS) return lerp(top, end, entering.t / ENTRANCE_MS);
+    entering = null;
+    window.scrollTo({ top: end, behavior: 'instant' });
+    return end;
+  }
+
   // Scrolling leads up to the launch, which then plays at its own pace. Scrolling back stops it, a click skips it.
   let wasRolling = false;
   function playLaunch(y, scrollY, jumped, dt) {
@@ -1257,18 +1283,28 @@
     if (filming < film.COUNT + film.MS) return lerp(start, end, film.share(filming - film.COUNT));
     filming = null;
     engaged = false;
-    if (scrollY < end || scrollY > end + vh * .5) window.scrollTo({ top: end + 1, behavior: 'instant' });
+    if (scrollY < end || scrollY > end + vh * .5) {
+      window.scrollTo({ top: end + 1, behavior: 'instant' });
+      glide = { from: end + 1, to: readPoint(stages[1]), t: 0 };
+    }
     return end;
   }
   // The launch plays itself, so the first flight after it has to hand control back to scrolling.
   const keepFlying = $('.keep-flying');
   let movedAt = 0;
+  const IDLE = 3000;
+  function stalled(now) {
+    if (reduce || replay || glide || entering || menu.open || filming !== null || closing !== null || Battle?.active || now - movedAt < IDLE) return false;
+    if (current?.type === 'cockpit') return current.p > .1 && current.p < film.READY && !document.body.classList.contains('launch-ready');
+    return current?.type === 'chapter' || current?.type === 'meteor' && current.p < .3;
+  }
   function promptScroll(y, speed, now) {
     if (Math.abs(speed) > .02) movedAt = now;
     const from = stages[1].top - stages[1].gap - 1;
-    const waiting = filming === null && y >= from && y < readPoint(byId('about')) - vh * .3 &&
+    const waiting = filming === null && !glide && y >= from && y < readPoint(byId('about')) - vh * .3 &&
       (y < from + vh * .5 || now - movedAt > 1500);
-    keepFlying.classList.toggle('on', waiting);
+    keepFlying.classList.toggle('low', current?.type === 'cockpit');
+    keepFlying.classList.toggle('on', waiting || stalled(now));
   }
 
   // The last scene plays itself once scrolling reaches it. Scrolling back stops it, a click skips it.
@@ -1367,6 +1403,25 @@
       rigged = state.lean > 0;
     }
   }
+  // Every scene that plays itself says how to leave it.
+  const skipper = $('.skip-scene');
+  function offerSkip() {
+    const label = entering || Battle?.active ? 'Skip fight' : filming > film.COUNT + 500 ? 'Skip intro' : closing > 500 ? 'Skip ending' : '';
+    if (skipper.dataset.for === label) return;
+    skipper.dataset.for = label;
+    skipper.hidden = !label;
+    if (label) skipper.textContent = label;
+  }
+  skipper.addEventListener('click', () => {
+    if (entering) {
+      const { st } = entering;
+      entering = null;
+      st.cleared = true;
+      window.scrollTo({ top: readPoint(st), behavior: 'smooth' });
+    } else if (Battle?.active) Battle.skip();
+    else if (filming !== null) filming = film.COUNT + film.MS;
+    else if (closing !== null) closing = finale.MS;
+  });
   const isReady = () => document.body.classList.contains('launch-ready') && !menu.open;
   addEventListener('click', e => {
     const control = e.target.closest('a, button');
@@ -1421,6 +1476,12 @@
       window.scrollTo({top:destination,behavior:'instant'});
       if (progress===1) stopReplay();
     }
+    // The launch leaves the ship in open space, so it flies on to the first words by itself.
+    if (glide && !menu.open) {
+      glide.t = Math.min(1, glide.t + dt / GLIDE_MS);
+      window.scrollTo({ top: lerp(glide.from, glide.to, easeInOut(glide.t)), behavior: 'instant' });
+      if (glide.t === 1) glide = null;
+    }
     let scrollY = window.scrollY;
     // Only an uncleared fight stops the flight. Animation scrubbing follows the full scroll input.
     const atFight = !snap && !reduce && Battle &&
@@ -1449,6 +1510,7 @@
       if (Math.abs(scrollY - smoothY) < 0.05) smoothY = scrollY;
     }
     smoothY = Math.min(smoothY, limit);
+    smoothY = playEntrance(smoothY, scrollY, atFight, dt);
     runFight(atFight, dt);
     smoothY = playLaunch(smoothY, scrollY, jumped, dt);
     smoothY = playFinale(smoothY, scrollY, lastY, jumped, dt);
@@ -1458,6 +1520,7 @@
     vel = lerp(vel, clamp(rawV, -12, 12), follow(0.15, dt));
     state.vel = vel;
     promptScroll(y, rawV, now);
+    offerSkip();
 
     state.time = now;
     state.progress = clamp(y / maxScroll);
@@ -1473,7 +1536,7 @@
     if (seated !== document.body.classList.contains('seated')) document.body.classList.toggle('seated', seated);
     const liftoff = progressOf(stages[0], y);
     if (!reduce && liftoff > .65 && liftoff < film.CUT) state.shake = Math.max(state.shake, .1 + .5 * ((liftoff - .65) / .15) ** 2);
-    const rolling = !reduce && !!window.VMOrbit?.available() && liftoff >= film.CUT && liftoff < .99 ||
+    const rolling = !!entering || !reduce && !!window.VMOrbit?.available() && liftoff >= film.CUT && liftoff < .99 ||
       !reduce && progressOf(last, y) > finale.FROM && progressOf(last, y) < finale.BARS;
     if (rolling !== wasRolling) {
       wasRolling = rolling;

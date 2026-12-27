@@ -662,7 +662,7 @@
 
   function paint(hp = fight.hp) {
     $('.battle-hp i').style.transform = `scaleX(${Math.max(0, hp / HP)})`;
-    const hint = fight.attack.hint?.(hp) || 'the boss to break free';
+    const hint = fight.attack.hint?.(hp) || (hp === HP ? 'the boss to break free' : 'it again to win');
     $('.battle-hint').textContent = !hp ? 'Direct hit!' : fight.death ? 'Wait, what?' : (touch ? 'Tap ' : 'Click ') + hint;
   }
 
@@ -1037,6 +1037,7 @@
   let idle = true;
   const seconds = ms => Math.min(.04, ms / 1000);
   window.VMBattle = {
+    skip() { if (busy()) finish(false); },
     get active() { return busy(); },
     get stage() { return fight?.st; },
     get view() { return fight; },

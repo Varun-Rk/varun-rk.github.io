@@ -341,7 +341,7 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
   text-shadow: .04em .055em var(--ink), .075em .095em var(--accent);
 }
 @media (max-width:600px) {
-  .encounter-title { top: 10%; }
+  .encounter-title { top: 13%; }
 }
 
 /* ---------- encounters ---------- */
@@ -361,8 +361,10 @@ body:has(:is([data-type="meteor"], [data-type="planet"], [data-type="belt"], [da
   font: 400 22px/1.2 var(--display); letter-spacing: .05em; color: var(--paper);
   -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill;
 }
-.battle-hp { height: 16px; margin: 5px 0 6px; padding: 2px; background: var(--ink); border: 2px solid var(--paper); border-radius: 9px; overflow: hidden; }
+.battle-hp { position: relative; height: 16px; margin: 5px 0 6px; padding: 2px; background: var(--ink); border: 2px solid var(--paper); border-radius: 9px; overflow: hidden; }
 .battle-hp i { display: block; height: 100%; border-radius: 5px; background: var(--acc); transform-origin: left; transition: transform .15s; }
+/* One notch per hit. */
+.battle-hp::after { content: ''; position: absolute; inset: 0 auto 0 50%; width: 4px; margin-left: -2px; background: var(--ink); }
 .battle-hint {
   width: fit-content; margin: 0 auto; padding: 5px 14px 6px;
   font: 600 15px/1.3 system-ui, sans-serif; color: var(--paper);
